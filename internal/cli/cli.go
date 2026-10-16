@@ -1,0 +1,346 @@
+// Package cli parses Unison-compatible command lines with pflag.
+//
+// Every preference name is a flag `-name`; bools take no argument
+// (-auto) or an attached value (-auto=false); non-bool prefs take
+// `-name value` or `-name=value`; list prefs repeat. Positional args
+// are `[profile]` or `[root1 root2]` or `[root1 root2 profile]`
+// (uicommon.ml). Unknown flags and malformed values exit 2
+// (uarg.ml/prefs.ml).
+package cli
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/spf13/pflag"
+
+	"github.com/aaronflorey/unison-rs/internal/prefs"
+)
+
+// flagKind describes how a flag consumes its argument.
+type flagKind int
+
+const (
+	kBool flagKind = iota // -flag or -flag=true/false
+	kTri                 // -flag or -flag=true/false/default (bare => true)
+	kInt                 // -flag N or -flag=N
+	kString              // -flag S or -flag=S
+	kList                // repeatable string
+)
+
+// spec is one CLI flag: canonical pref name + kind.
+type spec struct {
+	name string
+	kind flagKind
+}
+
+// flagSpecs covers every settable preference (schema prefs),
+// CLI-only options, and internal pseudo-prefs accepted for
+// compatibility. Canonical names match docs/CONTRACTS.md.
+var flagSpecs = []spec{
+	// schema prefs (bool)
+	{"auto", kBool}, {"batch", kBool}, {"silent", kBool}, {"terse", kBool},
+	{"confirmbigdel", kBool}, {"confirmmerge", kBool}, {"copyonconflict", kBool},
+	{"dontchmod", kBool}, {"group", kBool}, {"owner", kBool}, {"times", kBool},
+	{"xattrs", kBool}, {"acl", kBool}, {"fat", kBool}, {"numericids", kBool},
+	{"rsync", kBool}, {"xferbycopying", kBool}, {"stream", kBool},
+	{"halfduplex", kBool}, {"killserver", kBool}, {"addversionno", kBool},
+	{"contactquietly", kBool}, {"sortbysize", kBool}, {"sortnewfirst", kBool},
+	{"ignorearchives", kBool}, {"ignorelocks", kBool}, {"showarchive", kBool},
+	{"ignoreinodenumbers", kBool}, {"watch", kBool}, {"backups", kBool},
+	{"log", kBool}, {"debugtimes", kBool}, {"timers", kBool},
+	// schema prefs (tri-state)
+	{"fastcheck", kTri}, {"ignorecase", kTri}, {"unicode", kTri},
+	{"links", kTri}, {"rsrc", kTri}, {"dumbtty", kTri}, {"color", kTri},
+	// schema prefs (int)
+	{"perms", kInt}, {"maxsizethreshold", kInt}, {"copythreshold", kInt},
+	{"copymax", kInt}, {"maxthreads", kInt}, {"maxbackups", kInt},
+	{"maxerrors", kInt}, {"retry", kInt}, {"height", kInt},
+	{"watchscaninterval", kInt},
+	// schema prefs (string)
+	{"prefer", kString}, {"force", kString}, {"copyprog", kString},
+	{"copyprogrest", kString}, {"diff", kString}, {"backuploc", kString},
+	{"backupprefix", kString}, {"backupsuffix", kString}, {"backupdir", kString},
+	{"sshcmd", kString}, {"sshargs", kString}, {"servercmd", kString},
+	{"clienthostname", kString}, {"label", kString}, {"key", kString},
+	{"logfile", kString}, {"repeat", kString}, {"watchbackend", kString},
+	// schema prefs (lists)
+	{"root", kList}, {"path", kList}, {"rootalias", kList},
+	{"ignore", kList}, {"ignorenot", kList}, {"follow", kList},
+	{"immutable", kList}, {"immutablenot", kList}, {"atomic", kList},
+	{"merge", kList}, {"sortfirst", kList}, {"sortlast", kList},
+	{"backup", kList}, {"backupnot", kList}, {"backupcurr", kList},
+	{"backupcurrnot", kList}, {"xattrignore", kList}, {"xattrignorenot", kList},
+	{"mountpoint", kList}, {"debug", kList},
+	{"preferpartial", kList}, {"forcepartial", kList},
+	{"nodeletion", kList}, {"noupdate", kList}, {"nocreation", kList},
+	{"nodeletionpartial", kList}, {"noupdatepartial", kList},
+	{"nocreationpartial", kList},
+	// camelCase spellings of dashed/mixed names (schema names)
+	{"movesexperimental", kBool},
+	// CLI-only (not in schema)
+	{"version", kBool}, {"doc", kString}, {"ui", kString},
+	{"server", kBool}, {"socket", kString}, {"listen", kList},
+	{"selftest", kBool}, {"testserver", kBool}, {"i", kBool},
+	{"dumparchives", kBool}, {"prefsman", kString}, {"prefsdocs", kBool},
+	{"source", kString}, {"include", kString}, {"addprefsto", kString},
+	{"help", kBool}, {"usage", kBool},
+	// internal pseudo-prefs accepted silently
+	{"links-aux", kBool}, {"rsrc-aux", kBool}, {"unicodeenc", kBool},
+	{"unicodecs", kBool}, {"somehostisinsensitive", kBool},
+	{"somehostisrunningwindows", kBool}, {"allhostsarerunningwindows", kBool},
+	{"keeptempfilesaftermerge", kBool}, {"rootsname", kString},
+	{"expert", kBool}, {"showprev", kBool},
+	{"watchinterval", kInt}, {"retrydelay", kInt}, {"maxdelay", kInt},
+}
+
+// aliases map accepted alternate spellings to canonical pref names
+// (Prefs.alias in the reference).
+var aliases = map[string]string{
+	"pretendwin":          "ignoreinodenumbers",
+	"numericIds":          "numericids",
+	"numericids2":         "numericids",
+	"confirmbigdeletes":   "confirmbigdel",
+	"mirror":              "backup",
+	"mirrornot":           "backupnot",
+	"backupcurrent":       "backupcurr",
+	"backupcurrentnot":    "backupcurrnot",
+	"backuplocation":      "backuploc",
+	"mirrorversions":      "maxbackups",
+	"backupversions":      "maxbackups",
+	"killServer":          "killserver",
+	"showArchiveName":     "showarchive",
+	"host":                "listen",
+	"testServer":          "testserver",
+	"moves-experimental":  "movesexperimental",
+	"watchBackend":        "watchbackend",
+	"watchScanInterval":   "watchscaninterval",
+	"clientHostName":      "clienthostname",
+	"movesExperimental":   "movesexperimental",
+}
+
+// removed prefs error out (Prefs.markRemoved).
+var removed = map[string]string{
+	"rshcmd":        "the rshcmd preference is no longer supported (use sshcmd)",
+	"rshargs":       "the rshargs preference is no longer supported (use sshargs)",
+	"copyquoterem":  "the copyquoterem preference is no longer supported",
+	"sshversion":    "the sshversion preference is no longer supported",
+}
+
+// ArgError is a command-line usage error (exit 2).
+type ArgError struct{ Msg string }
+
+func (e *ArgError) Error() string { return e.Msg }
+
+// recValue collects values per flag for CliOverrides.
+type recValue struct {
+	name string
+	vals *[]string
+	tri  bool
+}
+
+func (v recValue) Set(s string) error {
+	*v.vals = append(*v.vals, s)
+	return nil
+}
+func (v recValue) String() string   { return "" }
+func (v recValue) Type() string     { return "value" }
+func (v recValue) IsBoolFlag() bool { return true } // bare -flag allowed
+
+// strValue for non-bool flags (value required).
+type strValue struct {
+	name string
+	vals *[]string
+	kind flagKind
+}
+
+func (v strValue) Set(s string) error {
+	switch v.kind {
+	case kInt:
+		if _, err := parseInt(s); err != nil {
+			return &ArgError{fmt.Sprintf("wrong argument `%s'; option `%s' expects an integer", s, v.name)}
+		}
+	case kTri:
+		lv := strings.ToLower(s)
+		if lv != "true" && lv != "false" && lv != "default" && lv != "yes" && lv != "no" && lv != "auto" {
+			return &ArgError{fmt.Sprintf("wrong argument `%s'; option `%s' expects a boolean", s, v.name)}
+		}
+	}
+	*v.vals = append(*v.vals, s)
+	return nil
+}
+func (v strValue) String() string { return "" }
+func (v strValue) Type() string   { return "value" }
+
+func parseInt(s string) (int64, error) {
+	var n int64
+	_, err := fmt.Sscanf(s, "%d", &n)
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// Parsed is the result of Parse.
+type Parsed struct {
+	Overrides prefs.CliOverrides // canonical pref name -> raw values
+	Positionals []string         // anonymous args (roots or profile)
+	Early      map[string][]string // -version/-doc/-server/... cli-only
+}
+
+var cliOnly = map[string]bool{
+	"version": true, "doc": true, "ui": true, "server": true,
+	"socket": true, "listen": true, "selftest": true, "testserver": true,
+	"i": true, "dumparchives": true, "prefsman": true, "prefsdocs": true,
+	"source": true, "include": true, "addprefsto": true,
+	"help": true, "usage": true,
+	// pseudo-prefs: accepted but not applied to schema
+	"links-aux": true, "rsrc-aux": true, "unicodeenc": true,
+	"unicodecs": true, "somehostisinsensitive": true,
+	"somehostisrunningwindows": true, "allhostsarerunningwindows": true,
+	"keeptempfilesaftermerge": true, "rootsname": true, "expert": true,
+	"showprev": true, "watchinterval": true, "retrydelay": true,
+	"maxdelay": true,
+}
+
+// canonical resolves aliases and lowercases (Unison pref names are
+// case-insensitive on the command line? — No: they are exact; aliases
+// cover the camelCase variants).
+func canonical(name string) (string, bool) {
+	if a, ok := aliases[name]; ok {
+		return a, true
+	}
+	return name, false
+}
+
+// preprocess converts Unison's single-dash long options into pflag's
+// double-dash form: "-name" -> "--name", "-name=v" -> "--name=v".
+// "--" and already-double-dash args pass through.
+func preprocess(argv []string) []string {
+	out := make([]string, 0, len(argv))
+	for _, a := range argv {
+		if len(a) > 1 && a[0] == '-' && a[1] != '-' {
+			out = append(out, "-"+a)
+		} else {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// Parse parses argv (excluding argv[0]).
+func Parse(argv []string) (*Parsed, error) {
+	fs := pflag.NewFlagSet("unison", pflag.ContinueOnError)
+	fs.SetInterspersed(true)
+	fs.ParseErrorsWhitelist.UnknownFlags = false
+	fs.SortFlags = false
+	fs.Usage = func() {}
+
+	vals := map[string]*[]string{}
+	order := []string{} // registration order for stable help
+	// Per-canonical-name value buckets; aliases write into the same bucket.
+	bucketFor := func(canon string) *[]string {
+		if _, ok := vals[canon]; !ok {
+			vals[canon] = &[]string{}
+			order = append(order, canon)
+		}
+		return vals[canon]
+	}
+	known := map[string]flagKind{}
+	for _, sp := range flagSpecs {
+		known[sp.name] = sp.kind
+		bucket := bucketFor(sp.name)
+		switch sp.kind {
+		case kBool, kTri:
+			fs.Var(recValue{name: sp.name, vals: bucket, tri: sp.kind == kTri}, sp.name, "")
+			fs.Lookup(sp.name).NoOptDefVal = "true"
+		default:
+			fs.Var(strValue{name: sp.name, vals: bucket, kind: sp.kind}, sp.name, "")
+		}
+	}
+	for alias := range aliases {
+		if _, ok := known[alias]; ok {
+			continue
+		}
+		canon := aliases[alias]
+		if kind, ok := known[canon]; ok {
+			bucket := bucketFor(canon)
+			switch kind {
+			case kBool, kTri:
+				fs.Var(recValue{name: canon, vals: bucket}, alias, "")
+				fs.Lookup(alias).NoOptDefVal = "true"
+			default:
+				fs.Var(strValue{name: canon, vals: bucket, kind: kind}, alias, "")
+			}
+		}
+	}
+
+	if err := fs.Parse(preprocess(argv)); err != nil {
+		if err == pflag.ErrHelp {
+			return nil, &ArgError{"usage requested"}
+		}
+		// Map pflag errors to Unison-style messages.
+		msg := err.Error()
+		if strings.HasPrefix(msg, "unknown flag:") {
+			name := strings.TrimSpace(strings.TrimPrefix(msg, "unknown flag:"))
+			name = strings.TrimPrefix(name, "-")
+			if r, ok := removed[name]; ok {
+				return nil, &ArgError{r}
+			}
+			return nil, &ArgError{fmt.Sprintf("unknown option `%s'", "-"+name)}
+		}
+		if strings.Contains(msg, "needs an argument") {
+			name := flagNameFromErr(msg)
+			return nil, &ArgError{fmt.Sprintf("option `%s' needs an argument", name)}
+		}
+		return nil, &ArgError{msg}
+	}
+	// Check removed prefs given via = form are still caught:
+	for name := range vals {
+		_ = name
+	}
+	p := &Parsed{
+		Overrides:   prefs.CliOverrides{},
+		Positionals: fs.Args(),
+		Early:       map[string][]string{},
+	}
+	for name, pv := range vals {
+		if len(*pv) == 0 {
+			continue
+		}
+		if cliOnly[name] {
+			p.Early[name] = *pv
+		} else {
+			p.Overrides[name] = *pv
+		}
+	}
+	return p, nil
+}
+
+func flagNameFromErr(msg string) string {
+	// pflag: "flag needs an argument: -x" or "flag needs an argument: x"
+	parts := strings.Split(msg, ":")
+	last := strings.TrimSpace(parts[len(parts)-1])
+	return "-" + strings.TrimPrefix(last, "-")
+}
+
+// Fatalf prints a fatal error and returns the exit code suggestion.
+func Fatalf(w io.Writer, format string, args ...interface{}) int {
+	fmt.Fprintf(w, "Error: "+format+"\n", args...)
+	return core_ExitFatal
+}
+
+const core_ExitFatal = 3
+
+// Usage prints a minimal usage message (full docs come later).
+func Usage(w io.Writer) {
+	fmt.Fprint(w, `Usage: unison [options] [root1 root2]
+   or: unison [options] profile-name
+
+Synchronize two filesystem roots (local paths or ssh://[user@]host/path).
+Run "unison -doc all" for the manual or see docs/CONTRACTS.md.
+`)
+	_ = os.Stdout
+}

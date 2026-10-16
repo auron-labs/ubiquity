@@ -1,0 +1,181 @@
+// Package prefs wires profile loading together: the generated Pkl
+// types, evaluator invocation, CLI overrides and tri-state resolution.
+// A Profile value is the result of: schema defaults <- profile file <-
+// command line (scalars override; list prefs append, matching Prefs.add
+// semantics in ubase/prefs.ml).
+package prefs
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"github.com/apple/pkl-go/pkl"
+
+	"github.com/aaronflorey/unison-rs/internal/prefs/tristate"
+)
+
+// CliOverrides holds raw values collected from the command line:
+// canonical pref name -> list of string values.
+type CliOverrides map[string][]string
+
+// StateDir is the Unison state directory ($UNISON or ~/.unison).
+func StateDir() string {
+	if d := os.Getenv("UNISON"); d != "" {
+		return d
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ".unison"
+	}
+	return filepath.Join(home, ".unison")
+}
+
+// ProfilePath is where profile <name> lives (Pkl file).
+func ProfilePath(stateDir, name string) string {
+	return filepath.Join(stateDir, name+".pkl")
+}
+
+// LoadProfile evaluates the profile file (if present) and applies
+// overrides. A missing non-default profile is an error, matching
+// uicommon.ml getProfile.
+func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides) (*Profile, error) {
+	var prof *Profile
+	path := ProfilePath(stateDir, profile)
+	if _, err := os.Stat(path); err == nil {
+		evaluator, err := pkl.NewEvaluator(ctx, pkl.PreconfiguredOptions)
+		if err != nil {
+			return nil, fmt.Errorf("pkl evaluator: %w", err)
+		}
+		defer evaluator.Close()
+		p, err := Load(ctx, evaluator, ModuleSource(path))
+		if err != nil {
+			return nil, fmt.Errorf("loading profile %s: %w", path, err)
+		}
+		prof = &p
+	} else {
+		if profile != "default" {
+			return nil, fmt.Errorf("profile '%s' does not exist (looking for file %s)", profile, path)
+		}
+		p := DefaultProfile()
+		prof = &p
+	}
+	if err := ApplyCLI(prof, cli); err != nil {
+		return nil, err
+	}
+	return prof, nil
+}
+
+// DefaultProfile returns schema defaults without an evaluator spin-up;
+// keep in sync with pkl/Unison.pkl.
+func DefaultProfile() Profile {
+	return Profile{
+		Roots: []string{}, Path: []string{},
+		Fastcheck: "default", Ignorecase: "default", Unicode: "default",
+		Links: "default", Rsrc: "default", Dumbtty: "default", Color: "default",
+		Confirmbigdel: true, Perms: 0o1777,
+		Maxsizethreshold: -1, Copythreshold: -1, Copymax: 1,
+		Xferbycopying: true, Rsync: true, Stream: true,
+		Copyprog:     "rsync --partial --inplace --compress",
+		Copyprogrest: "rsync --partial --append-verify --compress",
+		Maxthreads: 0, Maxerrors: 1, Maxbackups: 2,
+		Backuploc: "central",
+		Sshcmd:    "ssh",
+		Log:       true, Logfile: "unison.log",
+		Height: 15, Diff: "diff -u OLDER NEWER",
+		WatchBackend: "fsnotify", WatchScanInterval: 300,
+	}
+}
+
+// fieldByTag returns the settable struct field whose pkl tag matches name.
+func fieldByTag(prof *Profile, name string) reflect.Value {
+	v := reflect.ValueOf(prof).Elem()
+	t := v.Type()
+	for i := 0; i < t.NumField(); i++ {
+		tag := t.Field(i).Tag.Get("pkl")
+		if tag == name {
+			return v.Field(i)
+		}
+	}
+	return reflect.Value{}
+}
+
+// ApplyCLI applies command-line overrides to a profile.
+func ApplyCLI(prof *Profile, cli CliOverrides) error {
+	for name, vals := range cli {
+		if name == "root" {
+			prof.Roots = append(prof.Roots, vals...)
+			continue
+		}
+		f := fieldByTag(prof, name)
+		if !f.IsValid() {
+			return fmt.Errorf("unknown preference %q", name)
+		}
+		for _, val := range vals {
+			if err := setField(f, name, val); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func setField(f reflect.Value, name, val string) error {
+	switch f.Kind() {
+	case reflect.Bool:
+		b, err := parseBool(val)
+		if err != nil {
+			return fmt.Errorf("wrong argument `%s'; option `%s' expects a boolean", val, name)
+		}
+		f.SetBool(b)
+	case reflect.Int, reflect.Int64:
+		n, err := strconv.ParseInt(val, 10, 64)
+		if err != nil {
+			return fmt.Errorf("wrong argument `%s'; option `%s' expects an integer", val, name)
+		}
+		f.SetInt(n)
+	case reflect.String:
+		f.SetString(val)
+	case reflect.Slice:
+		if f.Type().Elem().Kind() == reflect.String {
+			f.Set(reflect.Append(f, reflect.ValueOf(val)))
+			return nil
+		}
+		return fmt.Errorf("preference %q has unsupported slice type", name)
+	default:
+		return fmt.Errorf("preference %q cannot be set from the command line", name)
+	}
+	return nil
+}
+
+// parseBool parses a CLI bool value (Prefs string2bool).
+func parseBool(s string) (bool, error) {
+	switch strings.ToLower(s) {
+	case "true", "yes", "y", "on":
+		return true, nil
+	case "false", "no", "n", "off":
+		return false, nil
+	}
+	return strconv.ParseBool(s)
+}
+
+// Tristate resolves a TriState to bool via the default function.
+func Tristate(ts tristate.TriState, def bool) bool {
+	switch ts {
+	case "true":
+		return true
+	case "false":
+		return false
+	default:
+		return def
+	}
+}
+
+// ModuleSource references a .pkl profile file.
+func ModuleSource(path string) *pkl.ModuleSource {
+	return pkl.FileSource(path)
+}
