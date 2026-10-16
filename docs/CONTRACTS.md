@@ -1,0 +1,255 @@
+# Contracts
+
+Behavioral contract for the Go port of Unison. Each rule has a stable ID
+(`C-*`), Given→When→Then form, reference implementation citation
+(`.ref/unison-src/src/`, v2.53.8 = `36bdb88f`), priority, and test links.
+Scope per plan.md: CLI, daemon, local sync, SSH sync. Out of scope: GUI,
+socket server, plugin system, legacy archive/wire compat, merges via
+external command (P3 — deferred), macOS resource forks / xattr / ACL
+(Linux-only scope: prefs accepted, sync is no-op).
+
+## 1. Invocation & CLI
+
+**C-CLI-1** (P1) Positional args are `[profile]` | `[root1 root2]` |
+`[root1 root2 profile]`. Two explicit roots select the "default" profile.
+(uicommon.ml:1170-1211)
+
+**C-CLI-2** (P1) Every non-CLI-only preference is also a flag `-name`.
+Bools take no arg (`-auto`) or an attached value (`-auto=false`); a
+separate arg is NOT consumed (`uarg.ml:100-104`). Non-bools take
+`-name v` or `-name=v`. List prefs repeat and accumulate into the
+profile's list; scalars override.
+
+**C-CLI-3** (P1) Unknown option, missing argument, or wrong argument type
+→ usage message + `exit 2` (`uarg.ml:57-72`, `prefs.ml:607-613`).
+
+**C-CLI-4** (P1) `-version` prints version, exit 0. `-doc <topic>` prints
+docs, exit 0. `-ui text` selects the text UI; other values are rejected.
+`-server` starts the remote server on stdio; `-socket` is rejected (out
+of scope). (`main.ml:180-300`)
+
+**C-CLI-5** (P1) Exit codes: 0 ok, 1 some items skipped (incl.
+unresolved conflicts), 2 non-fatal failure, 3 fatal. Combined via
+`exitCode (anySkipped, anyFailure)` (`uicommon.ml:1213-1222`).
+
+**C-CLI-6** (P2) Profiles live in the state dir (`$UNISON` or
+`~/.unison`): reference reads `<name>.prf`; **this port reads
+`<name>.pkl`** (documented difference — see §8). Missing named profile →
+fatal error.
+
+**C-CLI-7** (P2) Root syntax: `path`, `file://path`, `ssh://[user@]host[:port]/path`.
+`socket://` rejected (out of scope). (`clroot.ml:239-272`)
+
+**C-CLI-8** (P2) Removed prefs (`rshcmd`, `rshargs`, `copyquoterem`,
+`sshversion`) error out, not silently ignored (`prefs.ml:352`).
+
+**C-CLI-9** (P2) Aliases: `pretendwin`→`ignoreinodenumbers`,
+`numericIds`→`numericids`, `confirmbigdeletes`→`confirmbigdel`,
+`mirror`→`backup`, `mirrornot`→`backupnot`, `backupcurrent`→`backupcurr`,
+`backupcurrentnot`→`backupcurrnot`, `backuplocation`→`backuploc`,
+`mirrorversions`/`backupversions`→`maxbackups`, `killServer`→`killserver`,
+`showArchiveName`→`showarchive`, `host`→`listen`, `testServer`→`testserver`,
+`moves-experimental`→`movesExperimental`, `watchBackend`→`watchbackend`,
+`watchScanInterval`→`watchscaninterval`, `clientHostName`→`clienthostname`.
+
+## 2. Update detection (scan)
+
+**C-DET-1** (P0) The archive stores per path: file → {props, fingerprint,
+stamp}; dir → {props}; symlink → {target} (update.ml:61-65). This port
+stores per-replica rows in SQLite (see §8).
+
+**C-DET-2** (P0) Absent + NoArchive → nothing. Absent + archive →
+Deleted. Present + NoArchive → Created. (update.ml:2053-2071)
+
+**C-DET-3** (P0) File "clearly unchanged" under fastcheck **requires all
+of**: same_time (see C-META-2) AND same size AND stamp match
+(InodeStamp: inode equal; NoStamp: ok; RescanStamp: never) AND mtime <
+scan start (fpcache.ml:236-250, fileinfo.ml:275-291). Inode masked to
+0x3FFFFFFF (fileinfo.ml:163).
+
+**C-DET-4** (P0) Not-clearly-unchanged → fingerprint (SHA-256 port of
+MD5), compare: equal → props check only + archive stamp/time refresh;
+different → Updated(File, ContentsUpdated(fp,stamp)). (update.ml:1812-1843)
+
+**C-DET-5** (P0) `fastcheck` default IS true (`Default` resolves on;
+update.ml:1591-1593). `fastcheck=false` → every archived file is
+re-fingerprinted. New files always fingerprinted.
+
+**C-DET-6** (P1) Props-only changes (perm/owner/group/time within synced
+set) produce `Updates(File, ContentsSame)` → status PropsChanged
+(update.ml:1740-1750; recon.ml:494-496).
+
+**C-DET-7** (P1) Symlink: same target → NoUpdates; different → Updated
+(update.ml:2090-2099). `links=false` → symlink paths produce scan Error
+(fileinfo.ml:140-152); `follow` patterns resolve the link target instead
+(fileinfo.ml:99-114).
+
+**C-DET-8** (P1) Dir: props compare → perm change flag; children checked
+individually. A dir whose only changes are children emits no item
+(recon.ml:576-587).
+
+**C-DET-9** (P0) Ignored paths are never visited; their archive entries
+are preserved untouched (update.ml:1940-1947). `ignore` && !`ignorenot`
+= ignored (globals.ml:255-287); `ignorenot` cannot rescue children of an
+ignored parent.
+
+**C-DET-10** (P1) `path` restricts the run to listed subpaths; archive
+rows outside scope are preserved.
+
+**C-DET-11** (P2) Each `mountpoint` entry must exist in the replica or
+the run aborts (update.ml:1478).
+
+**C-DET-12** (P2) Scan errors become per-path update errors → Problem
+items "[root n]: msg" (recon.ml:450-467).
+
+## 3. Reconcile
+
+Matrix (recon.ml:556-760). `u1`, `u2` are the two sides' update items at
+one path. "Covering" = descendants produce no own items.
+
+| ID | Pri | ui1 | ui2 | Result |
+|----|-----|-----|-----|--------|
+| C-REC-1 | P0 | NoUpdates | Updates x | propagate 2→1 (covering unless dir w/ PrevDir: then only-props item + children) |
+| C-REC-2 | P0 | Updates x | NoUpdates | propagate 1→2 (same covering rule) |
+| C-REC-3 | P0 | Absent | Absent | equal: drop both archives |
+| C-REC-4 | P0 | Dir,Dir | props same both | no dir item; recurse children |
+| C-REC-5 | P0 | Dir,Dir | desc similar after changes | equal (archive fix) |
+| C-REC-6 | P0 | Dir,Dir | one side's props changed | propagate props from changed side; recurse children |
+| C-REC-7 | P1 | Dir,Dir | both props changed differently | Conflict "properties changed on both sides"; recurse |
+| C-REC-8 | P1 | Dir,Dir | `atomic` pattern match | Conflict "atomic directory" (covering) |
+| C-REC-9 | P0 | File,File | both ContentsUpdated, same digest, similar props | equal (markEqual both archives) |
+| C-REC-10 | P0 | File,File | both ContentsUpdated, same digest, props differ | Conflict "properties changed on both sides" (displayed 'perms') |
+| C-REC-11 | P0 | File,File | both ContentsSame, similar | equal |
+| C-REC-12 | P0 | File,File | both ContentsSame, not similar | Conflict "properties changed on both sides" |
+| C-REC-13 | P0 | File,File | contents differ | Conflict "contents changed on both sides" (Merge when merge cmd configured) |
+| C-REC-14 | P1 | Symlink,Symlink | same target | equal |
+| C-REC-15 | P1 | Symlink,Symlink | different | Conflict "symbolic links changed on both sides" |
+| C-REC-16 | P0 | any other pair (type mismatch, delete-vs-modify, dir-vs-file) | | Conflict "conflicting updates" (covering) |
+
+Status mapping (update2replicaContent, recon.ml:486-520): Absent→Deleted;
+File ContentsSame→PropsChanged; File new-type→Created else Modified;
+Symlink new→Created else Modified; Dir new→Created, props-chg→
+PropsChanged, in-conflict→Modified else Unchanged.
+
+**C-REC-17** (P0) `prefer <root>` resolves only true conflicts;
+`force <root>` overrides all differences. Partial prefs
+(`preferpartial`/`forcepartial` = `PATHSPEC -> rootspec`) override the
+globals per path; forcepartial before preferpartial.
+(recon.ml:202-219, 371-378)
+
+**C-REC-18** (P0) `prefer newer|older` compares mtimes; equal mtimes →
+no-op (still conflict); Deleted side → only applied on conflicts;
+requires `times=true` else fatal. Root spec = exact root string, or
+unique prefix/suffix, or remote hostname prefix; ambiguous → fatal.
+(recon.ml:26-108, 383-414)
+
+**C-REC-19** (P1) After direction resolution, `nodeletion`/`noupdate`/
+`nocreation` (per root spec) and `maxsizethreshold` (size >= pref*1000,
+updates+creations only) demote the item back to Conflict.
+(recon.ml:317-346, 348-378)
+
+**C-REC-20** (P0) confirmbigdel (default true): if any requested sync
+path was emptied on one side but not the other — batch → message +
+Abort + `exit 3`; interactive → y/n, no → `exit 3`. Single-file deletes
+do not trigger. (uitext.ml:1241-1263, uicommon.ml:440-455,
+recon.ml:783-790)
+
+**C-REC-21** (P1) Errors under either side produce Problem items;
+unresolved conflicts are skipped, not propagated. (transport.ml
+dispatch)
+
+## 4. Propagation
+
+**C-PROP-1** (P0) Copy: data goes to a temp file
+`.unison.<name>[.<hash>].unison.tmp` in the target directory; then the
+destination is RE-VERIFIED (checkNoUpdates: still matches its scanned
+state) before atomic rename. (files.ml:409-421, os.ml:43-52)
+
+**C-PROP-2** (P0) Action selection: src Deleted → delete dst; both sides
+Unchanged/PropsChanged → set props only; else copy. (common.ml riAction
+378-385)
+
+**C-PROP-3** (P1) A covering dir creation copies its whole subtree
+(recursive); per-path archive rows are written for every copied path.
+
+**C-PROP-4** (P0) Archive advances only after the operation succeeded
+and the post-state was re-stat'ed. Failed ops leave the archive row
+with RescanStamp (forces rescan) — *pending*.
+
+**C-PROP-5** (P1) Delete: checkNoUpdates → remove recursively;
+unwritable entries get chmod'd first (os.ml:162-192). Archive rows for
+the subtree removed on both replicas.
+
+**C-PROP-6** (P1) Stale `.unison.*.unison.tmp` older than 30 days are
+deleted during scans (os.ml:125-155, update.ml:2198).
+
+## 5. Metadata
+
+**C-META-1** (P0) `perms` (default 0o1777) masks synced permission bits:
+dst_perm = (src & mask) | (dst & ~mask). `dontchmod` skips chmod.
+(props.ml:85, 201, 214)
+
+**C-META-2** (P0) Time compare: `same_time` (fastcheck) — synced: ±1s
+tolerance; unsynced: delta ∈ {0, ±3600s} DST. `similar` (prop-change):
+unsynced → always equal; synced → ±1s. (props.ml:496-505, 599-605)
+`times` syncs file mtimes only, not dirs' (props.ml:458 doc).
+
+**C-META-3** (P1) `owner`/`group` sync uid/gid; `numericids` compares
+numerically (props.ml:281, 403, 425).
+
+**C-META-4** (P2) xattrs/acl/rsrc: opt-in prefs, no-op on this port's
+Linux scope (documented).
+
+## 6. Patterns (PATHSPEC)
+
+**C-PAT-1** (P0) Forms: `Name glob` (basename any depth), `Path glob`
+(whole path; leading `/` rejected), `BelowPath glob` (path + all below),
+`Regex re` (raw). (pred.ml:61-99)
+
+**C-PAT-2** (P0) Glob: `*`→`[^/]*`, `?`→`[^/]`, `[...]` classes,
+`{a,b}` alternation, `\` escapes. `*`/`?` at a component start refuse a
+leading `.`. Trailing `/` is not a dir marker. (rx.ml:749-829)
+
+**C-PAT-3** (P1) `spec -> value` split for value prefs (merge,
+preferpartial...). ignorecase folds both pattern and path. (pred.ml,
+case.ml)
+
+## 7. Transfers / remote (later slices)
+
+**C-XFER-1** (P1) `rsync` pref: file data via installed `rsync`.
+**C-XFER-2** (P1) Remote roots `ssh://` spawn the same binary via
+`-server` over OpenSSH pipes (system `ssh`, `sshargs`, `servercmd`,
+`addversionno`). Socket mode out of scope.
+**C-XFER-3** (P2) Backups (`backups`, `backuploc`, `backupdir`,
+`backupprefix`, `backupsuffix`, `maxbackups`, `copyonconflict`).
+**C-XFER-4** (P2) `merge` command integration (deferred — P3).
+
+## 8. Intentional differences (approved by plan, pending user sign-off)
+
+| Rule | Reference | This port |
+|------|-----------|-----------|
+| D-1 | `~/.unison/*.prf` | `<stateDir>/<profile>.pkl` (Pkl schema `pkl/Unison.pkl`) |
+| D-2 | `~/.unison/ar<md5>` marshalled OCaml | `<stateDir>/db/ar<sha256-8>.db` SQLite WAL, per-replica rows |
+| D-3 | MD5 content fingerprint | SHA-256 |
+| D-4 | in-process rsync algorithm | installed `rsync` executable |
+| D-5 | socket server + unison protocol | SSH `-server` only |
+| D-6 | `-repeat` loops in-process | daemon mode: serialized runs, fsnotify or watchman backends (plan §6) |
+| D-7 | — | new prefs: `watchBackend`, `watchScanInterval` (camelCase signals "new") |
+| D-8 | Unison temp-file name `.unison.<n>.unison.tmp` | same convention + FNV hash suffix for long names |
+
+## 9. `.prf` → Pkl mapping
+
+`.prf` `name = value` lines map to Pkl `name = value` with: bools →
+`true`/`false`; tri-states → `"true"|"false"|"default"`; ints stay;
+strings get quotes; repeated list prefs → `ignore { "Name x" }` style
+or `ignore.add("...")`—final form: `ignore = new Listing {"Name x"}`.
+Preferences containing `-` or mixed case map to the camelCase schema
+name (C-CLI-9 lists them). `root`/`path` lines → `roots`/`path`
+Listings.
+
+## 10. Preference inventory
+
+Authoritative list (name | type | default | source) — 86 prefs: see the
+extracted table archived at the end of PARITY.md evidence section
+(subagent inventory, v2.53.8). All user-facing prefs are in the Pkl
+schema; CLI-only and pseudo prefs are handled by the flag layer.
