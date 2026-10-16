@@ -80,6 +80,17 @@ CREATE TABLE IF NOT EXISTS stats(
   key TEXT PRIMARY KEY,
   value INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS runs(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts INTEGER NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  files INTEGER NOT NULL DEFAULT 0,
+  bytes INTEGER NOT NULL DEFAULT 0,
+  conflicts INTEGER NOT NULL DEFAULT 0,
+  errors INTEGER NOT NULL DEFAULT 0,
+  exit_code INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ops_ts ON ops(ts);
 `
 
 // Open opens (or creates) the archive DB at path.
@@ -225,4 +236,35 @@ func (a *Archive) LogOp(ts int64, action, path, dir string, bytes int64, status 
 		`INSERT INTO ops(ts,action,path,direction,bytes,status) VALUES(?,?,?,?,?,?)`,
 		ts, action, path, dir, bytes, status)
 	return err
+}
+
+// LogRun records one completed sync run (plan §6 statistics).
+func (a *Archive) LogRun(ts, durationMs, files, bytes, conflicts, errs, exitCode int64) error {
+	_, err := a.db.Exec(
+		`INSERT INTO runs(ts,duration_ms,files,bytes,conflicts,errors,exit_code)
+		 VALUES(?,?,?,?,?,?,?)`,
+		ts, durationMs, files, bytes, conflicts, errs, exitCode)
+	return err
+}
+
+// RecentRuns returns up to n most recent runs, newest first.
+func (a *Archive) RecentRuns(n int) ([]map[string]int64, error) {
+	rows, err := a.db.Query(
+		`SELECT ts,duration_ms,files,bytes,conflicts,errors,exit_code
+		 FROM runs ORDER BY id DESC LIMIT ?`, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var res []map[string]int64
+	for rows.Next() {
+		var ts, dur, files, bytes, conf, errs, code int64
+		if err := rows.Scan(&ts, &dur, &files, &bytes, &conf, &errs, &code); err != nil {
+			return nil, err
+		}
+		res = append(res, map[string]int64{
+			"ts": ts, "duration_ms": dur, "files": files, "bytes": bytes,
+			"conflicts": conf, "errors": errs, "exit_code": code})
+	}
+	return res, rows.Err()
 }

@@ -1,0 +1,88 @@
+package watch
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func waitEvent(t *testing.T, ch <-chan Event, wantPath string) Event {
+	t.Helper()
+	deadline := time.After(8 * time.Second)
+	var last Event
+	for {
+		select {
+		case e := <-ch:
+			last = e
+			if e.Stale {
+				t.Fatalf("unexpected stale event")
+			}
+			if wantPath == "" || e.Path == wantPath {
+				return e
+			}
+		case <-deadline:
+			t.Fatalf("timed out waiting for event %q (last=%+v)", wantPath, last)
+		}
+	}
+}
+
+func TestFSNotifyRecursive(t *testing.T) {
+	root := t.TempDir()
+	b, err := New("fsnotify", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+
+	// New dir created AFTER watch start must be watched too.
+	sub := filepath.Join(root, "sub")
+	os.MkdirAll(sub, 0o755)
+	waitEvent(t, b.Events(), "sub")
+
+	f := filepath.Join(sub, "f.txt")
+	os.WriteFile(f, []byte("x"), 0o644)
+	got := waitEvent(t, b.Events(), "")
+	if got.Stale {
+		t.Fatal("stale")
+	}
+	if got.Path != "sub/f.txt" && got.Path != "sub" {
+		// create of file inside freshly-watched dir
+		waitEvent(t, b.Events(), "sub/f.txt")
+	}
+}
+
+func TestFSNotifyTmpFiltered(t *testing.T) {
+	root := t.TempDir()
+	b, err := New("fsnotify", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	os.WriteFile(filepath.Join(root, ".unison.x.unison.tmp"), []byte("x"), 0o644)
+	// give the loop a moment; no event should be delivered
+	select {
+	case e := <-b.Events():
+		if !e.Stale {
+			t.Fatalf("tmp file event leaked: %+v", e)
+		}
+	case <-time.After(500 * time.Millisecond):
+	}
+}
+
+func TestWatchmanBackend(t *testing.T) {
+	if _, err := exec.LookPath("watchman"); err != nil {
+		t.Skip("watchman not installed")
+	}
+	root := t.TempDir()
+	b, err := New("watchman", root)
+	if err != nil {
+		t.Fatalf("watchman backend: %v", err)
+	}
+	defer b.Close()
+	// first event may be a settle; write a file and expect its name
+	time.Sleep(500 * time.Millisecond)
+	os.WriteFile(filepath.Join(root, "wm.txt"), []byte("x"), 0o644)
+	waitEvent(t, b.Events(), "wm.txt")
+}
