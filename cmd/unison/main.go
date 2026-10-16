@@ -44,7 +44,7 @@ func run() int {
 		return 0
 	}
 	if _, ok := early["server"]; ok {
-		return server.Run(os.Stdin, os.Stdout)
+		return server.Run(os.Stdin, os.Stdout, os.Stderr)
 	}
 	if v, ok := early["socket"]; ok {
 		_ = v

@@ -9,16 +9,30 @@ Rule-to-test mapping, executed results, and evidence. Reference: Unison v2.53.8
 `harness.go`. Each scenario builds independent trees for ref and Go
 binaries, applies identical edits, runs both with `-batch -ui text
 -dumbtty`, then compares: exit codes (exact), reconcile decision lines
-(normalized to `<arrow> <last-token>`; `=`→`-` in arrows; corpus paths
-may not contain spaces), and resulting trees
+(normalized to `<arrow> <last-token>`; `=`→`-` in arrows; left AND
+right status columns may be multi-word, e.g. "new file", and are
+dropped; corpus paths may not contain spaces), and resulting trees
 (`type|mode|content/target` per path). `@A`/`@B` flag tokens expand to
 the per-binary root path. Missing reference binary FAILS (no skips).
 
+`Step.SnapMtime` (added 2026-10-16): lists paths whose mtime (unix
+seconds) is appended to their snapshot entry — for `-times` checks.
+Always pair with `FileOp.Mtime` so compared mtimes are deterministic.
+
 ## Results
 
-`go test ./test/parity/ -run TestCorpus` — 2026-10-16, all PASS
-(13/13). Compared exit code + decision arrows + final trees for both
-binaries on every step.
+`go test ./test/parity/ -run TestCorpus` — 2026-10-16, 25 PASS / 5
+recorded FAIL (30 scenarios). Compared exit code + decision arrows +
+final trees (incl. mtimes where `SnapMtime` is set) for both binaries
+on every step. Failures are documented verbatim in
+`test/parity/MISMATCHES.md` — they are real port gaps, not comparator
+artifacts. Two comparator bugs were fixed while adding these
+scenarios: the decision regex now tolerates multi-word *left* status
+words ("new file <=?=> n" was previously dropped), and it now matches
+leftward arrows (`<----`, `<====`, `<-?--`, `<=?==` end without `>`)
+plus blank left-status columns — before, every b→a decision line was
+silently dropped on both sides, so `update-b→a` et al. compared trees
+only.
 
 | Contract ID | Test | Result |
 |---|---|---|
@@ -35,6 +49,47 @@ binaries on every step.
 | C-DET-9, C-PAT-1/2 | ignore-pattern (`Name *.log`) | PASS |
 | C-DET-6, C-META-1 | props-only-change (chmod) | PASS |
 | C-REC-17 | force-direction (`-force @A`) | PASS |
+| C-DET-10 | path-subdir-scope (edit+delete outside `-path` untouched) | PASS |
+| C-DET-10 | path-deep-subdir (`-path d/e` vs sibling `d/g`) | PASS |
+| C-DET-9, C-PAT-1 | ignorenot-rescue (incl. no rescue under ignored parent) | PASS |
+| C-DET-5 | fastcheck-off-refingerprint (stealth edit caught, same-content not propagated) | PASS |
+| C-META-2 | times-propagates-mtime (content + props-only mtime, `SnapMtime`) | PASS |
+| C-META-1 | perms-zero-mask (`-perms 0`, chmod not propagated) | PASS |
+| C-META-1 | dontchmod-requires-perms0 (ref: fatal exit 3) | FAIL — MISMATCHES.md |
+| C-REC-19 | maxsizethreshold-demote (`<=?=>`, exit 1) | PASS |
+| C-REC-19 | nodeletion-b (`-nodeletion @B`, exit 1) | PASS |
+| C-REC-19 | noupdate-b (ref blocks update AND delete; go deletes) | FAIL — MISMATCHES.md |
+| C-REC-19 | nocreation-b (`-nocreation @B`, exit 1) | PASS |
+| C-DET-7 | links-false-ignored (ref: silent ignore, exit 0) | FAIL — MISMATCHES.md |
+| C-DET-7 | follow-symlink (ref: syncs target as file) | FAIL — MISMATCHES.md |
+| C-DET-8, C-REC-6 | dir-perm-change (`props ----> d`) | PASS |
+| C-REC-17 | force-b (`-force @B`) | PASS |
+| C-REC-17 | prefer-root-b (`-prefer @B`) | PASS |
+| C-XFER-3 | copyonconflict-prefer (`f (conflict_on_<date>)` on loser) | FAIL — MISMATCHES.md |
+
+## SSH corpus (`TestSSHCorpus`, `ssh_test.go`)
+
+`go test ./test/parity/ -run TestSSHCorpus` — 2026-10-16, 3 PASS / 0
+FAIL. Root B is `ssh://localhost<abs>` for BOTH binaries: the reference
+speaks its native protocol to its own `-server`; the port speaks the
+JSON wire protocol (`internal/replica`) to its own `-server`. Compared:
+exit codes, decision arrows, resulting trees — identical end-to-end
+behaviour, not wire bytes. Skips (not fails) if
+`ssh -o BatchMode=yes localhost true` is unavailable.
+
+| Contract ID | Test | Result |
+|---|---|---|
+| C-XFER-2 | ssh-create-one-file (push a→b + no-op step) | PASS |
+| C-XFER-2 | ssh-pull-update (edit on remote side, pull b→a) | PASS |
+| C-XFER-2 | ssh-subdir-and-delete (deep create + delete over ssh) | PASS |
+
+Root syntax: upstream `ssh://host/path` is home-relative and
+`ssh://host//path` is absolute; the port treats `ssh://host/path` as
+absolute directly (and accepts `//`). The harness maps each binary's
+URI form to the same absolute rb (ref `ssh://localhost//<abs rb1>`,
+go `ssh://localhost<abs rb2>`). Loopback
+setup used here: ed25519 key in `~/.ssh/authorized_keys`,
+`ssh-keyscan localhost` → `known_hosts`.
 
 ## Preference inventory (v2.53.8, extracted from source)
 
@@ -50,3 +105,12 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 - New statistics output (SQLite-backed) has no reference equivalent.
 - Socket listener UI ("Unison server" accept loop) replaced by SSH-spawned
   server mode only.
+- Remote wire protocol is newline-delimited JSON (`internal/replica/wire.go`)
+  with chunked base64 file transfer (256 KiB frames); not the reference's
+  marshalled protocol. Behaviour over SSH is parity-tested, bytes are not.
+- `ssh://host/path` addresses the absolute remote path (upstream:
+  home-relative; `//path` = absolute — also accepted here).
+- `addversionno` accepted but inert (no remote-exe rename; the `ping`
+  handshake carries the version).
+- `rsync` fast path applies only when both roots are local; remote
+  transfers stream through the protocol.

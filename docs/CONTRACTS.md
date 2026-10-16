@@ -218,8 +218,17 @@ case.ml)
 
 **C-XFER-1** (P1) `rsync` pref: file data via installed `rsync`.
 **C-XFER-2** (P1) Remote roots `ssh://` spawn the same binary via
-`-server` over OpenSSH pipes (system `ssh`, `sshargs`, `servercmd`,
-`addversionno`). Socket mode out of scope.
+`-server` over OpenSSH pipes (system `sshcmd`, `sshargs`, `servercmd`,
+`addversionno`). Socket mode out of scope. IMPLEMENTED with a new
+wire protocol (newline-delimited JSON; see internal/replica/wire.go —
+no legacy marshalling compatibility, per plan scope). Differences from
+upstream: (a) `ssh://host/path` addresses the ABSOLUTE remote path —
+upstream treats it as home-relative and wants `ssh://host//path` for
+absolute; this port accepts and normalizes the `//` form too;
+(b) `servercmd` names the remote executable (" -server" appended);
+default is `os.Executable()`; (c) `addversionno` is accepted but a
+no-op — the protocol handshake ("ping" op) carries the version; the
+remote command is not renamed.
 **C-XFER-3** (P2) Backups (`backups`, `backuploc`, `backupdir`,
 `backupprefix`, `backupsuffix`, `maxbackups`, `copyonconflict`).
 **C-XFER-4** (P2) `merge` command integration (deferred — P3).
@@ -232,7 +241,10 @@ case.ml)
 | D-2 | `~/.unison/ar<md5>` marshalled OCaml | `<stateDir>/db/ar<sha256-8>.db` SQLite WAL, per-replica rows |
 | D-3 | MD5 content fingerprint | SHA-256 |
 | D-4 | in-process rsync algorithm | installed `rsync` executable |
-| D-5 | socket server + unison protocol | SSH `-server` only |
+| D-5 | socket server + unison protocol | SSH `-server` + new JSON-lines wire protocol (`internal/replica`) |
+| D-9 | `ssh://host/path` = home-relative, `//path` = absolute | `ssh://host/path` = absolute (`//` accepted) |
+| D-10 | `addversionno` renames remote exe (`unison-X.Y`) | no-op; `ping` op carries version |
+| D-11 | remote copy via rsync algorithm over marshalled protocol | chunked base64 file transfer (256KiB frames); `rsync` pref applies only local↔local |
 | D-6 | `-repeat` loops in-process | daemon mode: serialized runs, fsnotify or watchman backends (plan §6) |
 | D-7 | — | new prefs: `watchBackend`, `watchScanInterval` (camelCase signals "new") |
 | D-8 | Unison temp-file name `.unison.<n>.unison.tmp` | same convention + FNV hash suffix for long names |
