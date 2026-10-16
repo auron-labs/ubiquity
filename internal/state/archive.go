@@ -1,0 +1,228 @@
+// Package state is the SQLite archive: one DB per root-pair, WAL mode,
+// outside the synchronized roots. Replaces Unison's marshalled ar* files.
+//
+// Schema:
+//
+//	meta(key TEXT PRIMARY KEY, value TEXT)
+//	    schema_version, root1, root2, created
+//	entries(replica INT, path TEXT, typ INT, perm INT, uid INT, gid INT,
+//	    mtime_ns INT, ctime_ns INT, size INT, inode INT, fp BLOB,
+//	    stamp_kind INT, stamp_val INT, link TEXT,
+//	    PRIMARY KEY(replica, path))
+//
+// One row per replica per path, mirroring Unison's per-root archives
+// (each side records ITS OWN synced props — e.g. local mtimes when
+// times=false).
+package state
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/aaronflorey/unison-rs/internal/core"
+)
+
+// Entry is one archive row (flattened Common.archive).
+type Entry struct {
+	Replica  int // 1 or 2
+	Path     string
+	Typ      core.Type
+	Desc     core.Props
+	Fp       core.Fingerprint
+	StampKind core.StampKind
+	StampVal int64
+	Link     string // symlink target
+}
+
+// Archive is an open archive DB.
+type Archive struct {
+	db *sql.DB
+}
+
+const schemaVersion = "1"
+
+var schema = `
+PRAGMA journal_mode = WAL;
+CREATE TABLE IF NOT EXISTS meta(
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS entries(
+  replica INTEGER NOT NULL,
+  path TEXT NOT NULL,
+  typ INTEGER NOT NULL,
+  perm INTEGER NOT NULL,
+  uid INTEGER NOT NULL,
+  gid INTEGER NOT NULL,
+  mtime_ns INTEGER NOT NULL,
+  ctime_ns INTEGER NOT NULL,
+  size INTEGER NOT NULL,
+  inode INTEGER NOT NULL,
+  fp BLOB,
+  stamp_kind INTEGER NOT NULL DEFAULT 0,
+  stamp_val INTEGER NOT NULL DEFAULT 0,
+  link TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (replica, path)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS ops(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  path TEXT NOT NULL,
+  direction TEXT NOT NULL,
+  bytes INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stats(
+  key TEXT PRIMARY KEY,
+  value INTEGER NOT NULL
+);
+`
+
+// Open opens (or creates) the archive DB at path.
+func Open(path string) (*Archive, error) {
+	db, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("archive schema: %w", err)
+	}
+	a := &Archive{db: db}
+	var v string
+	err = db.QueryRow(`SELECT value FROM meta WHERE key='schema_version'`).Scan(&v)
+	if err == sql.ErrNoRows {
+		if _, err := db.Exec(`INSERT INTO meta(key,value) VALUES('schema_version',?)`, schemaVersion); err != nil {
+			db.Close()
+			return nil, err
+		}
+	} else if err != nil {
+		db.Close()
+		return nil, err
+	} else if v != schemaVersion {
+		db.Close()
+		return nil, fmt.Errorf("archive schema version %s (want %s); delete %s to rebuild", v, schemaVersion, path)
+	}
+	return a, nil
+}
+
+func (a *Archive) Close() error { return a.db.Close() }
+
+// SetMeta records a meta key.
+func (a *Archive) SetMeta(k, v string) error {
+	_, err := a.db.Exec(`INSERT INTO meta(key,value) VALUES(?,?)
+	  ON CONFLICT(key) DO UPDATE SET value=excluded.value`, k, v)
+	return err
+}
+
+// Meta reads a meta key ("" if absent).
+func (a *Archive) Meta(k string) (string, error) {
+	var v string
+	err := a.db.QueryRow(`SELECT value FROM meta WHERE key=?`, k).Scan(&v)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return v, err
+}
+
+// Load reads all entries for replica r (1 or 2) into a path-keyed map.
+func (a *Archive) Load(replica int) (map[string]*Entry, error) {
+	rows, err := a.db.Query(
+		`SELECT path, typ, perm, uid, gid, mtime_ns, ctime_ns, size, inode,
+		        fp, stamp_kind, stamp_val, link
+		 FROM entries WHERE replica=?`, replica)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	res := map[string]*Entry{}
+	for rows.Next() {
+		e := &Entry{Replica: replica}
+		var fp []byte
+		err := rows.Scan(&e.Path, &e.Typ, &e.Desc.Perm, &e.Desc.Uid, &e.Desc.Gid,
+			&e.Desc.Mtime, &e.Desc.Ctime, &e.Desc.Size, &e.Desc.Inode,
+			&fp, &e.StampKind, &e.StampVal, &e.Link)
+		if err != nil {
+			return nil, err
+		}
+		if len(fp) == 32 {
+			copy(e.Fp[:], fp)
+		}
+		res[e.Path] = e
+	}
+	return res, rows.Err()
+}
+
+// Tx wraps fn in a transaction.
+func (a *Archive) Tx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// PutEntry upserts one archive row.
+func PutEntry(tx *sql.Tx, e *Entry) error {
+	_, err := tx.Exec(
+		`INSERT INTO entries(replica,path,typ,perm,uid,gid,mtime_ns,ctime_ns,
+		     size,inode,fp,stamp_kind,stamp_val,link)
+		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		 ON CONFLICT(replica,path) DO UPDATE SET
+		   typ=excluded.typ, perm=excluded.perm, uid=excluded.uid,
+		   gid=excluded.gid, mtime_ns=excluded.mtime_ns,
+		   ctime_ns=excluded.ctime_ns, size=excluded.size,
+		   inode=excluded.inode, fp=excluded.fp,
+		   stamp_kind=excluded.stamp_kind, stamp_val=excluded.stamp_val,
+		   link=excluded.link`,
+		e.Replica, e.Path, e.Typ, e.Desc.Perm, e.Desc.Uid, e.Desc.Gid,
+		e.Desc.Mtime, e.Desc.Ctime, e.Desc.Size, e.Desc.Inode,
+		fpOrNil(e.Fp), e.StampKind, e.StampVal, e.Link)
+	return err
+}
+
+func fpOrNil(fp core.Fingerprint) []byte {
+	if fp == core.ZeroFp {
+		return nil
+	}
+	return fp[:]
+}
+
+// DeleteEntry removes the archive row for (replica, path).
+func DeleteEntry(tx *sql.Tx, replica int, path string) error {
+	_, err := tx.Exec(`DELETE FROM entries WHERE replica=? AND path=?`, replica, path)
+	return err
+}
+
+// DeleteUnder removes archive rows at-and-below dir for replica.
+func DeleteUnder(tx *sql.Tx, replica int, dir string) error {
+	_, err := tx.Exec(
+		`DELETE FROM entries WHERE replica=? AND (path=? OR path LIKE ? || '/%')`,
+		replica, dir, dir)
+	return err
+}
+
+// EntryFrom builds an archive entry for a successfully synced path.
+// desc is the POST-SYNC props of that replica (synced fields copied from
+// the source; unsynced fields are the replica's own values).
+func EntryFrom(replica int, path string, typ core.Type, desc core.Props, fp core.Fingerprint, sk core.StampKind, sv int64, link string) *Entry {
+	return &Entry{Replica: replica, Path: path, Typ: typ, Desc: desc,
+		Fp: fp, StampKind: sk, StampVal: sv, Link: link}
+}
+
+// LogOp records one propagation operation in the ops table
+// (statistics observability; see plan §6).
+func (a *Archive) LogOp(ts int64, action, path, dir string, bytes int64, status string) error {
+	_, err := a.db.Exec(
+		`INSERT INTO ops(ts,action,path,direction,bytes,status) VALUES(?,?,?,?,?,?)`,
+		ts, action, path, dir, bytes, status)
+	return err
+}
