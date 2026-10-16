@@ -55,7 +55,20 @@ func ParseRoot(s string) (Root, error) {
 	if strings.HasPrefix(s, "ssh://") {
 		return parseSSHRoot(s)
 	}
-	p := strings.TrimPrefix(s, "file://")
+	p := s
+	if strings.HasPrefix(s, "file://") {
+		// clroot.ml:251-256: file://h/p -> "//h/p"; file:///p -> "p"
+		// (relative); file://h -> "//h/".
+		rest := s[len("file://"):]
+		switch i := strings.Index(rest, "/"); {
+		case i < 0:
+			p = "//" + rest + "/"
+		case rest[:i] == "":
+			p = rest[i+1:]
+		default:
+			p = "//" + rest
+		}
+	}
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		return Root{}, err
@@ -193,15 +206,25 @@ func IsLocal(t Target) bool {
 	return ok
 }
 
-// TempName mirrors Os.tempPath: ".unison.<name>[.<hash>].unison.tmp" in
-// the same directory (name truncated; FNV hash disambiguates).
-func TempName(abs string) string {
+// TempInfix is the ".<hash>." fragment identifying temps owned by one
+// replica pairing — upstream embeds the replica's archive hash
+// (os.ml:50, update.ml:251); this port uses FNV of the canonical root
+// (D-8). TempCleanup deletes only names carrying this infix so foreign
+// instances' temps survive.
+func TempInfix(scope string) string {
+	h := fnv.New64a()
+	h.Write([]byte(scope))
+	return fmt.Sprintf(".%x.", h.Sum64())
+}
+
+// TempName mirrors Os.tempPath: ".unison.<name><infix>unison.tmp" in
+// the same directory (name truncated).
+func TempName(scope, abs string) string {
 	dir := filepath.Dir(abs)
 	name := filepath.Base(abs)
-	h := fnv.New64a()
-	h.Write([]byte(abs))
 	if len(name) > 120 {
 		name = name[:120]
 	}
-	return filepath.Join(dir, fmt.Sprintf(".unison.%s.%x.unison.tmp", name, h.Sum64()))
+	return filepath.Join(dir, fmt.Sprintf(".unison.%s%sunison.tmp",
+		name, TempInfix(scope)))
 }

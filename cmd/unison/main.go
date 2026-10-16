@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"context"
 	"fmt"
 	"os"
@@ -71,6 +72,10 @@ func run() int {
 	s, err := session.Load(ctx, prefs.StateDir(), parsed.Positionals, parsed.Overrides)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "unison:", err)
+		var nf *prefs.ProfileNotFoundError
+		if errors.As(err, &nf) {
+			return 1 // uicommon.ml getProfile: missing profile exits 1
+		}
 		return 3
 	}
 	if s.Prof.Daemon || s.Prof.Repeat != "" {

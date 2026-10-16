@@ -410,7 +410,7 @@ func (s *SSH) WriteTemp(dstAbs string, data io.Reader) (string, error) {
 	for {
 		n, rerr := data.Read(buf)
 		if n > 0 {
-			req := &WireRequest{ID: id, Op: "writeTemp", Dst: dstAbs,
+			req := &WireRequest{ID: id, Op: "writeTemp", Dst: dstAbs, Scope: s.canon,
 				Data: base64.StdEncoding.EncodeToString(buf[:n]), More: true}
 			if err := s.send(req); err != nil {
 				return "", err
@@ -425,7 +425,7 @@ func (s *SSH) WriteTemp(dstAbs string, data io.Reader) (string, error) {
 			break
 		}
 	}
-	last := &WireRequest{ID: id, Op: "writeTemp", Dst: dstAbs}
+	last := &WireRequest{ID: id, Op: "writeTemp", Dst: dstAbs, Scope: s.canon}
 	if failed {
 		last.Abort = true
 	}
@@ -502,7 +502,7 @@ func (s *SSH) SetProps(abs string, src core.Props, o *PropOpts) (*scan.Info, err
 
 // TempCleanup removes stale temp files under the remote root.
 func (s *SSH) TempCleanup() {
-	_, _ = s.rpc("tempCleanup", func(req *WireRequest) { req.Root = s.root })
+	_, _ = s.rpc("tempCleanup", func(req *WireRequest) { req.Root = s.root; req.Scope = s.canon })
 }
 
 // killLocked terminates the subprocess; caller holds s.mu.

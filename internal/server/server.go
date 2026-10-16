@@ -170,7 +170,7 @@ func (s *srv) handle(req *replica.WireRequest) {
 		s.replyOK(req.ID, &replica.WireResult{Info: replica.InfoToWire(inf)})
 
 	case "tempCleanup":
-		tempCleanup(req.Root)
+		tempCleanup(req.Root, req.Scope)
 		s.replyOK(req.ID, nil)
 
 	default:
@@ -214,7 +214,7 @@ func (s *srv) serveReadFile(req *replica.WireRequest) {
 // file next to req.Dst, then replies once with the temp path. The
 // frame that started the op is req; following frames are read here.
 func (s *srv) serveWriteTemp(first *replica.WireRequest) {
-	tmp := replica.TempName(first.Dst)
+	tmp := replica.TempName(first.Scope, first.Dst)
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
 	if err != nil {
 		// Drain remaining frames best-effort, then report.
@@ -279,16 +279,17 @@ func (s *srv) drainWriteTemp(first *replica.WireRequest) {
 	}
 }
 
-// tempCleanup removes stale .unison.*.unison.tmp files under root
-// (os.ml:125-155).
-func tempCleanup(root string) {
+// tempCleanup removes stale temps carrying this replica's infix under
+// root (os.ml:125-155 via update.ml:245-251 — foreign temps survive).
+func tempCleanup(root, scope string) {
+	infix := replica.TempInfix(scope)
 	filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
 		if err != nil || info == nil {
 			return nil
 		}
 		n := info.Name()
 		if !info.IsDir() && strings.HasPrefix(n, ".unison.") &&
-			strings.HasSuffix(n, ".unison.tmp") &&
+			strings.Contains(n, infix) && strings.HasSuffix(n, "unison.tmp") &&
 			time.Since(info.ModTime()) > 30*24*time.Hour {
 			os.Remove(p)
 		}

@@ -89,9 +89,13 @@
 
 ## Next task
 
-Verify daemon+stats per plan §7 in a fresh session (rerun tests,
-extra scenarios), then implement remaining P2 prefs (backups, merge)
-per CONTRACTS.md priorities.
+Wire remaining P2 prefs with real semantics (backups family,
+immutable, ignorelocks, numericids, sortfirst/sortlast ordering,
+log/logfile) or explicitly document deferral; `merge` stays P3.
+Independent audit (2026-10-16): 39 contract rules PROVEN, 17 PARTIAL,
+2 bugs found+fixed (F1 errored-dir subtree coverage, F2 ArchFix
+ordering), F3 temp-scope, F4 missing-profile exit 1, F5 file://
+semantics — all fixed this session.
 
 ## Environment notes
 
