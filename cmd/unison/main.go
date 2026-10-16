@@ -6,8 +6,12 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/cli"
+	"github.com/aaronflorey/unison-rs/internal/daemon"
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/server"
 	"github.com/aaronflorey/unison-rs/internal/session"
@@ -60,11 +64,31 @@ func run() int {
 		}
 	}
 
-	ctx := context.Background()
+	// SIGINT/SIGTERM cancel the (daemon or single-shot) context —
+	// daemon mode shuts down cleanly after the in-flight run.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	s, err := session.Load(ctx, prefs.StateDir(), parsed.Positionals, parsed.Overrides)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "unison:", err)
 		return 3
+	}
+	if s.Prof.Daemon || s.Prof.Repeat != "" {
+		poll, err := daemon.ParseRepeat(s.Prof.Repeat)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "unison:", err)
+			return 2
+		}
+		p := daemon.Params{
+			Poll:    poll,
+			Backend: s.Prof.WatchBackend,
+			Rescan:  time.Duration(s.Prof.WatchScanInterval) * time.Second,
+		}
+		// One Settings value is shared across runs: session.Run does
+		// not mutate it, and re-evaluating the Pkl profile per run
+		// would respawn the evaluator every cycle.
+		mk := func() *session.Settings { return s }
+		return daemon.Loop(ctx, p, mk, os.Stdout, os.Stderr)
 	}
 	return session.Run(ctx, s, os.Stdout, os.Stderr)
 }
