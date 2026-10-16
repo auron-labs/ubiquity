@@ -245,8 +245,8 @@ remote command is not renamed.
 | D-9 | `ssh://host/path` = home-relative, `//path` = absolute | `ssh://host/path` = absolute (`//` accepted) |
 | D-10 | `addversionno` renames remote exe (`unison-X.Y`) | no-op; `ping` op carries version |
 | D-11 | remote copy via rsync algorithm over marshalled protocol | chunked base64 file transfer (256KiB frames); `rsync` pref applies only local↔local |
-| D-6 | `-repeat` loops in-process | daemon mode: serialized runs, fsnotify or watchman backends (plan §6) |
-| D-7 | — | new prefs: `watchBackend`, `watchScanInterval` (camelCase signals "new") |
+| D-6 | `-repeat` loops in-process | foreground daemon loop (plan §6): immediate sync, then serialized runs triggered by watcher notifications (debounced), `repeat` poll, `watchScanInterval` rescan; events schedule scans only |
+| D-7 | — | new prefs: `daemon`, `watchBackend` ("fsnotify"\|"watchman"\|"none"), `watchScanInterval` (camelCase signals "new"; CLI also accepts lowercase spellings) |
 | D-8 | Unison temp-file name `.unison.<n>.unison.tmp` | same convention + FNV hash suffix for long names |
 
 ## 9. `.prf` → Pkl mapping

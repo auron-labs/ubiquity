@@ -51,6 +51,7 @@ var flagSpecs = []spec{
 	{"ignorearchives", kBool}, {"ignorelocks", kBool}, {"showarchive", kBool},
 	{"ignoreinodenumbers", kBool}, {"watch", kBool}, {"backups", kBool},
 	{"log", kBool}, {"debugtimes", kBool}, {"timers", kBool},
+	{"daemon", kBool},
 	// schema prefs (tri-state)
 	{"fastcheck", kTri}, {"ignorecase", kTri}, {"unicode", kTri},
 	{"links", kTri}, {"rsrc", kTri}, {"dumbtty", kTri}, {"color", kTri},

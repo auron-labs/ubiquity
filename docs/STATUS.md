@@ -47,14 +47,51 @@
   `ssh localhost` (loopback ed25519 key): push, pull, deep-tree, delete,
   no-op; 3 SSH parity scenarios green (`TestSSHCorpus`).
 
+- **Daemon mode + statistics (plan §6)**: `internal/daemon` foreground
+  loop (systemd/launchd-style, no forking) — immediate startup sync,
+  then strictly serialized reruns triggered by watcher notifications
+  (200 ms debounce coalescing; `Stale` ⇒ immediate full rescan), the
+  `repeat` poll interval, or the `watchScanInterval` safety rescan
+  (armed only while a watcher is active). Events only schedule scans —
+  `session.Run` reconcile still decides what propagates. Both local
+  roots watched (`internal/watch`: fsnotify recursive incl. newly
+  created dirs, tmp-files filtered; watchman via `watch-project` +
+  persistent `-j -p` subscribe, reconnect ⇒ Stale); `ssh://` roots are
+  poll-only. `watchBackend = "none"` disables watchers; watcher startup
+  failure is a fatal actionable error. Activation: non-empty
+  `-repeat <N|watch|watch+N>` or new `-daemon` bool pref (added to
+  `pkl/Unison.pkl` + regenerated `Profile.pkl.go`; both imply batch).
+  SIGINT/SIGTERM cancels via `signal.NotifyContext` → returns the last
+  COMPLETED run's exit code (an in-flight run interrupted by shutdown
+  is not counted). Statistics (`internal/state` `runs`/`ops` tables):
+  one `runs` row per completed run (ts, duration_ms, files, bytes,
+  conflicts=skipped, errors=failed, exit_code) + one `ops` row per
+  recon item (action copy|delete|setprops|conflict|problem, direction
+  arrow, bytes, status ok|skip|fail) — best-effort, written in
+  `session.Run`/`propagateItem`. Fixed latent bug: CLI overrides for
+  camelCase schema prefs (`watchbackend`, `watchscaninterval`,
+  `clienthostname`, `movesexperimental`) previously failed as "unknown
+  preference" — `fieldByTag` now folds case.
+- Tests: `internal/daemon` — watch-driven propagation (poll=1h, file
+  on A synced to B in <1 s via events), poll-only (`repeat=1` +
+  `watchBackend=none`), watchman end-to-end (binary present), sqlite
+  `runs`/`ops` row assertions, debounce-coalescing + Stale unit test,
+  `ParseRepeat` table test — all green, incl. `-race -count=3` and the
+  full parity corpus (`TestCorpus`/`TestSSHCorpus`). Manual checks:
+  `-daemon`, `-repeat 1`, `-repeat watch`, `-watchscaninterval 2`
+  (rescan triggers observed), `-watchbackend none`, profile
+  `daemon = true`, SIGTERM clean shutdown, `runs`/`ops` verified with
+  sqlite3, ssh:// root skipped for watching.
+
 ## Blockers
 
 - None.
 
 ## Next task
 
-Write CONTRACTS.md (rules with citations), then the parity harness
-(plan §3): scenario corpus + dual runners + comparator.
+Verify daemon+stats per plan §7 in a fresh session (rerun tests,
+extra scenarios), then implement remaining P2 prefs (backups, merge)
+per CONTRACTS.md priorities.
 
 ## Environment notes
 

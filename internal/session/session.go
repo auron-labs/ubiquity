@@ -128,7 +128,7 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	links := prefs.Tristate(prof.Links, true)
 	_ = prefs.Tristate(prof.Unicode, false)
 	dumb := prefs.Tristate(prof.Dumbtty, os.Getenv("EMACS") != "")
-	batch := prof.Batch || prof.Silent || prof.Repeat != ""
+	batch := prof.Batch || prof.Silent || prof.Repeat != "" || prof.Daemon
 	terse := prof.Terse || prof.Silent
 	if prof.Silent {
 		dumb = true
@@ -210,6 +210,7 @@ func ArchivePath(stateDir, r1, r2 string) string {
 
 // Run executes one synchronization run; returns the exit code.
 func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
+	runStart := time.Now()
 	// Resolve each root to a replica.Target (local dir or ssh://
 	// remote server — C-XFER-2).
 	hasRemote := s.R1.Kind == replica.SSHKind || s.R2.Kind == replica.SSHKind
@@ -394,6 +395,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		fmt.Fprintln(out, "Propagating updates")
 	}
 	var skipped, failed, transferred int
+	var totalBytes int64
 	for _, it := range items {
 		res := propagateItem(ctx, s, t1, t2, it, snap1, snap2, arch)
 		switch {
@@ -401,6 +403,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 			skipped++
 		case res.OK:
 			transferred++
+			totalBytes += opBytes(it)
 		default:
 			failed++
 			fmt.Fprintf(errw, "Failed: %s: %v\n", it.Path, res.Err)
@@ -461,22 +464,88 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		fmt.Fprintf(out, "Synchronization complete at %s  (%d items transferred, %d skipped, %d failed)\n",
 			time.Now().Format("15:04:05"), transferred, skipped, failed)
 	}
+	code := core.ExitPerfect
 	switch {
 	case failed > 0:
-		return core.ExitFailed
+		code = core.ExitFailed
 	case skipped > 0:
-		return core.ExitSkippy
-	default:
-		return core.ExitPerfect
+		code = core.ExitSkippy
 	}
+	// Statistics (plan §6): one runs row per completed sync; per-item
+	// ops rows are written inside propagateItem. Best-effort — never
+	// fail a synchronization over bookkeeping.
+	_ = arch.LogRun(runStart.Unix(), time.Since(runStart).Milliseconds(),
+		int64(transferred), totalBytes, int64(skipped), int64(failed), int64(code))
+	return code
+}
+
+// opBytes is the byte count reported for one recon item in the ops/runs
+// statistics tables. The changed side's size wins; for deletions (where
+// the changed side records the PREVIOUS props) the archived size of the
+// removed content is used.
+func opBytes(it core.ReconItem) int64 {
+	b := it.Rc1.Size
+	if it.Rc2.Size > b {
+		b = it.Rc2.Size
+	}
+	if b == 0 {
+		if it.Rc1.Desc.Size > b {
+			b = it.Rc1.Desc.Size
+		}
+		if it.Rc2.Desc.Size > b {
+			b = it.Rc2.Desc.Size
+		}
+	}
+	return b
+}
+
+// logOp writes one ops row for a recon item — the action mirrors the
+// riAction selection below (copy/delete/setprops; "conflict"/"problem"
+// for non-propagated items) with a Unison-style direction arrow and a
+// status of ok|skip|fail. Best-effort: errors are ignored.
+func logOp(arch *state.Archive, it core.ReconItem, r *prop.Result) {
+	action, arrow := "copy", "---->"
+	src, dst := it.Rc1, it.Rc2
+	switch it.Direction {
+	case core.Replica2ToReplica1:
+		src, dst = it.Rc2, it.Rc1
+		arrow = "<----"
+	case core.Conflict:
+		action, arrow = "conflict", "<-?->"
+	case core.MergeDir:
+		action, arrow = "conflict", "<-M->"
+	}
+	if it.Problem != "" {
+		action = "problem"
+	}
+	if action == "copy" {
+		switch {
+		case src.Status == core.Deleted:
+			action = "delete"
+		case (src.Status == core.Unchanged || src.Status == core.PropsChanged) &&
+			(dst.Status == core.Unchanged || dst.Status == core.PropsChanged):
+			action = "setprops"
+		}
+	}
+	status := "ok"
+	if r.Skipped {
+		status = "skip"
+	}
+	if r.Err != nil {
+		status = "fail"
+	}
+	_ = arch.LogOp(time.Now().Unix(), action, it.Path, arrow, opBytes(it), status)
 }
 
 // propagateItem executes one recon item and updates the archive in a
 // per-action transaction (state advances only after the operation
 // succeeds — plan §5).
 func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.ReconItem,
-	snap1, snap2 map[string]*scan.Info, arch *state.Archive) prop.Result {
-	r := prop.Result{Path: it.Path}
+	snap1, snap2 map[string]*scan.Info, arch *state.Archive) (r prop.Result) {
+	r = prop.Result{Path: it.Path}
+	// Statistics (plan §6): log every propagated/skipped/failed item.
+	// Deferred so all return paths are covered exactly once.
+	defer func() { logOp(arch, it, &r) }()
 	if it.Problem != "" {
 		r.Skipped = true
 		return r

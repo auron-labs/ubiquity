@@ -311,15 +311,25 @@ type Profile struct {
 	Timers bool `pkl:"timers"`
 
 	// Repeat synchronization: "" (once), "watch", "watch+N", or "N" seconds.
+	// Any non-empty value (or `daemon = true`) selects foreground daemon
+	// mode: an immediate sync, then serialized runs triggered by watcher
+	// notifications and/or the poll interval.
 	Repeat string `pkl:"repeat"`
+
+	// Run as a foreground daemon (systemd/launchd style — no forking):
+	// serialized sync runs driven by filesystem notifications, the
+	// `repeat` poll interval, and the `watchScanInterval` safety rescan.
+	// NEW preference (no Unison equivalent).
+	Daemon bool `pkl:"daemon"`
 
 	// Re-run failed paths this many times per cycle in repeat mode.
 	Retry int `pkl:"retry"`
 
-	// Filesystem watch backend for `repeat = "watch"` daemon mode.
+	// Filesystem watch backend for daemon mode.
 	// NEW preference (no Unison equivalent): "fsnotify" needs no extra
 	// software; "watchman" uses the installed watchman CLI and reports an
-	// actionable startup error when unavailable.
+	// actionable startup error when unavailable; "none" disables watchers
+	// entirely (polling only).
 	WatchBackend string `pkl:"watchBackend"`
 
 	// Seconds between periodic full scans while watching (0 = startup only).

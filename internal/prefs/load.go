@@ -88,16 +88,21 @@ func DefaultProfile() Profile {
 		Log:       true, Logfile: "unison.log",
 		Height: 15, Diff: "diff -u OLDER NEWER",
 		WatchBackend: "fsnotify", WatchScanInterval: 300,
+		Daemon:       false,
 	}
 }
 
-// fieldByTag returns the settable struct field whose pkl tag matches name.
+// fieldByTag returns the settable struct field whose pkl tag matches
+// name. CLI canonical names are lowercase while new-preference schema
+// names are camelCase (watchBackend, watchScanInterval, clientHostName,
+// movesExperimental), so tags match case-insensitively — no two schema
+// tags collide under case folding.
 func fieldByTag(prof *Profile, name string) reflect.Value {
 	v := reflect.ValueOf(prof).Elem()
 	t := v.Type()
 	for i := 0; i < t.NumField(); i++ {
 		tag := t.Field(i).Tag.Get("pkl")
-		if tag == name {
+		if strings.EqualFold(tag, name) {
 			return v.Field(i)
 		}
 	}
