@@ -21,8 +21,9 @@ Always pair with `FileOp.Mtime` so compared mtimes are deterministic.
 
 ## Results
 
-`go test ./test/parity/ -run TestCorpus` — 2026-10-16, 25 PASS / 5
-recorded FAIL (30 scenarios). Compared exit code + decision arrows +
+`go test ./test/parity/` — 2026-10-16, **30/30 corpus + 3/3 SSH PASS**
+(all previously recorded FAILs in MISMATCHES.md were fixed; see its
+RESOLVED section). Compared exit code + decision arrows +
 final trees (incl. mtimes where `SnapMtime` is set) for both binaries
 on every step. Failures are documented verbatim in
 `test/parity/MISMATCHES.md` — they are real port gaps, not comparator

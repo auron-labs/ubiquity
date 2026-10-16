@@ -54,7 +54,7 @@ func (l *Local) ReadFile(abs string) (io.ReadCloser, error) {
 
 // WriteTemp streams data into a fresh temp file in dstAbs's directory.
 func (l *Local) WriteTemp(dstAbs string, data io.Reader) (string, error) {
-	tmp := TempName(dstAbs)
+	tmp := TempName(l.Canon(), dstAbs)
 	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
 	if err != nil {
 		return "", err
@@ -192,13 +192,16 @@ func (l *Local) SetProps(abs string, src core.Props, o *PropOpts) (*scan.Info, e
 // TempCleanup removes stale .unison.*.unison.tmp files older than
 // 30 days under the root (os.ml:125-155 behavior during scans).
 func (l *Local) TempCleanup() {
+	infix := TempInfix(l.Canon())
 	filepath.Walk(l.RootPath, func(p string, info os.FileInfo, err error) error {
 		if err != nil || info == nil {
 			return nil
 		}
+		// Only OUR temps (this root's infix) older than 30 days are
+		// removed — os.ml:125-155 via update.ml:245-251.
 		n := info.Name()
 		if !info.IsDir() && strings.HasPrefix(n, ".unison.") &&
-			strings.HasSuffix(n, ".unison.tmp") &&
+			strings.Contains(n, infix) && strings.HasSuffix(n, "unison.tmp") &&
 			time.Since(info.ModTime()) > 30*24*time.Hour {
 			os.Remove(p)
 		}

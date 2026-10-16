@@ -84,7 +84,7 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 		// Local fast path: rsync (or copyprog) straight to the temp name.
 		// -L: a `follow`-matched symlink reaches here as File type and
 		// must copy the target's contents (fileinfo.ml follow).
-		tmp = replica.TempName(dstAbs)
+		tmp = replica.TempName(dst.Canon(), dstAbs)
 		args := append(append([]string{"-L"}, o.RsyncArgs...), srcAbs, tmp)
 		cmd := exec.Command(o.RsyncCmd, args...)
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -146,7 +146,7 @@ func MkDir(dst replica.Target, dstAbs string, srcInfo *scan.Info, o *Options) (*
 
 // MkSymlink creates symlink dstAbs -> target atomically.
 func MkSymlink(dst replica.Target, dstAbs, target string, o *Options, dstExpected *scan.Info) (*scan.Info, error) {
-	tmp := replica.TempName(dstAbs)
+	tmp := replica.TempName(dst.Canon(), dstAbs)
 	dst.RemoveTmp(tmp)
 	if err := dst.Symlink(tmp, target); err != nil {
 		return nil, fmt.Errorf("symlink %s: %w", dstAbs, err)

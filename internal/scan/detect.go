@@ -91,12 +91,33 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 		}
 		return false
 	}
+	// Paths under a directory that errored during the scan are out of
+	// scope: their state is unknown, so archive rows are preserved and
+	// no update items are emitted (update.ml: the dir's scan error is
+	// a Problem covering the whole subtree — children are NOT seen as
+	// deletions).
+	errDirs := map[string]bool{}
+	for p := range scanErrs {
+		if inf := snap[p]; inf == nil || inf.Typ == core.Dir {
+			errDirs[p] = true
+		}
+	}
+	underErrDir := func(p string) bool {
+		for e := range errDirs {
+			if e != "" && strings.HasPrefix(p, e+"/") {
+				return true
+			}
+		}
+		return false
+	}
 	paths := map[string]bool{}
 	for p := range snap {
-		paths[p] = true
+		if !underErrDir(p) {
+			paths[p] = true
+		}
 	}
 	for p := range arch {
-		if inScope(p) {
+		if inScope(p) && !underErrDir(p) {
 			paths[p] = true
 		}
 	}

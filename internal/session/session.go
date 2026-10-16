@@ -390,6 +390,31 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		}
 	}
 
+	// ArchFix rows (metadata refresh for paths that did NOT change)
+	// must be written BEFORE propagation: a path that was later
+	// propagated gets its post-sync row written per-action and must
+	// not be clobbered by the pre-scan state here (C-PROP-4).
+	if saveErr := arch.Tx(ctx, func(tx *sql.Tx) error {
+		for _, e := range det1.ArchFix {
+			e2 := *e
+			e2.Replica = 1
+			if err := state.PutEntry(tx, &e2); err != nil {
+				return err
+			}
+		}
+		for _, e := range det2.ArchFix {
+			e2 := *e
+			e2.Replica = 2
+			if err := state.PutEntry(tx, &e2); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); saveErr != nil {
+		fmt.Fprintln(errw, "saving archive:", saveErr)
+		return core.ExitFailed
+	}
+
 	// Propagate.
 	if !s.Silent {
 		fmt.Fprintln(out, "Propagating updates")
@@ -415,20 +440,6 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		fmt.Fprintln(out, "Saving synchronizer state")
 	}
 	saveErr := arch.Tx(ctx, func(tx *sql.Tx) error {
-		for _, e := range det1.ArchFix {
-			e2 := *e
-			e2.Replica = 1
-			if err := state.PutEntry(tx, &e2); err != nil {
-				return err
-			}
-		}
-		for _, e := range det2.ArchFix {
-			e2 := *e
-			e2.Replica = 2
-			if err := state.PutEntry(tx, &e2); err != nil {
-				return err
-			}
-		}
 		// equals: write each side's current scanned state. The shared
 		// fingerprint comes from the update items (identical contents).
 		for _, p := range out_.Equal {
