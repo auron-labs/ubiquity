@@ -215,14 +215,45 @@ func canonical(name string) (string, bool) {
 	return name, false
 }
 
+// argKinds maps every known flag spelling (canonical + aliases) to its
+// argument kind, so preprocess knows which flags consume a separate
+// value argument.
+var argKinds = func() map[string]flagKind {
+	m := make(map[string]flagKind, len(flagSpecs)+len(aliases))
+	for _, sp := range flagSpecs {
+		m[sp.name] = sp.kind
+	}
+	for alias, canon := range aliases {
+		if k, ok := m[canon]; ok {
+			m[alias] = k
+		}
+	}
+	return m
+}()
+
 // preprocess converts Unison's single-dash long options into pflag's
 // double-dash form: "-name" -> "--name", "-name=v" -> "--name=v".
-// "--" and already-double-dash args pass through.
+// "--" and already-double-dash args pass through. A separate-argument
+// value after a kString/kInt/kList flag is passed through verbatim —
+// "-sshargs -C" keeps the "-C" (C-CLI-2: non-bool prefs take `-name v`).
 func preprocess(argv []string) []string {
 	out := make([]string, 0, len(argv))
+	expectValue := false
 	for _, a := range argv {
+		if expectValue {
+			out = append(out, a)
+			expectValue = false
+			continue
+		}
 		if len(a) > 1 && a[0] == '-' && a[1] != '-' {
-			out = append(out, "-"+a)
+			if i := strings.IndexByte(a[1:], '='); i >= 0 {
+				out = append(out, "-"+a)
+			} else {
+				out = append(out, "-"+a)
+				if k, ok := argKinds[a[1:]]; ok && (k == kString || k == kInt || k == kList) {
+					expectValue = true
+				}
+			}
 		} else {
 			out = append(out, a)
 		}

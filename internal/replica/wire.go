@@ -1,0 +1,289 @@
+package replica
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/aaronflorey/unison-rs/internal/pred"
+	"github.com/aaronflorey/unison-rs/internal/scan"
+)
+
+// Wire protocol for `unison -server` over SSH: newline-delimited JSON
+// on stdin/stdout. The initiator sends WireRequest values; the server
+// replies with WireResponse values carrying the same id.
+//
+//	{"id":N,"op":"...",...}
+//	{"id":N,"ok":true,"result":{...}}  or  {"id":N,"ok":false,"err":"...","code":"ENOENT"}
+//
+// Two ops are streaming:
+//
+//	readFile:  one request -> many response frames
+//	           {id,ok:true,result:{"data":"<b64>","more":true}} until
+//	           a frame with "more":false (may carry final data).
+//	writeTemp: many request frames -> one final response
+//	           {id,op:"writeTemp","dst":...,"data":"<b64>","more":true}*
+//	           then {"more":false} -> {id,ok,result:{"tmp":...}}.
+//	           {"abort":true} abandons the temp file mid-stream.
+//
+// Ops: ping, scan, lstat, fingerprint, readFile, writeTemp, rename,
+// removeTmp, mkdir, symlink, removeAll, setprops, tempCleanup, quit.
+//
+// File data frames are capped at wireChunk bytes (base64 encoded).
+
+const wireChunk = 256 * 1024
+
+// WireRequest is the union of all op parameters; only fields relevant
+// to Op are populated.
+type WireRequest struct {
+	ID       int            `json:"id"`
+	Op       string         `json:"op"`
+	Root     string         `json:"root,omitempty"`     // scan/tempCleanup
+	Subpaths []string       `json:"subpaths,omitempty"` // scan
+	Opts     *WireScanOpts  `json:"opts,omitempty"`     // scan
+	Path     string         `json:"path,omitempty"`     // lstat/fingerprint/readFile/removeTmp/removeAll/symlink
+	Src      string         `json:"src,omitempty"`      // rename
+	Dst      string         `json:"dst,omitempty"`      // writeTemp (dir anchor) / rename (destination)
+	Target   string         `json:"target,omitempty"`   // symlink target text
+	Mode     uint32         `json:"mode,omitempty"`     // mkdir
+	Props    *WireProps     `json:"props,omitempty"`    // setprops
+	POpts    *WirePropOpts  `json:"popts,omitempty"`    // setprops
+	Data     string         `json:"data,omitempty"`     // writeTemp chunk (base64)
+	More     bool           `json:"more,omitempty"`     // writeTemp: more frames follow
+	Abort    bool           `json:"abort,omitempty"`    // writeTemp: abort transfer
+}
+
+// WireResponse is a reply frame; Result is decoded per op.
+type WireResponse struct {
+	ID     int            `json:"id"`
+	OK     bool           `json:"ok"`
+	Err    string         `json:"err,omitempty"`
+	Code   string         `json:"code,omitempty"` // ENOENT/EACCES when detectable
+	Result WireResult     `json:"result,omitempty"`
+}
+
+// WireResult carries any op's result fields (sparse union — keeps
+// frames flat and forward-compatible).
+type WireResult struct {
+	// ping
+	Version string `json:"version,omitempty"`
+	// scan
+	Infos map[string]*WireInfo `json:"infos,omitempty"`
+	Errs  map[string]string    `json:"errs,omitempty"`
+	// lstat / mkdir / setprops
+	Info   *WireInfo `json:"info,omitempty"`
+	Exists bool      `json:"exists,omitempty"` // lstat
+	// fingerprint
+	Fp string `json:"fp,omitempty"` // hex digest
+	// writeTemp
+	Tmp string `json:"tmp,omitempty"`
+	// readFile frames
+	Data string `json:"data,omitempty"` // base64 chunk
+	More bool   `json:"more,omitempty"` // another frame follows
+}
+
+// WireScanOpts serializes scan.Options for remote scans. Ignore lists
+// are raw PATHSPEC strings recompiled server-side (matchers are not
+// serializable).
+type WireScanOpts struct {
+	IgnoreInodeNumbers bool     `json:"ignoreInodeNumbers,omitempty"`
+	Perms              uint32   `json:"perms,omitempty"`
+	SyncOwner          bool     `json:"syncOwner,omitempty"`
+	SyncGroup          bool     `json:"syncGroup,omitempty"`
+	IgnoreCase         bool     `json:"ignoreCase,omitempty"`
+	Ignore             []string `json:"ignore,omitempty"`
+	IgnoreNot          []string `json:"ignorenot,omitempty"`
+	LinksOff           bool     `json:"linksOff,omitempty"`
+	Follow             []string `json:"follow,omitempty"`
+}
+
+// WirePropOpts serializes PropOpts for the setprops op.
+type WirePropOpts struct {
+	PermMask  uint32 `json:"permask,omitempty"`
+	Times     bool   `json:"times,omitempty"`
+	Owner     bool   `json:"owner,omitempty"`
+	Group     bool   `json:"group,omitempty"`
+	DontChmod bool   `json:"dontchmod,omitempty"`
+}
+
+// WireInfo is the JSON form of scan.Info.
+type WireInfo struct {
+	Typ  core.Type  `json:"typ"`
+	Desc *WireProps `json:"desc,omitempty"`
+	Link string     `json:"link,omitempty"`
+}
+
+// WireProps is the JSON form of core.Props.
+type WireProps struct {
+	Perm  uint32 `json:"perm"`
+	Uid   int    `json:"uid"`
+	Gid   int    `json:"gid"`
+	Mtime int64  `json:"mtime"`
+	Size  int64  `json:"size"`
+	Inode uint64 `json:"inode"`
+	Ctime int64  `json:"ctime"`
+}
+
+// ScanOptsToWire serializes scan.Options for a remote scan.
+func ScanOptsToWire(o *scan.Options) *WireScanOpts {
+	if o == nil {
+		return &WireScanOpts{}
+	}
+	return &WireScanOpts{
+		IgnoreInodeNumbers: o.IgnoreInodeNumbers,
+		Perms:              o.Perms,
+		SyncOwner:          o.SyncOwner,
+		SyncGroup:          o.SyncGroup,
+		IgnoreCase:         o.IgnoreCase,
+		Ignore:             o.IgnoreSpecs,
+		IgnoreNot:          o.IgnoreNotSpecs,
+		LinksOff:           o.LinksOff,
+		Follow:             o.FollowSpecs,
+	}
+}
+
+// ScanOptsFromWire rebuilds scan.Options server-side, recompiling the
+// ignore matchers from their raw specs.
+func ScanOptsFromWire(w *WireScanOpts) (*scan.Options, error) {
+	o := &scan.Options{}
+	if w == nil {
+		return o, nil
+	}
+	o.IgnoreInodeNumbers = w.IgnoreInodeNumbers
+	o.Perms = w.Perms
+	o.SyncOwner = w.SyncOwner
+	o.SyncGroup = w.SyncGroup
+	o.IgnoreCase = w.IgnoreCase
+	m, err := pred.NewMatcher(w.Ignore, w.IgnoreCase)
+	if err != nil {
+		return nil, err
+	}
+	o.Ignore = m
+	mn, err := pred.NewMatcher(w.IgnoreNot, w.IgnoreCase)
+	if err != nil {
+		return nil, err
+	}
+	o.IgnoreNot = mn
+	o.LinksOff = w.LinksOff
+	fm, err := pred.NewMatcher(w.Follow, w.IgnoreCase)
+	if err != nil {
+		return nil, err
+	}
+	o.Follow = fm
+	o.FollowSpecs = w.Follow
+	return o, nil
+}
+
+// PropOptsToWire serializes PropOpts.
+func PropOptsToWire(o *PropOpts) *WirePropOpts {
+	if o == nil {
+		return nil
+	}
+	return &WirePropOpts{
+		PermMask: o.PS.PermMask, Times: o.PS.Times,
+		Owner: o.PS.Owner, Group: o.PS.Group, DontChmod: o.DontChmod,
+	}
+}
+
+// PropOptsFromWire rebuilds PropOpts server-side.
+func PropOptsFromWire(w *WirePropOpts) *PropOpts {
+	if w == nil {
+		return &PropOpts{}
+	}
+	return &PropOpts{
+		PS: scan.PropsSync{
+			PermMask: w.PermMask, Times: w.Times,
+			Owner: w.Owner, Group: w.Group,
+		},
+		DontChmod: w.DontChmod,
+	}
+}
+
+// InfoToWire serializes scan.Info.
+func InfoToWire(i *scan.Info) *WireInfo {
+	if i == nil {
+		return nil
+	}
+	return &WireInfo{Typ: i.Typ, Desc: PropsToWire(&i.Desc), Link: i.Link}
+}
+
+// InfoFromWire deserializes scan.Info.
+func InfoFromWire(w *WireInfo) *scan.Info {
+	if w == nil {
+		return nil
+	}
+	i := &scan.Info{Typ: w.Typ, Link: w.Link}
+	if w.Desc != nil {
+		i.Desc = *PropsFromWire(w.Desc)
+	}
+	return i
+}
+
+// InfosToWire serializes a path->Info map.
+func InfosToWire(m map[string]*scan.Info) map[string]*WireInfo {
+	if len(m) == 0 {
+		return nil
+	}
+	res := make(map[string]*WireInfo, len(m))
+	for k, v := range m {
+		res[k] = InfoToWire(v)
+	}
+	return res
+}
+
+// InfosFromWire deserializes a path->Info map.
+func InfosFromWire(m map[string]*WireInfo) map[string]*scan.Info {
+	res := make(map[string]*scan.Info, len(m))
+	for k, v := range m {
+		res[k] = InfoFromWire(v)
+	}
+	return res
+}
+
+// PropsToWire serializes core.Props.
+func PropsToWire(p *core.Props) *WireProps {
+	if p == nil {
+		return nil
+	}
+	return &WireProps{Perm: p.Perm, Uid: p.Uid, Gid: p.Gid,
+		Mtime: p.Mtime, Size: p.Size, Inode: p.Inode, Ctime: p.Ctime}
+}
+
+// PropsFromWire deserializes core.Props.
+func PropsFromWire(w *WireProps) *core.Props {
+	if w == nil {
+		return &core.Props{}
+	}
+	return &core.Props{Perm: w.Perm, Uid: w.Uid, Gid: w.Gid,
+		Mtime: w.Mtime, Size: w.Size, Inode: w.Inode, Ctime: w.Ctime}
+}
+
+// wireError converts a failed response into an error; ENOENT/EACCES
+// codes map to wrapped fs.ErrNotExist/fs.ErrPermission so os.IsNotExist
+// and friends keep working.
+func wireError(r *WireResponse) error {
+	msg := r.Err
+	if msg == "" {
+		msg = "remote operation failed"
+	}
+	switch r.Code {
+	case "ENOENT":
+		return fmt.Errorf("%s: %w", msg, os.ErrNotExist)
+	case "EACCES":
+		return fmt.Errorf("%s: %w", msg, os.ErrPermission)
+	default:
+		return fmt.Errorf("%s", msg)
+	}
+}
+
+// WireErrCode maps a local error to a wire code.
+func WireErrCode(err error) string {
+	switch {
+	case os.IsNotExist(err):
+		return "ENOENT"
+	case os.IsPermission(err):
+		return "EACCES"
+	default:
+		return ""
+	}
+}

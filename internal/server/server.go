@@ -1,15 +1,297 @@
-// Package server implements the remote execution endpoint: the same
-// binary spawned over SSH (`unison -server`). Remote execution is a
-// later slice; for now it fails clearly.
+// Package server implements `unison -server`: a thin stateless
+// filesystem-access endpoint speaking the newline-delimited JSON
+// protocol defined in internal/replica/wire.go over stdin/stdout.
+// The remote side never does reconciliation or archive work — the
+// initiator keeps all state (plan §6; C-XFER-2).
+//
+// stdout carries ONLY protocol frames; all diagnostics go to stderr.
 package server
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/aaronflorey/unison-rs/internal/replica"
+	"github.com/aaronflorey/unison-rs/internal/scan"
 )
 
-// Run serves one remote session on the given streams (stdio).
-func Run(r io.Reader, w io.Writer) int {
-	fmt.Fprintln(w, "unison-rs server: remote execution not yet implemented")
-	return 3
+const version = "unison-rs/0.1.0"
+
+// Run serves one remote session: read requests from r, write responses
+// to w, diagnostics to errw. Returns the process exit code.
+func Run(r io.Reader, w io.Writer, errw io.Writer) int {
+	dec := json.NewDecoder(r)
+	enc := json.NewEncoder(w)
+	local := &replica.Local{}
+	s := &srv{dec: dec, enc: enc, errw: errw, local: local}
+	for {
+		var req replica.WireRequest
+		err := dec.Decode(&req)
+		if err == io.EOF {
+			return 0
+		}
+		if err != nil {
+			fmt.Fprintf(errw, "server: bad request: %v\n", err)
+			return 2
+		}
+		if req.Op == "quit" {
+			return 0
+		}
+		s.handle(&req)
+	}
+}
+
+// srv holds the per-connection serving state.
+type srv struct {
+	dec  *json.Decoder
+	enc  *json.Encoder
+	errw io.Writer
+	local *replica.Local
+}
+
+func (s *srv) replyOK(id int, res *replica.WireResult) {
+	s.write(&replica.WireResponse{ID: id, OK: true, Result: orEmpty(res)})
+}
+
+func (s *srv) replyErr(id int, err error) {
+	s.write(&replica.WireResponse{ID: id, OK: false, Err: err.Error(), Code: replica.WireErrCode(err)})
+}
+
+func (s *srv) write(r *replica.WireResponse) {
+	if err := s.enc.Encode(r); err != nil {
+		fmt.Fprintf(s.errw, "server: write response: %v\n", err)
+	}
+}
+
+func orEmpty(r *replica.WireResult) replica.WireResult {
+	if r == nil {
+		return replica.WireResult{}
+	}
+	return *r
+}
+
+func (s *srv) handle(req *replica.WireRequest) {
+	switch req.Op {
+	case "ping":
+		s.replyOK(req.ID, &replica.WireResult{Version: version})
+
+	case "scan":
+		opts, err := replica.ScanOptsFromWire(req.Opts)
+		if err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		infos, errs, err := scan.Tree(req.Root, req.Subpaths, opts)
+		if err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		em := map[string]string{}
+		for p, e := range errs {
+			em[p] = e.Error()
+		}
+		s.replyOK(req.ID, &replica.WireResult{Infos: replica.InfosToWire(infos), Errs: em})
+
+	case "lstat":
+		inf, err := s.local.Lstat(req.Path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				s.replyOK(req.ID, &replica.WireResult{Exists: false})
+				return
+			}
+			s.replyErr(req.ID, err)
+			return
+		}
+		s.replyOK(req.ID, &replica.WireResult{Exists: true, Info: replica.InfoToWire(inf)})
+
+	case "fingerprint":
+		fp, err := s.local.Fingerprint(req.Path)
+		if err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		s.replyOK(req.ID, &replica.WireResult{Fp: fmt.Sprintf("%x", fp[:])})
+
+	case "readFile":
+		s.serveReadFile(req)
+
+	case "writeTemp":
+		s.serveWriteTemp(req)
+
+	case "rename":
+		if err := os.Rename(req.Src, req.Dst); err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		s.replyOK(req.ID, nil)
+
+	case "removeTmp":
+		err := os.Remove(req.Path)
+		if err != nil && !os.IsNotExist(err) {
+			s.replyErr(req.ID, err)
+			return
+		}
+		s.replyOK(req.ID, nil)
+
+	case "mkdir":
+		inf, err := s.local.Mkdir(req.Path, os.FileMode(req.Mode))
+		if err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		s.replyOK(req.ID, &replica.WireResult{Info: replica.InfoToWire(inf)})
+
+	case "symlink":
+		if err := os.Symlink(req.Target, req.Path); err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		s.replyOK(req.ID, nil)
+
+	case "removeAll":
+		if err := s.local.RemoveAll(req.Path); err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		s.replyOK(req.ID, nil)
+
+	case "setprops":
+		inf, err := s.local.SetProps(req.Path, *replica.PropsFromWire(req.Props), replica.PropOptsFromWire(req.POpts))
+		if err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		s.replyOK(req.ID, &replica.WireResult{Info: replica.InfoToWire(inf)})
+
+	case "tempCleanup":
+		tempCleanup(req.Root)
+		s.replyOK(req.ID, nil)
+
+	default:
+		s.replyErr(req.ID, fmt.Errorf("unknown op %q", req.Op))
+	}
+}
+
+// serveReadFile streams a file as {data,more} frames of <=256KiB.
+func (s *srv) serveReadFile(req *replica.WireRequest) {
+	f, err := s.local.ReadFile(req.Path)
+	if err != nil {
+		s.replyErr(req.ID, err)
+		return
+	}
+	defer f.Close()
+	buf := make([]byte, 256*1024)
+	for {
+		n, rerr := f.Read(buf)
+		if n > 0 {
+			s.replyOK(req.ID, &replica.WireResult{
+				Data: base64.StdEncoding.EncodeToString(buf[:n]),
+				More: rerr == nil,
+			})
+			if rerr != nil {
+				return
+			}
+			continue
+		}
+		if rerr == io.EOF {
+			s.replyOK(req.ID, &replica.WireResult{More: false})
+		} else if rerr != nil {
+			s.replyErr(req.ID, rerr)
+		} else {
+			continue // n==0, err==nil: retry
+		}
+		return
+	}
+}
+
+// serveWriteTemp consumes chunked frames (same request id) into a temp
+// file next to req.Dst, then replies once with the temp path. The
+// frame that started the op is req; following frames are read here.
+func (s *srv) serveWriteTemp(first *replica.WireRequest) {
+	tmp := replica.TempName(first.Dst)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+	if err != nil {
+		// Drain remaining frames best-effort, then report.
+		s.drainWriteTemp(first)
+		s.replyErr(first.ID, err)
+		return
+	}
+	req := first
+	fail := func(err error) {
+		f.Close()
+		os.Remove(tmp)
+		s.replyErr(first.ID, err)
+	}
+	for {
+		if req.Abort {
+			fail(fmt.Errorf("transfer aborted by client"))
+			return
+		}
+		if req.Data != "" {
+			b, err := base64.StdEncoding.DecodeString(req.Data)
+			if err != nil {
+				fail(err)
+				return
+			}
+			if _, err := f.Write(b); err != nil {
+				fail(err)
+				return
+			}
+		}
+		if !req.More {
+			break
+		}
+		var nxt replica.WireRequest
+		if err := s.dec.Decode(&nxt); err != nil {
+			fail(fmt.Errorf("reading chunk frame: %w", err))
+			return
+		}
+		if nxt.ID != first.ID || nxt.Op != "writeTemp" {
+			fail(fmt.Errorf("expected writeTemp frame id=%d, got op=%q id=%d", first.ID, nxt.Op, nxt.ID))
+			return
+		}
+		req = &nxt
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		s.replyErr(first.ID, err)
+		return
+	}
+	s.replyOK(first.ID, &replica.WireResult{Tmp: tmp})
+}
+
+// drainWriteTemp consumes the rest of a failed write's frames so the
+// next request parses cleanly (best effort — the connection usually
+// dies on transport errors anyway).
+func (s *srv) drainWriteTemp(first *replica.WireRequest) {
+	for first.More {
+		var nxt replica.WireRequest
+		if err := s.dec.Decode(&nxt); err != nil {
+			return
+		}
+		first = &nxt
+	}
+}
+
+// tempCleanup removes stale .unison.*.unison.tmp files under root
+// (os.ml:125-155).
+func tempCleanup(root string) {
+	filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+		if err != nil || info == nil {
+			return nil
+		}
+		n := info.Name()
+		if !info.IsDir() && strings.HasPrefix(n, ".unison.") &&
+			strings.HasSuffix(n, ".unison.tmp") &&
+			time.Since(info.ModTime()) > 30*24*time.Hour {
+			os.Remove(p)
+		}
+		return nil
+	})
 }

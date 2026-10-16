@@ -78,7 +78,15 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 		// ignored paths keep their archive entries).
 		for _, sp := range subpaths {
 			if core.Under(p, sp) {
-				return !ignored(opt, p)
+				if ignored(opt, p) {
+					return false
+				}
+				// links=false skips symlinks without removing their
+				// archive rows (fileinfo.ml shouldIgnore).
+				if opt != nil && opt.LinksOff && isSymlinkNow(root, p) {
+					return false
+				}
+				return true
 			}
 		}
 		return false
@@ -192,7 +200,7 @@ func newContent(root, rel string, inf *Info, opt *Options) (core.Content, error)
 	c := core.Content{Typ: inf.Typ, Desc: inf.Desc, LinkText: inf.Link}
 	switch inf.Typ {
 	case core.File:
-		fp, err := Fingerprint(filepath.Join(root, filepath.FromSlash(rel)))
+		fp, err := fingerprintFor(opt, filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil {
 			return c, err
 		}
@@ -282,7 +290,7 @@ func detectFile(root, p string, inf *Info, archE *state.Entry, fastCheck, timesS
 		}, nil
 	}
 	// Double-check: fingerprint the contents.
-	fp, err := Fingerprint(filepath.Join(root, filepath.FromSlash(p)))
+	fp, err := fingerprintFor(opt, filepath.Join(root, filepath.FromSlash(p)))
 	if err != nil {
 		return &core.UpdateItem{Kind: core.UIError, Err: err.Error()}, nil
 	}

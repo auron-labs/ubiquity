@@ -33,6 +33,19 @@
   per-action archive writes in SQLite (`internal/state`, per-replica rows);
   confirmbigdel emptied-path abort in batch mode; exit codes 0/1/2/3.
 - Tests: 13 session-level E2E + 8 pred tests, all green.
+- **SSH roots (plan §6, C-XFER-2)**: `internal/replica` Target
+  abstraction with `Local` (existing fs behaviour) and `SSH` (spawns
+  `sshcmd [sshargs] [-l user] [-p port] host -e none '<servercmd> -server'`
+  speaking newline-delimited JSON — ops: ping/scan/lstat/fingerprint/
+  readFile/writeTemp/rename/removeTmp/mkdir/symlink/removeAll/setprops/
+  tempCleanup/quit; 256 KiB base64 chunks). `internal/server` rewritten
+  as the stateless JSON-RPC fs server (stdout = frames only, stderr =
+  diagnostics). Scan/fingerprint/propagation all routed through Target;
+  archive stays initiator-side (SQLite). Roots: plain path, `file://`,
+  `ssh://[user@]host[:port]/abs` (`socket://` rejected). `rsync` fast
+  path only when both roots local. Verified end-to-end against real
+  `ssh localhost` (loopback ed25519 key): push, pull, deep-tree, delete,
+  no-op; 3 SSH parity scenarios green (`TestSSHCorpus`).
 
 ## Blockers
 
