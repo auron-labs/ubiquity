@@ -484,6 +484,11 @@ func shouldCancel(ri *core.ReconItem, opt *Options) string {
 			return fmt.Sprintf("file size (%d bytes) exceeds maxsizethreshold", src.Desc.Size)
 		}
 	case "deletion":
+		// recon.ml:341 — noupdate is tested for deletions first.
+		if rootSpecMatch(opt.NoUpdate, dstRoot) ||
+			(opt.NoUpdatePartial != nil && partialMatch(opt.NoUpdatePartial, ri.Path, dstRoot, opt)) {
+			return fmt.Sprintf("would update a file with noupdate or noupdatepartial set")
+		}
 		if rootSpecMatch(opt.NoDeletion, dstRoot) ||
 			(opt.NoDeletionPartial != nil && partialMatch(opt.NoDeletionPartial, ri.Path, dstRoot, opt)) {
 			return fmt.Sprintf("deletion of %s not allowed", ri.Path)

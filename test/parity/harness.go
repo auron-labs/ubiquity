@@ -34,8 +34,8 @@ type RunSpec struct {
 }
 
 type Expect struct {
-	Code  int    // expected exit code; -1 = don't check
-	Items int    // reconcile decision count we can parse; -1 = skip check
+	Code  int // expected exit code; -1 = don't check
+	Items int // reconcile decision count we can parse; -1 = skip check
 }
 
 type Step struct {
@@ -78,14 +78,14 @@ func goBin(t *testing.T) string {
 		return v
 	}
 	p := filepath.Join(os.TempDir(), "unison-parity-go")
-	if _, err := os.Stat(p); err != nil {
-		wd, _ := os.Getwd()
-		root := filepath.Clean(filepath.Join(wd, "..", ".."))
-		cmd := exec.Command("go", "build", "-o", p, "./cmd/unison")
-		cmd.Dir = root
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("build go binary: %v\n%s", err, out)
-		}
+	// Always rebuild (go build cache makes this near-free): a stale
+	// binary must never silently pass.
+	wd, _ := os.Getwd()
+	root := filepath.Clean(filepath.Join(wd, "..", ".."))
+	cmd := exec.Command("go", "build", "-o", p, "./cmd/unison")
+	cmd.Dir = root
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build go binary: %v\n%s", err, out)
 	}
 	return p
 }
@@ -171,14 +171,23 @@ func snapshot(t *testing.T, root string, mtimes map[string]bool) map[string]stri
 
 // decisionRe extracts the per-path decision from reconcile output.
 // Reference prints "<left-status> <arrow> <right-status>    <path>";
-// this port prints "<left-status> <arrow> <path>". Arrows are drawn
-// from -, =, ?, M. We normalize to "arrow last-token" (corpus paths
-// must not contain spaces).
-var decisionRe = regexp.MustCompile(`^\s*\S+\s+(<[-=M?]+>|[-=]+>)\s+(.+?)\s*$`)
+// this port prints "<left-status> <arrow> <path>". Arrow inventory
+// (uitext.ml:411-416): ----> ====> --?-> ==?=> (L→R), <---- <====
+// <-?-- <=?== (R→L — note: no trailing >), <-?-> <=?=> (conflict),
+// <-M-> <=M=> (merge). Statuses may be multi-word on either side
+// ("new file", "unchanged file"), so the left side is a lazy token
+// run (or empty when that replica is unchanged — the column is left
+// blank) and the right side collapses to the last token (the path).
+// Corpus paths must not contain spaces.
+var decisionRe = regexp.MustCompile(`^[ \t]*(?:\S+[ \t]+)*?(<[-=M?]+>?|[-=M?]+>)[ \t]+(.+?)[ \t]*$`)
 
 func decisions(out string) []string {
 	var res []string
 	for _, ln := range strings.Split(out, "\n") {
+		// "Connected [rootA -> rootB]" is not a decision line.
+		if strings.HasPrefix(strings.TrimSpace(ln), "Connected") {
+			continue
+		}
 		m := decisionRe.FindStringSubmatch(ln)
 		if m == nil {
 			continue

@@ -24,8 +24,31 @@ type Options struct {
 	SyncOwner          bool
 	SyncGroup          bool
 	IgnoreCase         bool
-	Ignore             *pred.Matcher // ignore set
-	IgnoreNot          *pred.Matcher // ignorenot set
+	Ignore             *pred.Matcher // ignore set (compiled)
+	IgnoreNot          *pred.Matcher // ignorenot set (compiled)
+	// IgnoreSpecs/IgnoreNotSpecs carry the raw PATHSPEC strings so a
+	// remote scan (replica.SSH.Tree) can recompile the same matchers
+	// server-side; locally the compiled fields above are authoritative.
+	IgnoreSpecs    []string
+	IgnoreNotSpecs []string
+	// LinksOff == links=false: symlinks are silently skipped
+	// (fileinfo.ml shouldIgnore) unless `follow` matches.
+	LinksOff bool
+	// Follow dereferences symlinks matching these patterns
+	// (fileinfo.ml: the lstat becomes a stat of the target).
+	Follow      *pred.Matcher
+	FollowSpecs []string
+	// Fingerprint overrides file-content hashing; used for remote roots
+	// whose files are not locally readable. nil => local Fingerprint.
+	Fingerprint func(abs string) (core.Fingerprint, error)
+}
+
+// fingerprintFor hashes abs via the override or locally.
+func fingerprintFor(opt *Options, abs string) (core.Fingerprint, error) {
+	if opt != nil && opt.Fingerprint != nil {
+		return opt.Fingerprint(abs)
+	}
+	return Fingerprint(abs)
 }
 
 // Info is the scanned state of one path (Fileinfo.t subset).
@@ -40,10 +63,20 @@ func hasInodeNumbers() bool { return true }
 
 // lstatInfo builds Info for one path. Errors are returned to the caller
 // (they become per-path update errors, mirroring update.ml).
-func lstatInfo(abs string, opt *Options) (*Info, error) {
+// rel is the root-relative path used for `follow` matching ("" for
+// out-of-scan callers, which never follow).
+func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 	var st syscall.Stat_t
 	if err := syscall.Lstat(abs, &st); err != nil {
 		return nil, err
+	}
+	// fileinfo.ml: `follow` turns the lstat into a stat of the target
+	// (dangling/looping targets surface as per-path errors).
+	if st.Mode&syscall.S_IFMT == syscall.S_IFLNK && opt != nil &&
+		opt.Follow != nil && opt.Follow.Test(rel) {
+		if err := syscall.Stat(abs, &st); err != nil {
+			return nil, err
+		}
 	}
 	inf := &Info{Desc: core.Props{
 		Mtime: st.Mtim.Sec*1e9 + st.Mtim.Nsec,
@@ -86,9 +119,17 @@ func lstatInfo(abs string, opt *Options) (*Info, error) {
 }
 
 // StatFor stats one absolute path with the given options
-// (exported for propagation checks).
+// (exported for propagation checks; never follows `follow`).
 func StatFor(abs string, opt *Options) (*Info, error) {
-	return lstatInfo(abs, opt)
+	return lstatInfo(abs, "", opt)
+}
+
+// isSymlinkNow reports whether root/path currently exists as a symlink
+// on disk (for links=false archive preservation in Detect).
+func isSymlinkNow(root, p string) bool {
+	var st syscall.Stat_t
+	return syscall.Lstat(filepath.Join(root, filepath.FromSlash(p)), &st) == nil &&
+		st.Mode&syscall.S_IFMT == syscall.S_IFLNK
 }
 
 // ignored reports whether path is ignored: matches `ignore` and not
@@ -121,7 +162,7 @@ func Tree(root string, subpaths []string, opt *Options) (map[string]*Info, map[s
 }
 
 func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt *Options) error {
-	inf, err := lstatInfo(abs, opt)
+	inf, err := lstatInfo(abs, rel, opt)
 	if err != nil {
 		if os.IsNotExist(err) && rel == "" {
 			return fmt.Errorf("root %s does not exist", abs)
@@ -130,6 +171,11 @@ func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt 
 			res[rel] = inf
 		}
 		errs[rel] = err
+		return nil
+	}
+	// links=false: symlinks are silently skipped entirely
+	// (fileinfo.ml shouldIgnore; archive entries preserved).
+	if inf.Typ == core.Symlink && opt != nil && opt.LinksOff {
 		return nil
 	}
 	res[rel] = inf
