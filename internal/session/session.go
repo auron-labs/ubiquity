@@ -1,0 +1,726 @@
+// Package session orchestrates one synchronization run:
+// profile/roots resolution -> archive open -> mountpoint check ->
+// scan x2 -> detect x2 -> reconcile -> confirmbigdel -> report ->
+// propagate -> archive save -> exit code (scan/recon/prop wired
+// together; uitext.ml's batch/auto flow).
+package session
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/aaronflorey/unison-rs/internal/pred"
+	"github.com/aaronflorey/unison-rs/internal/prefs"
+	"github.com/aaronflorey/unison-rs/internal/prop"
+	"github.com/aaronflorey/unison-rs/internal/recon"
+	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/state"
+)
+
+// Settings are fully-resolved preferences for one run.
+type Settings struct {
+	Prof        *prefs.Profile
+	ProfileName string
+	StateDir    string
+	Root1, Root2 string // canonical absolute local paths (remote: parsed URI)
+	Subpaths    []string
+	Batch       bool
+	Auto        bool
+	Silent      bool
+	Terse       bool
+	DumbTTY     bool
+	Fastcheck   bool
+	IgnoreCase  bool
+	Times       bool
+	Owner       bool
+	Group       bool
+	PS          scan.PropsSync
+	Matcher     *pred.Matcher // ignore/ignorenot combined
+	IgnoreNot   *pred.Matcher
+	Follow      *pred.Matcher
+	Atomic      *pred.Matcher
+	Merge       *pred.Matcher
+	ConfirmBigDel bool
+	Recon       *recon.Options
+	Prop        *prop.Options
+}
+
+// ResolveRoots picks the final root pair and profile name from
+// positional args (uicommon.ml getProfile/rules):
+//
+//	0 args: interactive profile picker (unsupported: error)
+//	1 arg : profile name
+//	2 args: root1 root2 ("default" profile)
+//	3 args: root1 root2 profile
+//
+// `root` pref values append positional roots.
+func ResolveRoots(pos []string, cliRoots []string) (root1, root2, profile string, err error) {
+	roots := append(append([]string{}, pos...), cliRoots...)
+	switch {
+	case len(pos) == 1 && len(cliRoots) == 0:
+		return "", "", pos[0], nil
+	case len(roots) == 2 && len(pos) == 2:
+		return roots[0], roots[1], "default", nil
+	case len(roots) >= 2:
+		// last positional may be the profile name
+		if len(pos) == 3 && len(cliRoots) == 0 {
+			return pos[0], pos[1], pos[2], nil
+		}
+		return roots[0], roots[1], "default", nil
+	case len(roots) == 1:
+		return "", "", "", fmt.Errorf("requires a second root")
+	default:
+		return "", "", "", fmt.Errorf("requires two roots or a profile name")
+	}
+}
+
+// ParseRoot canonicalizes a root string. Remote roots (ssh://) are
+// parsed for structure but rejected for now (SSH slice).
+func ParseRoot(s string) (string, error) {
+	if strings.HasPrefix(s, "ssh://") || strings.HasPrefix(s, "socket://") {
+		return "", fmt.Errorf("remote roots are not yet implemented: %s", s)
+	}
+	s = strings.TrimPrefix(s, "file://")
+	abs, err := filepath.Abs(s)
+	if err != nil {
+		return "", err
+	}
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = resolved
+	}
+	return abs, nil
+}
+
+// Load builds effective settings.
+func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverrides) (*Settings, error) {
+	r1, r2, profile, err := ResolveRoots(pos, ov["root"])
+	if err != nil {
+		return nil, err
+	}
+	prof, err := prefs.LoadProfile(ctx, stateDir, profile, ov)
+	if err != nil {
+		return nil, err
+	}
+	// roots from profile when positionals named only a profile
+	if r1 == "" && len(prof.Roots) >= 2 {
+		r1, r2 = prof.Roots[0], prof.Roots[1]
+	}
+	if r1 == "" || r2 == "" {
+		return nil, fmt.Errorf("requires two roots or a profile with two roots")
+	}
+	r1, err = ParseRoot(r1)
+	if err != nil {
+		return nil, err
+	}
+	r2, err = ParseRoot(r2)
+	if err != nil {
+		return nil, err
+	}
+
+	// Resolve tri-states and derived prefs.
+	fc := prefs.Tristate(prof.Fastcheck, true)  // unix default = true
+	ic := prefs.Tristate(prof.Ignorecase, false)
+	links := prefs.Tristate(prof.Links, true)
+	_ = prefs.Tristate(prof.Unicode, false)
+	dumb := prefs.Tristate(prof.Dumbtty, os.Getenv("EMACS") != "")
+	batch := prof.Batch || prof.Silent || prof.Repeat != ""
+	terse := prof.Terse || prof.Silent
+	if prof.Silent {
+		dumb = true
+	}
+
+	if !links {
+		return nil, fmt.Errorf("links=false (symlink disabling) is not yet supported")
+	}
+	if (prof.Prefer == "older" || prof.Prefer == "newer") && !prof.Times {
+		return nil, fmt.Errorf("prefer=older/newer requires times=true")
+	}
+
+	mk := func(specs []string) *pred.Matcher {
+		if len(specs) == 0 {
+			return nil
+		}
+		m, err := pred.NewMatcher(specs, ic)
+		if err != nil {
+			panic(err)
+		}
+		return m
+	}
+	var ig, ign *pred.Matcher
+	if ig, err = pred.NewMatcher(prof.Ignore, ic); err != nil {
+		return nil, err
+	}
+	if ign, err = pred.NewMatcher(prof.Ignorenot, ic); err != nil {
+		return nil, err
+	}
+	s := &Settings{
+		Prof: prof, ProfileName: profile, StateDir: stateDir,
+		Root1: r1, Root2: r2, Subpaths: prof.Path,
+		Batch: batch, Auto: prof.Auto, Silent: prof.Silent, Terse: terse,
+		DumbTTY: dumb, Fastcheck: fc, IgnoreCase: ic,
+		Times: prof.Times, Owner: prof.Owner, Group: prof.Group,
+		ConfirmBigDel: prof.Confirmbigdel,
+		PS: scan.PropsSync{
+			PermMask: uint32(prof.Perms), Times: prof.Times,
+			Owner: prof.Owner, Group: prof.Group,
+		},
+		IgnoreNot: ign,
+		Follow:    mk(prof.Follow),
+		Atomic:    mk(prof.Atomic),
+		Merge:     mk(prof.Merge),
+	}
+	s.Matcher = ig // pred.Ignored(s.Matcher, s.IgnoreNot, p) at use sites
+	s.Recon = &recon.Options{
+		PS: s.PS, Atomic: s.Atomic, Merge: s.Merge,
+		Force: prof.Force, Prefer: prof.Prefer,
+		ForcePartial:      mk(prof.Forcepartial),
+		PreferPartial:     mk(prof.Preferpartial),
+		NoDeletion:        prof.Nodeletion,
+		NoUpdate:          prof.Noupdate,
+		NoCreation:        prof.Nocreation,
+		NoDeletionPartial: mk(prof.Nodeletionpartial),
+		NoUpdatePartial:   mk(prof.Noupdatepartial),
+		NoCreationPartial: mk(prof.Nocreationpartial),
+		MaxSizeThreshold:  int64(prof.Maxsizethreshold),
+		IgnoreCase:        ic,
+		Root:              recon.Roots{Root1: r1, Root2: r2},
+	}
+	s.Prop = &prop.Options{
+		PS: s.PS, DontChmod: prof.Dontchmod,
+		Rsync: prof.Rsync, RsyncCmd: "rsync",
+		MaxErrors: int(prof.Maxerrors),
+	}
+	return s, nil
+}
+
+// ArchivePath derives the per-root-pair DB name (replaces Unison's
+// ar<hash> files; keyed by canonical root pair).
+func ArchivePath(stateDir, r1, r2 string) string {
+	h := sha256.Sum256([]byte(r1 + "\x00" + r2))
+	return filepath.Join(stateDir, "db", "ar"+hex.EncodeToString(h[:8])+".db")
+}
+
+// Run executes one synchronization run; returns the exit code.
+func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
+	// Mountpoint guard (update.ml: mountpoint pref).
+	for _, mp := range s.Prof.Mountpoint {
+		if _, err := os.Stat(filepath.Join(s.Root1, mp)); err != nil {
+			fmt.Fprintf(errw, "Path %s does not exist in root %s (mountpoint check)\n", mp, s.Root1)
+			return core.ExitFatal
+		}
+		if _, err := os.Stat(filepath.Join(s.Root2, mp)); err != nil {
+			fmt.Fprintf(errw, "Path %s does not exist in root %s (mountpoint check)\n", mp, s.Root2)
+			return core.ExitFatal
+		}
+	}
+
+	archPath := ArchivePath(s.StateDir, s.Root1, s.Root2)
+	if err := os.MkdirAll(filepath.Dir(archPath), 0o755); err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
+	}
+	arch, err := state.Open(archPath)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
+	}
+	defer arch.Close()
+	// Verify the DB belongs to this root pair.
+	stored1, _ := arch.Meta("root1")
+	if stored1 == "" {
+		arch.SetMeta("root1", s.Root1)
+		arch.SetMeta("root2", s.Root2)
+		arch.SetMeta("created", time.Now().Format(time.RFC3339))
+	} else if stored1 != s.Root1 {
+		fmt.Fprintf(errw, "archive %s belongs to different roots\n", archPath)
+		return core.ExitFatal
+	}
+
+	prop.TempCleanup(s.Root1)
+	prop.TempCleanup(s.Root2)
+
+	if !s.Silent {
+		fmt.Fprintln(out, "Reconciling changes")
+	}
+	scanStart := time.Now()
+	opt := &scan.Options{
+		IgnoreInodeNumbers: s.Prof.Ignoreinodenumbers,
+		Perms:              s.PS.PermMask,
+		SyncOwner:          s.Owner,
+		SyncGroup:          s.Group,
+		IgnoreCase:         s.IgnoreCase,
+	}
+	opt.Ignore = s.Matcher
+	opt.IgnoreNot = s.IgnoreNot
+
+	snap1, errs1, err := scan.Tree(s.Root1, s.Subpaths, opt)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
+	}
+	snap2, errs2, err := scan.Tree(s.Root2, s.Subpaths, opt)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
+	}
+
+	arch1, err := arch.Load(1)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
+	}
+	arch2, err := arch.Load(2)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
+	}
+	if s.Prof.Ignorearchives {
+		arch1, arch2 = map[string]*state.Entry{}, map[string]*state.Entry{}
+	}
+
+	det1 := scan.Detect(s.Root1, s.Subpaths, snap1, errs1, arch1, s.Fastcheck, scanStart, opt, s.PS)
+	det2 := scan.Detect(s.Root2, s.Subpaths, snap2, errs2, arch2, s.Fastcheck, scanStart, opt, s.PS)
+
+	out_ := recon.Reconcile(det1.Updates, det2.Updates, s.Recon)
+	items := out_.Items
+
+	// confirmbigdel (uitext.ml dangerousPath check at sync-path level):
+	// a requested subpath whose contents were emptied since the archive
+	// on one side but not the other.
+	emptied := func(snap map[string]*scan.Info, arch map[string]*state.Entry) func(string) bool {
+		return func(sp string) bool {
+			// "emptied" = the sync path's contents were wiped out on
+			// this side: archive had entries at/below sp, snapshot has
+			// none (or sp is an empty dir).
+			had := false
+			for p := range arch {
+				if core.Under(p, sp) {
+					had = true
+					break
+				}
+			}
+			if !had {
+				return false
+			}
+			if inf, ok := snap[sp]; ok && inf.Typ != core.Dir {
+				return false
+			}
+			for p := range snap {
+				if p != sp && core.Under(p, sp) {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	dangerous := recon.DangerousPaths(subpathsOrDefault(s.Subpaths), emptied(snap1, arch1), emptied(snap2, arch2))
+	if len(dangerous) > 0 && s.ConfirmBigDel {
+		msg := "The following paths have been completely emptied in one replica:\n"
+		for _, d := range dangerous {
+			if d == "" {
+				msg = "The root of one of the replicas has been completely emptied.\n"
+				break
+			}
+			msg += "  '" + d + "'\n"
+		}
+		msg += "Unison may delete everything in the other replica. (Set the 'confirmbigdel' preference to false to disable this check.)"
+		fmt.Fprintln(errw, msg)
+		if s.Batch {
+			fmt.Fprintln(errw, "Aborting...")
+			return core.ExitFatal
+		}
+		if !confirm(errw, out, "Do you really want to proceed?") {
+			return core.ExitFatal
+		}
+	}
+
+	// Report the listing (Unison text-UI style, deterministic order).
+	report(out, s, items)
+
+	if len(items) > 0 && !s.Batch && !s.Auto {
+		if !confirm(errw, out, "Proceed with propagating updates?") {
+			return core.ExitFatal
+		}
+	}
+
+	// Propagate.
+	if !s.Silent {
+		fmt.Fprintln(out, "Propagating updates")
+	}
+	var skipped, failed, transferred int
+	for _, it := range items {
+		res := propagateItem(ctx, s, it, snap1, snap2, arch)
+		switch {
+		case res.Skipped:
+			skipped++
+		case res.OK:
+			transferred++
+		default:
+			failed++
+			fmt.Fprintf(errw, "Failed: %s: %v\n", it.Path, res.Err)
+		}
+	}
+
+	// Archive save: equals + arch fixes + propagated rows.
+	if !s.Silent {
+		fmt.Fprintln(out, "Saving synchronizer state")
+	}
+	saveErr := arch.Tx(ctx, func(tx *sql.Tx) error {
+		for _, e := range det1.ArchFix {
+			e2 := *e
+			e2.Replica = 1
+			if err := state.PutEntry(tx, &e2); err != nil {
+				return err
+			}
+		}
+		for _, e := range det2.ArchFix {
+			e2 := *e
+			e2.Replica = 2
+			if err := state.PutEntry(tx, &e2); err != nil {
+				return err
+			}
+		}
+		// equals: write each side's current scanned state. The shared
+		// fingerprint comes from the update items (identical contents).
+		for _, p := range out_.Equal {
+			var fp core.Fingerprint
+			if u := det1.Updates[p]; u != nil && u.New.Fp != core.ZeroFp {
+				fp = u.New.Fp
+			} else if u := det2.Updates[p]; u != nil {
+				fp = u.New.Fp
+			}
+			if i1 := snap1[p]; i1 != nil {
+				if err := state.PutEntry(tx, entryFor(1, p, i1, fp)); err != nil {
+					return err
+				}
+			} else {
+				state.DeleteEntry(tx, 1, p)
+			}
+			if i2 := snap2[p]; i2 != nil {
+				if err := state.PutEntry(tx, entryFor(2, p, i2, fp)); err != nil {
+					return err
+				}
+			} else {
+				state.DeleteEntry(tx, 2, p)
+			}
+		}
+		return nil
+	})
+	if saveErr != nil {
+		fmt.Fprintln(errw, "saving archive:", saveErr)
+		return core.ExitFailed
+	}
+
+	if !s.Silent {
+		fmt.Fprintf(out, "Synchronization complete at %s  (%d items transferred, %d skipped, %d failed)\n",
+			time.Now().Format("15:04:05"), transferred, skipped, failed)
+	}
+	switch {
+	case failed > 0:
+		return core.ExitFailed
+	case skipped > 0:
+		return core.ExitSkippy
+	default:
+		return core.ExitPerfect
+	}
+}
+
+// propagateItem executes one recon item and updates the archive in a
+// per-action transaction (state advances only after the operation
+// succeeds — plan §5).
+func propagateItem(ctx context.Context, s *Settings, it core.ReconItem,
+	snap1, snap2 map[string]*scan.Info, arch *state.Archive) prop.Result {
+	r := prop.Result{Path: it.Path}
+	if it.Problem != "" {
+		r.Skipped = true
+		return r
+	}
+	if it.Direction == core.Conflict || it.Direction == core.MergeDir {
+		r.Skipped = true // conflicts stay unresolved this run
+		return r
+	}
+	srcSide, dstSide := 1, 2
+	if it.Direction == core.Replica2ToReplica1 {
+		srcSide, dstSide = 2, 1
+	}
+	srcRoot := s.Root1
+	dstRoot := s.Root2
+	srcSnap, dstSnap := snap1, snap2
+	if srcSide == 2 {
+		srcRoot, dstRoot = s.Root2, s.Root1
+		srcSnap, dstSnap = snap2, snap1
+	}
+	srcInfo := srcSnap[it.Path]
+	dstInfo := dstSnap[it.Path]
+
+	srcAbs := filepath.Join(srcRoot, filepath.FromSlash(it.Path))
+	dstAbs := filepath.Join(dstRoot, filepath.FromSlash(it.Path))
+
+	// riAction: Deleted src -> delete; both Unchanged/PropsChanged ->
+	// SetProps; else Copy (common.ml riAction).
+	srcStatus := map[bool]core.ReplicaContent{true: it.Rc1, false: it.Rc2}[srcSide == 1]
+	dstStatus := map[bool]core.ReplicaContent{true: it.Rc1, false: it.Rc2}[dstSide == 1]
+	action := core.ActCopy
+	if srcStatus.Status == core.Deleted {
+		action = core.ActDelete
+	} else if (srcStatus.Status == core.Unchanged || srcStatus.Status == core.PropsChanged) &&
+		(dstStatus.Status == core.Unchanged || dstStatus.Status == core.PropsChanged) {
+		action = core.ActSetProps
+	}
+
+	// fingerprint of the synced content (from the src update item)
+	fp := core.ZeroFp
+	if srcStatus.UI != nil {
+		fp = srcStatus.UI.New.Fp
+	}
+	writeEntries := func(dstInfoRes *scan.Info) error {
+		return arch.Tx(ctx, func(tx *sql.Tx) error {
+			if srcInfo != nil {
+				if err := state.PutEntry(tx, entryFor(srcSide, it.Path, srcInfo, fp)); err != nil {
+					return err
+				}
+			}
+			if dstInfoRes != nil {
+				if err := state.PutEntry(tx, entryFor(dstSide, it.Path, dstInfoRes, fp)); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+
+	switch action {
+	case core.ActDelete:
+		if err := prop.Delete(dstAbs, s.Prop, dstInfo); err != nil {
+			r.Err = err
+			return r
+		}
+		err := arch.Tx(ctx, func(tx *sql.Tx) error {
+			if err := state.DeleteUnder(tx, dstSide, it.Path); err != nil {
+				return err
+			}
+			return state.DeleteUnder(tx, srcSide, it.Path)
+		})
+		if err != nil {
+			r.Err = err
+			return r
+		}
+		r.OK = true
+		return r
+
+	case core.ActSetProps:
+		post, err := prop.SetProps(dstAbs, srcStatus.Desc, s.Prop)
+		if err != nil {
+			r.Err = err
+			return r
+		}
+		if err := writeEntries(post); err != nil {
+			r.Err = err
+			return r
+		}
+		r.OK = true
+		return r
+
+	case core.ActCopy:
+		switch srcStatus.Typ {
+		case core.File:
+			post, err := prop.CopyFile(srcAbs, dstAbs, srcInfo, s.Prop, dstInfo)
+			if err != nil {
+				r.Err = err
+				return r
+			}
+			if err := writeEntries(post); err != nil {
+				r.Err = err
+				return r
+			}
+		case core.Dir:
+			if _, err := prop.MkDir(dstAbs, srcInfo, s.Prop); err != nil {
+				r.Err = err
+				return r
+			}
+			// Copy the whole subtree (covering item): children may or
+			// may not have their own items depending on prev state.
+			err := copySubtree(s, it.Path, srcRoot, dstRoot, srcSnap, dstSnap, srcSide, dstSide, arch, ctx)
+			if err != nil {
+				r.Err = err
+				return r
+			}
+			if err := writeEntries(mustStat(dstAbs)); err != nil {
+				r.Err = err
+				return r
+			}
+		case core.Symlink:
+			post, err := prop.MkSymlink(dstAbs, srcInfo.Link, s.Prop, dstInfo)
+			if err != nil {
+				r.Err = err
+				return r
+			}
+			if err := writeEntries(post); err != nil {
+				r.Err = err
+				return r
+			}
+		default:
+			r.Err = fmt.Errorf("unsupported copy type %v", srcStatus.Typ)
+			return r
+		}
+		r.OK = true
+		return r
+	}
+	r.OK = true
+	return r
+}
+
+func mustStat(abs string) *scan.Info {
+	i, _ := scan.StatFor(abs, &scan.Options{SyncOwner: true, SyncGroup: true})
+	return i
+}
+
+// copySubtree copies all descendants of a directory creation/update
+// (flat equivalent of Unison's recursive dir copy under a covering item).
+func copySubtree(s *Settings, dir, srcRoot, dstRoot string,
+	srcSnap, dstSnap map[string]*scan.Info,
+	srcSide, dstSide int, arch *state.Archive, ctx context.Context) error {
+	prefix := dir + "/"
+	var kids []string
+	for p := range srcSnap {
+		if strings.HasPrefix(p, prefix) {
+			kids = append(kids, p)
+		}
+	}
+	sort.Strings(kids)
+	for _, p := range kids {
+		inf := srcSnap[p]
+		sa := filepath.Join(srcRoot, filepath.FromSlash(p))
+		da := filepath.Join(dstRoot, filepath.FromSlash(p))
+		var post *scan.Info
+		var err error
+		switch inf.Typ {
+		case core.Dir:
+			post, err = prop.MkDir(da, inf, s.Prop)
+		case core.File:
+			post, err = prop.CopyFile(sa, da, inf, s.Prop, dstSnap[p])
+		case core.Symlink:
+			post, err = prop.MkSymlink(da, inf.Link, s.Prop, dstSnap[p])
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", p, err)
+		}
+		var fp core.Fingerprint
+		if inf.Typ == core.File {
+			fp, _ = scan.Fingerprint(sa)
+		}
+		err = arch.Tx(ctx, func(tx *sql.Tx) error {
+			if err := state.PutEntry(tx, entryFor(srcSide, p, inf, fp)); err != nil {
+				return err
+			}
+			return state.PutEntry(tx, entryFor(dstSide, p, post, fp))
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// report prints the reconcile listing (Unison text-UI format).
+func report(w io.Writer, s *Settings, items []core.ReconItem) {
+	if s.Silent {
+		return
+	}
+	synced := 0
+	skipped := 0
+	var bytesL, bytesR int64
+	for _, it := range items {
+		if it.Problem != "" {
+			fmt.Fprintf(w, "  error: %s: %s\n", it.Path, it.Problem)
+			skipped++
+			continue
+		}
+		left, arrow, right := it.Rc1, "     ", it.Rc2
+		switch it.Direction {
+		case core.Replica1ToReplica2:
+			arrow = "---->"
+		case core.Replica2ToReplica1:
+			arrow = "<----"
+		case core.Conflict:
+			arrow = "<-?->"
+		case core.MergeDir:
+			arrow = "<-M->"
+		}
+		fmt.Fprintf(w, "%-9s %s            %s\n", statusWord(left, it.Direction), arrow, it.Path)
+		if it.Direction == core.Conflict || it.Direction == core.MergeDir {
+			skipped++
+		} else {
+			synced++
+		}
+		_ = right
+		_ = bytesL
+		_ = bytesR
+	}
+	fmt.Fprintf(w, "\n%d items will be synced, %d skipped\n", synced, skipped)
+}
+
+// statusWord renders the replica status column like Unison's listing.
+func statusWord(rc core.ReplicaContent, dir core.Direction) string {
+	t := "file"
+	switch rc.Typ {
+	case core.Dir:
+		t = "dir"
+	case core.Symlink:
+		t = "link"
+	case core.Absent:
+		t = "deleted"
+	}
+	switch rc.Status {
+	case core.Created:
+		if rc.Typ == core.Dir {
+			return "dir"
+		}
+		return t
+	case core.Deleted:
+		return "deleted"
+	case core.PropsChanged:
+		return "props"
+	case core.Modified:
+		return t
+	}
+	return t
+}
+
+// entryFor builds the archive row for one replica's scanned state.
+func entryFor(rep int, p string, inf *scan.Info, fp core.Fingerprint) *state.Entry {
+	e := &state.Entry{Replica: rep, Path: p, Typ: inf.Typ, Desc: inf.Desc, Link: inf.Link}
+	if inf.Typ == core.File {
+		e.Fp = fp
+		e.StampKind, e.StampVal = scan.StampFor(inf, &scan.Options{})
+	}
+	return e
+}
+
+
+
+func subpathsOrDefault(sp []string) []string {
+	if len(sp) == 0 {
+		return []string{""}
+	}
+	return sp
+}
+
+// confirm asks a y/n question on interactive runs.
+func confirm(errw, out io.Writer, q string) bool {
+	fmt.Fprintf(out, "%s [y/n] ", q)
+	r := bufio.NewReader(os.Stdin)
+	line, _ := r.ReadString('\n')
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(line)), "y")
+}

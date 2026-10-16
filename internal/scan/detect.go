@@ -1,0 +1,311 @@
+package scan
+
+import (
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/aaronflorey/unison-rs/internal/state"
+)
+
+// Result holds one replica's update detection output.
+type Result struct {
+	// Updates maps path -> detected update (only paths whose state
+	// differs from the archive appear here; unchanged paths are absent,
+	// matching Unison's NoUpdates handling).
+	Updates map[string]*core.UpdateItem
+	// ArchFix holds archive rows to write without propagation
+	// (mtime/ctime refresh for unchanged files; update.ml optArch).
+	ArchFix map[string]*state.Entry
+	// Snap is the raw scan snapshot (needed by propagation to know
+	// destination-side state and by archive writes for copied paths).
+	Snap map[string]*Info
+}
+
+// PropsSync describes which Props fields take part in similarity
+// comparisons and get propagated (resolved preferences).
+type PropsSync struct {
+	PermMask  uint32
+	Times     bool
+	Owner     bool
+	Group     bool
+}
+
+// similar mirrors Props.similar (props.ml:1374): compare only the parts
+// being synced. Time.similar returns true for any pair when times are
+// not synced; when synced, a +/-1s granularity tolerance applies
+// (props.ml:496-506).
+func (ps PropsSync) Similar(a, b core.Props) bool {
+	if (a.Perm^b.Perm)&ps.PermMask != 0 {
+		return false
+	}
+	if ps.Owner && a.Uid != b.Uid {
+		return false
+	}
+	if ps.Group && a.Gid != b.Gid {
+		return false
+	}
+	if ps.Times {
+		d := a.Mtime - b.Mtime
+		if d < 0 {
+			d = -d
+		}
+		if d > int64(time.Second) {
+			return false
+		}
+	}
+	return a.Size == b.Size
+}
+
+// Detect compares a snapshot against the archive, producing update
+// items for every changed path (update.ml buildUpdate, flat form).
+// arch maps path -> archive entry. Only paths under subpaths are
+// considered (they must equal the scan restriction).
+func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[string]error, arch map[string]*state.Entry, fastCheck bool, scanStart time.Time, opt *Options, ps PropsSync) *Result {
+	r := &Result{
+		Updates: map[string]*core.UpdateItem{},
+		ArchFix: map[string]*state.Entry{},
+		Snap:    snap,
+	}
+	if len(subpaths) == 0 {
+		subpaths = []string{""}
+	}
+	inScope := func(p string) bool {
+		// Archive entries outside the scanned subpaths, or under
+		// ignored paths, are preserved untouched (update.ml:1947:
+		// ignored paths keep their archive entries).
+		for _, sp := range subpaths {
+			if core.Under(p, sp) {
+				return !ignored(opt, p)
+			}
+		}
+		return false
+	}
+	paths := map[string]bool{}
+	for p := range snap {
+		paths[p] = true
+	}
+	for p := range arch {
+		if inScope(p) {
+			paths[p] = true
+		}
+	}
+	for p := range scanErrs {
+		paths[p] = true
+	}
+	sorted := make([]string, 0, len(paths))
+	for p := range paths {
+		sorted = append(sorted, p)
+	}
+	sort.Slice(sorted, func(i, j int) bool {
+		return core.Compare(sorted[i], sorted[j], opt.IgnoreCase) < 0
+	})
+
+	for _, p := range sorted {
+		if p == "" {
+			// The root itself: props changes at the root are not
+			// propagated (it exists on both sides by definition);
+			// its archive entry is still maintained.
+			continue
+		}
+		inf, ok := snap[p]
+		archE, inArch := arch[p]
+		if serr, has := scanErrs[p]; has {
+			r.Updates[p] = &core.UpdateItem{Kind: core.UIError, Err: serr.Error()}
+			continue
+		}
+		switch {
+		case !ok && !inArch:
+			// nothing either side
+		case !ok && inArch:
+			// deleted
+			r.Updates[p] = &core.UpdateItem{
+				Kind:         core.Updated,
+				New:          core.Content{Typ: core.Absent},
+				Prev:         prevKind(archE),
+				PrevDesc:     archE.Desc,
+				PrevFp:       archE.Fp,
+				PrevStamp:    archE.StampKind,
+				PrevStampVal: archE.StampVal,
+			}
+		case ok && !inArch:
+			// created
+			uc, err := newContent(root, p, inf, opt)
+			if err != nil {
+				r.Updates[p] = &core.UpdateItem{Kind: core.UIError, Err: err.Error()}
+				continue
+			}
+			r.Updates[p] = &core.UpdateItem{Kind: core.Updated, New: uc, Prev: core.PrevNew}
+		default:
+			// present in both
+			ui, fix := detectChange(root, p, inf, archE, fastCheck, ps.Times, scanStart, opt, ps)
+			if ui != nil {
+				r.Updates[p] = ui
+			}
+			if fix != nil {
+				r.ArchFix[p] = fix
+			}
+		}
+	}
+	// Mark "now empty" dirs (recon.ml emptied flag / dangerousPath):
+	// a scanned dir update with no in-scope children.
+	for p, ui := range r.Updates {
+		if ui.New.Typ != core.Dir {
+			continue
+		}
+		ui.New.Empty = !hasChildInSnap(snap, p)
+	}
+	return r
+}
+
+func hasChildInSnap(snap map[string]*Info, dir string) bool {
+	prefix := dir + "/"
+	for p := range snap {
+		if p != dir && strings.HasPrefix(p, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func prevKind(e *state.Entry) core.PrevKind {
+	switch e.Typ {
+	case core.File:
+		return core.PrevFile
+	case core.Dir:
+		return core.PrevDir
+	case core.Symlink:
+		return core.PrevSymlink
+	}
+	return core.PrevNew
+}
+
+func prevFor(infTyp core.Type, archE *state.Entry) core.PrevKind {
+	return prevKind(archE)
+}
+
+// newContent builds the updateContent for a scanned object, computing
+// fingerprints for files (needed for moves/archive).
+func newContent(root, rel string, inf *Info, opt *Options) (core.Content, error) {
+	c := core.Content{Typ: inf.Typ, Desc: inf.Desc, LinkText: inf.Link}
+	switch inf.Typ {
+	case core.File:
+		fp, err := Fingerprint(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			return c, err
+		}
+		c.Fp = fp
+		c.Change = core.ContentsUpdated
+		c.Stamp, c.StampVal = StampFor(inf, opt)
+	case core.Dir:
+		c.PermChg = core.PropsUpdated
+		c.Empty = false // caller may override
+	}
+	return c, nil
+}
+
+// detectChange handles paths present in both snapshot and archive
+// (update.ml checkContentsChange + dir/symlink cases).
+func detectChange(root, p string, inf *Info, archE *state.Entry, fastCheck, timesSynced bool, scanStart time.Time, opt *Options, ps PropsSync) (*core.UpdateItem, *state.Entry) {
+	// Type change (file<->dir etc.): full update.
+	if inf.Typ != archE.Typ {
+		uc, err := newContent(root, p, inf, opt)
+		if err != nil {
+			return &core.UpdateItem{Kind: core.UIError, Err: err.Error()}, nil
+		}
+		return &core.UpdateItem{
+			Kind: core.Updated, New: uc,
+			Prev: prevKind(archE), PrevDesc: archE.Desc,
+			PrevFp: archE.Fp, PrevStamp: archE.StampKind, PrevStampVal: archE.StampVal,
+		}, nil
+	}
+	switch inf.Typ {
+	case core.File:
+		return detectFile(root, p, inf, archE, fastCheck, timesSynced, scanStart, opt, ps)
+	case core.Dir:
+		same := ps.Similar(inf.Desc, archE.Desc)
+		pc := core.PropsSame
+		if !same {
+			pc = core.PropsUpdated
+		}
+		// Children handled by their own update items; the dir item is
+		// only needed when its props changed. Empty flag set by caller.
+		if pc == core.PropsSame {
+			// still refresh ctime drift in archive
+			if inf.Desc.Ctime != archE.Desc.Ctime {
+				fix := *archE
+				fix.Desc.Ctime = inf.Desc.Ctime
+				fix.Desc.Mtime = inf.Desc.Mtime
+				return nil, &fix
+			}
+			return nil, nil
+		}
+		return &core.UpdateItem{
+			Kind: core.Updated,
+			New:  core.Content{Typ: core.Dir, Desc: inf.Desc, PermChg: pc},
+			Prev: core.PrevDir, PrevDesc: archE.Desc,
+		}, nil
+	case core.Symlink:
+		if inf.Link == archE.Link {
+			return nil, nil
+		}
+		return &core.UpdateItem{
+			Kind: core.Updated,
+			New:  core.Content{Typ: core.Symlink, LinkText: inf.Link},
+			Prev: core.PrevSymlink, PrevDesc: archE.Desc,
+		}, nil
+	}
+	return nil, nil
+}
+
+// detectFile implements checkContentsChange for regular files.
+func detectFile(root, p string, inf *Info, archE *state.Entry, fastCheck, timesSynced bool, scanStart time.Time, opt *Options, ps PropsSync) (*core.UpdateItem, *state.Entry) {
+	clearly := DataClearlyUnchanged(fastCheck, timesSynced, scanStart, inf, archE.Desc, archE.StampKind, archE.StampVal)
+	if clearly {
+		// No fingerprint check needed; only props may differ.
+		if ps.Similar(inf.Desc, archE.Desc) {
+			// Unchanged: refresh archive time if it drifted.
+			if inf.Desc.Mtime != archE.Desc.Mtime || inf.Desc.Ctime != archE.Desc.Ctime {
+				fix := *archE
+				fix.Desc.Mtime = inf.Desc.Mtime
+				fix.Desc.Ctime = inf.Desc.Ctime
+				return nil, &fix
+			}
+			return nil, nil
+		}
+		return &core.UpdateItem{
+			Kind: core.Updated,
+			New:  core.Content{Typ: core.File, Desc: inf.Desc, Change: core.ContentsSame, Fp: archE.Fp, Stamp: archE.StampKind, StampVal: archE.StampVal},
+			Prev: core.PrevFile, PrevDesc: archE.Desc, PrevFp: archE.Fp,
+		}, nil
+	}
+	// Double-check: fingerprint the contents.
+	fp, err := Fingerprint(filepath.Join(root, filepath.FromSlash(p)))
+	if err != nil {
+		return &core.UpdateItem{Kind: core.UIError, Err: err.Error()}, nil
+	}
+	newStamp, newStampVal := StampFor(inf, opt)
+	if fp == archE.Fp {
+		// Contents match: props check; archive gets refreshed
+		// time/stamp (update.ml "Contents match" branch).
+		fix := *archE
+		fix.Desc.Mtime = inf.Desc.Mtime
+		fix.Desc.Ctime = inf.Desc.Ctime
+		fix.StampKind, fix.StampVal = newStamp, newStampVal
+		if ps.Similar(inf.Desc, archE.Desc) {
+			return nil, &fix
+		}
+		return &core.UpdateItem{
+			Kind: core.Updated,
+			New:  core.Content{Typ: core.File, Desc: inf.Desc, Change: core.ContentsSame, Fp: fp, Stamp: newStamp, StampVal: newStampVal},
+			Prev: core.PrevFile, PrevDesc: archE.Desc, PrevFp: archE.Fp,
+		}, &fix
+	}
+	return &core.UpdateItem{
+		Kind: core.Updated,
+		New:  core.Content{Typ: core.File, Desc: inf.Desc, Change: core.ContentsUpdated, Fp: fp, Stamp: newStamp, StampVal: newStampVal},
+		Prev: core.PrevFile, PrevDesc: archE.Desc, PrevFp: archE.Fp, PrevStamp: archE.StampKind, PrevStampVal: archE.StampVal,
+	}, nil
+}

@@ -1,0 +1,346 @@
+/// unison-rs profile configuration.
+///
+/// This schema replaces Unison `.prf` profile files. Property names that match
+/// an original Unison preference keep that preference's exact lowercase
+/// spelling where Pkl identifiers allow it (preferences containing '-' or
+/// camelCase are mapped as documented in docs/CONTRACTS.md), so `key = value`
+/// lines in a `.prf` map nearly 1:1 to `key = value` here. New preferences
+/// (no Unison equivalent) use camelCase and are intentional differences.
+///
+/// CLI-only Unison preferences (-server, -socket, -doc, -ui, -version,
+/// -selftest, -testserver, -i, -dumparchives, -prefsman, -prefsdocs, -listen,
+/// -source/-include, -addprefsto) are handled by the flag layer and are not
+/// part of this schema. Internal pseudo-preferences are likewise omitted.
+@go.Package { name = "github.com/aaronflorey/unison-rs/internal/prefs" }
+module unison_rs.Profile
+
+import "package://pkg.pkl-lang.org/pkl-go/pkl.golang@0.14.0#/go.pkl"
+
+/// Tri-state preference: "default" defers to built-in resolution
+/// (Unison's `createBoolWithDefault`; accepts true/false/default).
+typealias TriState = "default"|"true"|"false"
+
+/// A Unison PATHSPEC pattern: `Name <glob>` / `Path <relpath>` /
+/// `BelowPath <relpath>` / `Regex <re>`, optionally `pat -> value` for
+/// value-carrying prefs (merge, preferpartial, ...).
+typealias PathSpec = String
+
+/// Roots to synchronize: at most two (local paths or ssh:// URIs),
+/// mirroring `root =` lines and positional CLI arguments.
+roots: Listing<String>(length <= 2) = new Listing {}
+
+/// Restrict synchronization to these relative subdirectories
+/// (`path =` preference; may be repeated). Literal paths, not patterns.
+path: Listing<String> = new Listing {}
+
+/// Map a canonical root to a display alias (`name -> alias`).
+rootalias: Listing<String> = new Listing {}
+
+// ---- Ignore patterns -----------------------------------------------------
+
+/// Refuse to synchronize paths matching these PATHSPEC patterns.
+ignore: Listing<PathSpec> = new Listing {}
+
+/// Re-include paths that `ignore` would exclude.
+ignorenot: Listing<PathSpec> = new Listing {}
+
+/// Follow symlinks matching these patterns, syncing their targets.
+follow: Listing<PathSpec> = new Listing {}
+
+/// Treat matching directories as immutable (children assumed unchanged).
+immutable: Listing<PathSpec> = new Listing {}
+
+/// Re-include directories that `immutable` would cover.
+immutablenot: Listing<PathSpec> = new Listing {}
+
+/// Directories whose contents must sync atomically or conflict.
+atomic: Listing<PathSpec> = new Listing {}
+
+// ---- Sync direction control ----------------------------------------------
+
+/// Choose this replica's version for conflicting changes
+/// ("", a root spec, or "newer"/"older").
+prefer: String = ""
+
+/// Force ALL changes to flow from this replica ("" = none;
+/// accepts same root specs as prefer).
+force: String = ""
+
+/// Per-path conflict preference: PATHSPEC -> root spec.
+preferpartial: Listing<String> = new Listing {}
+
+/// Per-path forced direction: PATHSPEC -> root spec.
+forcepartial: Listing<String> = new Listing {}
+
+/// Refuse deletions on these root specs (any non-empty = applies to roots
+/// whose spec matches; "true" applies to both).
+nodeletion: Listing<String> = new Listing {}
+
+/// Refuse updates to existing files on these root specs.
+noupdate: Listing<String> = new Listing {}
+
+/// Refuse creation of new files on these root specs.
+nocreation: Listing<String> = new Listing {}
+
+/// Per-path variants: PATHSPEC -> root spec.
+nodeletionpartial: Listing<String> = new Listing {}
+noupdatepartial:   Listing<String> = new Listing {}
+nocreationpartial: Listing<String> = new Listing {}
+
+/// Prevent transfer of files bigger than this many KiB (-1 = unlimited;
+/// Unison compares size >= maxsizethreshold * 1000 bytes).
+maxsizethreshold: Int = -1
+
+/// Ask about whole-replica/subtree deletes (Unison default: true).
+confirmbigdel: Boolean = true
+
+// ---- Update detection -----------------------------------------------------
+
+/// Fast update detection: "default" resolves to true.
+fastcheck: TriState = "default"
+
+/// Identify upper/lowercase filenames: "default" resolves per platform.
+ignorecase: TriState = "default"
+
+/// Unicode filename normalization handling: "default" resolves per platform.
+unicode: TriState = "default"
+
+/// Ignore inode numbers during fast update detection.
+ignoreinodenumbers: Boolean = false
+
+/// Ignore existing archives (first-sync behavior).
+ignorearchives: Boolean = false
+
+/// Ignore lock files left by a crashed run.
+ignorelocks: Boolean = false
+
+/// Show archive file names on startup.
+showarchive: Boolean = false
+
+/// Abort if any of these paths do not exist (mount-point guard).
+mountpoint: Listing<String> = new Listing {}
+
+/// Use external filesystem monitor for update detection (Unison `watch`).
+watch: Boolean = false
+
+/// Enable experimental move detection (Unison `moves-experimental`).
+movesExperimental: Boolean = false
+
+/// Abort a single transfer after this many errors.
+maxerrors: Int = 1
+
+// ---- Metadata --------------------------------------------------------------
+
+/// Synchronize modification times (files only).
+times: Boolean = false
+
+/// Synchronize owner (uid).
+owner: Boolean = false
+
+/// Synchronize group (gid).
+group: Boolean = false
+
+/// Mask of permission bits to synchronize (Unison default: rwx + sticky).
+perms: Int(this >= 0) = 0o1777
+
+/// Never chmod (skip permission propagation entirely).
+dontchmod: Boolean = false
+
+/// Compare/set uids/gids numerically rather than by name.
+numericids: Boolean = false
+
+/// Synchronize extended attributes.
+xattrs: Boolean = false
+
+/// Synchronize ACLs.
+acl: Boolean = false
+
+/// Synchronize symlinks ("default" = true on POSIX).
+links: TriState = "default"
+
+/// Synchronize macOS resource forks (no-op elsewhere).
+rsrc: TriState = "default"
+
+/// FAT filesystem quirks for this replica pair (`fat`).
+fat: Boolean = false
+
+/// Exclude matching paths from xattr synchronization.
+xattrignore: Listing<PathSpec> = new Listing {}
+
+/// Re-include paths excluded by xattrignore.
+xattrignorenot: Listing<PathSpec> = new Listing {}
+
+// ---- Transfers --------------------------------------------------------------
+
+/// Use the rsync transfer mode for file data.
+rsync: Boolean = true
+
+/// Command used for full-file copy fallback (Unison default
+/// "rsync --partial --inplace --compress").
+copyprog: String = "rsync --partial --inplace --compress"
+
+/// Command used for resuming partial transfers
+/// ("rsync --partial --append-verify --compress").
+copyprogrest: String = "rsync --partial --append-verify --compress"
+
+/// File size in KiB above which block transfer (not whole copy) is used
+/// (-1 = off, 0 = always copy).
+copythreshold: Int = -1
+
+/// Parallel copy-program invocations bound.
+copymax: Int = 1
+
+/// Optimize transfers using local copies.
+xferbycopying: Boolean = true
+
+/// Maximum concurrent transfer threads (0 = 1000 streaming / 20 not).
+maxthreads: Int = 0
+
+/// Keep copies of files overwritten during conflict sync.
+copyonconflict: Boolean = false
+
+/// Diff command for `diff` display ("diff -u OLDER NEWER").
+diff: String = "diff -u OLDER NEWER"
+
+// ---- Backups ----------------------------------------------------------------
+
+/// Where backups go: "central" (backupdir) or "local" (in replica).
+backuploc: String = "central"
+
+/// Prefix for backup names ("" = Unison default ".bak.<version>.").
+backupprefix: String = ""
+
+/// Suffix for backup names.
+backupsuffix: String = ""
+
+/// Back up all changed files (implies `backup = Name *`).
+backups: Boolean = false
+
+/// PATHSPEC patterns selecting files to back up.
+backup: Listing<PathSpec> = new Listing {}
+
+/// PATHSPEC patterns excluded from backup.
+backupnot: Listing<PathSpec> = new Listing {}
+
+/// PATHSPEC patterns to back up the CURRENT (pre-sync) version of.
+backupcurr: Listing<PathSpec> = new Listing {}
+
+/// PATHSPEC patterns excluded from backupcurr.
+backupcurrnot: Listing<PathSpec> = new Listing {}
+
+/// Max backup versions kept per file.
+maxbackups: Int(this >= 1) = 2
+
+/// Central backup directory ("" = UNISONBACKUPDIR env or ~/.unison/backup).
+backupdir: String = ""
+
+// ---- Remote -------------------------------------------------------------------
+
+/// Path to the ssh executable.
+sshcmd: String = "ssh"
+
+/// Extra arguments passed to ssh.
+sshargs: String = ""
+
+/// Name/path of this executable on the remote server.
+servercmd: String = ""
+
+/// Append the version number to the remote server command.
+addversionno: Boolean = false
+
+/// Stream file contents (vs store-and-forward) where possible.
+stream: Boolean = true
+
+/// Half-duplex remote communication (for very old links).
+halfduplex: Boolean = false
+
+/// Kill the remote server when done (vs leaving it for reuse).
+killserver: Boolean = false
+
+/// Client host name sent to the server ("" = UNISONLOCALHOSTNAME env or
+/// gethostname()).
+clientHostName: String = ""
+
+// ---- UI -----------------------------------------------------------------------
+
+/// Automatically accept default (non-conflicting) actions.
+auto: Boolean = false
+
+/// Batch mode: ask no questions at all.
+batch: Boolean = false
+
+/// Print nothing except error messages (implies batch+terse+dumbtty).
+silent: Boolean = false
+
+/// Print status summaries only.
+terse: Boolean = false
+
+/// Do not change terminal settings (emits plain output).
+/// "default" resolves from $EMACS.
+dumbtty: TriState = "default"
+
+/// Use colors in the text UI ("default" = when terminal supports it).
+color: TriState = "default"
+
+/// Suppress the "contacting server" startup message.
+contactquietly: Boolean = false
+
+/// Label shown in place of a root in listings.
+label: String = ""
+
+/// Key for marking the conflict-resolution preference line.
+key: String = ""
+
+/// Number of display lines in interactive listings.
+height: Int = 15
+
+/// Sort changed items by size instead of name.
+sortbysize: Boolean = false
+
+/// Sort new files first in listings.
+sortnewfirst: Boolean = false
+
+/// PATHSPEC patterns sorted first in interactive listings.
+sortfirst: Listing<PathSpec> = new Listing {}
+
+/// PATHSPEC patterns sorted last in interactive listings.
+sortlast: Listing<PathSpec> = new Listing {}
+
+/// Confirm before running merge commands.
+confirmmerge: Boolean = false
+
+/// Merge commands: PATHSPEC -> shell command template.
+merge: Listing<String> = new Listing {}
+
+/// Enable action logging (Unison default: on).
+log: Boolean = true
+
+/// Log file name (relative to the Unison state dir).
+logfile: String = "unison.log"
+
+/// Debug modules to enable (e.g. ["all"], ["recon"]).
+debug: Listing<String> = new Listing {}
+
+/// Print timing in debug output.
+debugtimes: Boolean = false
+
+/// Print garbage-collection/perf timers.
+timers: Boolean = false
+
+// ---- Repeat / daemon ------------------------------------------------------------
+
+/// Repeat synchronization: "" (once), "watch", "watch+N", or "N" seconds.
+repeat: String = ""
+
+/// Re-run failed paths this many times per cycle in repeat mode.
+retry: Int(this >= 0) = 0
+
+/// Filesystem watch backend for `repeat = "watch"` daemon mode.
+/// NEW preference (no Unison equivalent): "fsnotify" needs no extra
+/// software; "watchman" uses the installed watchman CLI and reports an
+/// actionable startup error when unavailable.
+watchBackend: "fsnotify"|"watchman" = "fsnotify"
+
+/// Seconds between periodic full scans while watching (0 = startup only).
+/// Events only ever schedule scans; they never authorize copies.
+watchScanInterval: Int(this >= 0) = 300
