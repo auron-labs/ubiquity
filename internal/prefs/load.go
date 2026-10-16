@@ -35,6 +35,16 @@ func StateDir() string {
 	return filepath.Join(home, ".unison")
 }
 
+// ProfileNotFoundError is returned when a named profile is absent
+// (reference exits 1 on this path — uicommon.ml getProfile).
+type ProfileNotFoundError struct {
+	Profile, Path string
+}
+
+func (e *ProfileNotFoundError) Error() string {
+	return fmt.Sprintf("profile '%s' does not exist (looking for file %s)", e.Profile, e.Path)
+}
+
 // ProfilePath is where profile <name> lives (Pkl file).
 func ProfilePath(stateDir, name string) string {
 	return filepath.Join(stateDir, name+".pkl")
@@ -59,7 +69,7 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 		prof = &p
 	} else {
 		if profile != "default" {
-			return nil, fmt.Errorf("profile '%s' does not exist (looking for file %s)", profile, path)
+			return nil, &ProfileNotFoundError{Profile: profile, Path: path}
 		}
 		p := DefaultProfile()
 		prof = &p
