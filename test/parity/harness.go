@@ -43,6 +43,10 @@ type Step struct {
 	Ops    []FileOp // edits applied between runs
 	Flags  []string
 	Expect Expect
+	// SnapMtime lists tree paths whose mtime (unix seconds) is also
+	// recorded in the snapshot comparison. Needed for -times checks:
+	// pair it with FileOp.Mtime so both sides start deterministic.
+	SnapMtime []string
 }
 
 type Scenario struct {
@@ -128,8 +132,9 @@ func applyOp(t *testing.T, root string, op FileOp) {
 	}
 }
 
-// snapshot records the resulting tree: rel path -> type|mode|content.
-func snapshot(t *testing.T, root string) map[string]string {
+// snapshot records the resulting tree: rel path -> type|mode|content,
+// with an extra |<mtime-unix> field for paths in mtimes (nil = none).
+func snapshot(t *testing.T, root string, mtimes map[string]bool) map[string]string {
 	t.Helper()
 	res := map[string]string{}
 	err := filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
@@ -141,17 +146,21 @@ func snapshot(t *testing.T, root string) map[string]string {
 			return nil
 		}
 		rel = filepath.ToSlash(rel)
+		mt := ""
+		if mtimes[rel] {
+			mt = fmt.Sprintf("|%d", info.ModTime().Unix())
+		}
 		if info.Mode()&os.ModeSymlink != 0 {
 			tgt, _ := os.Readlink(p)
-			res[rel] = fmt.Sprintf("L|%o|%s", info.Mode().Perm(), tgt)
+			res[rel] = fmt.Sprintf("L|%o%s|%s", info.Mode().Perm(), mt, tgt)
 			return nil
 		}
 		if info.IsDir() {
-			res[rel] = fmt.Sprintf("D|%o|", info.Mode().Perm())
+			res[rel] = fmt.Sprintf("D|%o%s|", info.Mode().Perm(), mt)
 			return nil
 		}
 		b, _ := os.ReadFile(p)
-		res[rel] = fmt.Sprintf("F|%o|%s", info.Mode().Perm(), string(b))
+		res[rel] = fmt.Sprintf("F|%o%s|%s", info.Mode().Perm(), mt, string(b))
 		return nil
 	})
 	if err != nil {
@@ -278,8 +287,12 @@ func Run(t *testing.T, s Scenario) {
 				i, step.Name, dr, dg, outRef, outGo)
 		}
 		// resulting trees must be identical
-		sr, sg := snapshot(t, rb1), snapshot(t, rb2)
-		sa1, sa2 := snapshot(t, ra1), snapshot(t, ra2)
+		mset := map[string]bool{}
+		for _, p := range step.SnapMtime {
+			mset[p] = true
+		}
+		sr, sg := snapshot(t, rb1, mset), snapshot(t, rb2, mset)
+		sa1, sa2 := snapshot(t, ra1, mset), snapshot(t, ra2, mset)
 		if fmt.Sprint(sr) != fmt.Sprint(sg) || fmt.Sprint(sa1) != fmt.Sprint(sa2) {
 			t.Errorf("step %d %s: trees differ\nref a=%v b=%v\ngo a=%v b=%v",
 				i, step.Name, sa1, sr, sa2, sg)
