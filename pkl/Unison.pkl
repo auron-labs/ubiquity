@@ -330,16 +330,26 @@ timers: Boolean = false
 // ---- Repeat / daemon ------------------------------------------------------------
 
 /// Repeat synchronization: "" (once), "watch", "watch+N", or "N" seconds.
+/// Any non-empty value (or `daemon = true`) selects foreground daemon
+/// mode: an immediate sync, then serialized runs triggered by watcher
+/// notifications and/or the poll interval.
 repeat: String = ""
+
+/// Run as a foreground daemon (systemd/launchd style — no forking):
+/// serialized sync runs driven by filesystem notifications, the
+/// `repeat` poll interval, and the `watchScanInterval` safety rescan.
+/// NEW preference (no Unison equivalent).
+daemon: Boolean = false
 
 /// Re-run failed paths this many times per cycle in repeat mode.
 retry: Int(this >= 0) = 0
 
-/// Filesystem watch backend for `repeat = "watch"` daemon mode.
+/// Filesystem watch backend for daemon mode.
 /// NEW preference (no Unison equivalent): "fsnotify" needs no extra
 /// software; "watchman" uses the installed watchman CLI and reports an
-/// actionable startup error when unavailable.
-watchBackend: "fsnotify"|"watchman" = "fsnotify"
+/// actionable startup error when unavailable; "none" disables watchers
+/// entirely (polling only).
+watchBackend: "fsnotify"|"watchman"|"none" = "fsnotify"
 
 /// Seconds between periodic full scans while watching (0 = startup only).
 /// Events only ever schedule scans; they never authorize copies.

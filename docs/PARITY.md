@@ -91,6 +91,45 @@ go `ssh://localhost<abs rb2>`). Loopback
 setup used here: ed25519 key in `~/.ssh/authorized_keys`,
 `ssh-keyscan localhost` → `known_hosts`.
 
+## Daemon & statistics (new functionality — no reference equivalent)
+
+The daemon has no upstream counterpart to compare against (upstream
+`-repeat` sleeps/loops in-process with the optional unison-fsmonitor;
+there is no stats DB). It is therefore validated by its own contract,
+not parity scenarios.
+
+- `-repeat` maps to `internal/daemon.Loop`: an immediate startup sync,
+  then serialized `session.Run` cycles triggered by fsnotify/watchman
+  notifications (200 ms debounce coalescing; `Stale` ⇒ immediate
+  rescan), the `repeat` poll interval (`N` / `watch+N` seconds;
+  `watch` alone = events only), and the `watchScanInterval` safety
+  rescan (armed only while a watcher is active). Events only schedule
+  scans — never authorize ops (plan §6).
+- New prefs (CONTRACTS D-7): `daemon` (bool; activates the loop on its
+  own), `watchBackend` = `"fsnotify"` (default) | `"watchman"` |
+  `"none"` (polling only), `watchScanInterval` seconds (default 300,
+  0 = off). CLI accepts lowercase spellings (`-daemon`,
+  `-watchbackend`, `-watchscaninterval`); camelCase aliases kept per
+  C-CLI-9. `ssh://` roots are never watched (poll only).
+- SIGINT/SIGTERM cancels via `signal.NotifyContext`; the daemon
+  returns the last completed run's exit code. A run interrupted by
+  shutdown is not counted.
+- Statistics: `runs` (ts, duration_ms, files, bytes, conflicts,
+  errors, exit_code) + `ops` (ts, action, path, direction, bytes,
+  status ok|skip|fail) tables in the per-root-pair archive DB;
+  verified with sqlite3 — e.g. `copy|newfile.txt|---->|12|ok` plus a
+  `runs` row per completed cycle. Runs that abort before propagation
+  (fatal scan/reconcile errors, confirmbigdel abort) write no `runs`
+  row — only completed syncs are logged.
+- Evidence: `go test ./internal/daemon/ -count=1` 2026-10-16 — 6/6
+  PASS (watch-driven <15 s vs 1 h poll, poll-only `repeat=1`,
+  watchman end-to-end, `runs`/`ops` sqlite assertions, debounce +
+  Stale unit test, `ParseRepeat`); `-race -count=3` clean; parity
+  corpus still green. Binary-level checks: `-daemon`, `-repeat 1`,
+  `-repeat watch`, `-watchscaninterval 2` (rescan triggers observed),
+  `-watchbackend none`, `.pkl` profile `daemon = true`, SIGTERM
+  shutdown, ssh:// root watch-skip log line.
+
 ## Preference inventory (v2.53.8, extracted from source)
 
 86 user prefs + 6 CLI-only + pseudo prefs — see CONTRACTS.md §10 and
