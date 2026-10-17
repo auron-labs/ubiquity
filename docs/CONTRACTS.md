@@ -277,3 +277,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R04** — C-PROP-1/5: destructive operations compare file fingerprints and every scanned descendant, so preserved size/mtime/inode and unchanged directory metadata cannot conceal concurrent edits.
 
 **R05** — C-PROP-4: metadata-only actions verify the expected destination before changing properties and verify its content again before advancing archive state.
+
+**R06** — C-PROP-1/6: local and server streams exclusively create random-suffixed temps; rsync reserves one first; symlink creation does not unlink a pre-existing temp; failed transfers clean up reserved temps.
