@@ -119,3 +119,5 @@ semantics — all fixed this session.
 - R06: Create unpredictable exclusive transfer temporary files — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R07: make archive subtree deletion literal and case-sensitive.
 
 - R07: Delete archive subtrees using literal case-sensitive prefixes — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R08: reject synchronization paths escaping their roots.
+
+- R08: Reject synchronization subpaths that escape their roots — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R09: reject invalid and ambiguous direction preferences before synchronization.
