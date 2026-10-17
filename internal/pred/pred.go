@@ -266,3 +266,16 @@ func (m *Matcher) Assoc(path string) (string, bool) {
 func Ignored(ignore, ignorenot *Matcher, path string) bool {
 	return ignore.Test(path) && !ignorenot.Test(path)
 }
+
+// Values returns every associated value, including patterns that do not
+// match a path in the current run, so preference validation is eager.
+func (m *Matcher) Values() []string {
+	if m == nil {
+		return nil
+	}
+	values := make([]string, len(m.patterns))
+	for i, p := range m.patterns {
+		values[i] = p.value
+	}
+	return values
+}
