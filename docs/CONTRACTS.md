@@ -283,3 +283,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R07** — C-DET-1/C-PROP-5: archive subtree deletion matches literal path components, including SQL wildcard characters, Unicode and case, and affects only the selected replica.
 
 **R08** — C-DET-10: path preferences must be root-relative and contain no parent components; validate both profile loading and direct local/remote scan requests before filesystem access.
+
+**R09** — C-REC-17/18/19: all global and partial direction/cancellation values must uniquely identify a root, with keyword and time requirements validated before scanning, even for unmatched patterns.

@@ -531,3 +531,58 @@ func DangerousPaths(subpaths []string, has1, has2 func(string) bool) []string {
 	}
 	return res
 }
+
+// ValidateOptions rejects preferences before scanning or propagating any path.
+func ValidateOptions(opt *Options) error {
+	check := func(name, value string, explicit bool) error {
+		if value == "" {
+			return nil
+		}
+		if explicit && value == "true" {
+			return nil
+		}
+		direction := root2direction(value, opt.Root)
+		if direction == 0 {
+			return fmt.Errorf("argument to preference %q: %q does not uniquely identify a root", name, value)
+		}
+		if value == "older" || value == "newer" {
+			if explicit {
+				return fmt.Errorf("preference %q requires an explicit root, not %q", name, value)
+			}
+			if !opt.PS.Times {
+				return fmt.Errorf("%s=%s requires times=true", name, value)
+			}
+		}
+		return nil
+	}
+	for _, pref := range []struct{ name, value string }{{"force", opt.Force}, {"prefer", opt.Prefer}} {
+		if err := check(pref.name, pref.value, false); err != nil {
+			return err
+		}
+	}
+	for _, pref := range []struct {
+		name     string
+		matcher  *pred.Matcher
+		explicit bool
+	}{
+		{"forcepartial", opt.ForcePartial, false}, {"preferpartial", opt.PreferPartial, false},
+		{"nodeletionpartial", opt.NoDeletionPartial, true}, {"noupdatepartial", opt.NoUpdatePartial, true}, {"nocreationpartial", opt.NoCreationPartial, true},
+	} {
+		for _, value := range pref.matcher.Values() {
+			if err := check(pref.name, value, pref.explicit); err != nil {
+				return err
+			}
+		}
+	}
+	for _, pref := range []struct {
+		name   string
+		values []string
+	}{{"nodeletion", opt.NoDeletion}, {"noupdate", opt.NoUpdate}, {"nocreation", opt.NoCreation}} {
+		for _, value := range pref.values {
+			if err := check(pref.name, value, true); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

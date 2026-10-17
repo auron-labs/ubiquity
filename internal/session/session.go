@@ -198,6 +198,9 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		IgnoreCase:        ic,
 		Root:              recon.Roots{Root1: r1, Root2: r2, Host1: R1.Host, Host2: R2.Host},
 	}
+	if err := recon.ValidateOptions(s.Recon); err != nil {
+		return nil, err
+	}
 	s.Prop = &prop.Options{
 		PS: s.PS, DontChmod: prof.Dontchmod,
 		CopyOnConflict: prof.Copyonconflict,

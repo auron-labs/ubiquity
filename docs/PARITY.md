@@ -172,3 +172,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R07** — TestDeleteUnderUsesLiteralCaseSensitivePaths and TestDeletingWildcardDirectoryPreservesSiblingHistory cover literal prefixes and a deletion/resurrection sequence. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R08** — TestLoadRejectsPathsOutsideRoots and TestTreeRejectsEscapingSubpaths cover parent components, absolute paths, NUL bytes and absence of archive side effects. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R09** — TestInvalidRootPreferencesFailBeforeSynchronization exercises unmatched and ambiguous values for ten preferences and valid force/prefer roots. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
