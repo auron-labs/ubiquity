@@ -195,7 +195,14 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 	if current != expected {
 		return nil, fmt.Errorf("source %s changed during synchronization", srcAbs)
 	}
-	if _, err := dst.SetProps(tmp, srcInfo.Desc, propOpts(o)); err != nil {
+	properties, options := srcInfo.Desc, propOpts(o)
+	if dstExpected != nil && dstExpected.Typ == core.File && !o.DontChmod {
+		// Unsynchronized bits belong to the existing destination, not to
+		// the newly created temp file or the process umask.
+		properties.Perm = (properties.Perm & o.PS.PermMask) | (dstExpected.Desc.Perm &^ o.PS.PermMask)
+		options.PS.PermMask = 0o7777
+	}
+	if _, err := dst.SetProps(tmp, properties, options); err != nil {
 		return nil, err
 	}
 	if err := CommitReplacement(dst, tmp, dstAbs, dstExpected); err != nil {
