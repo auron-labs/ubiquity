@@ -198,11 +198,7 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 	if _, err := dst.SetProps(tmp, srcInfo.Desc, propOpts(o)); err != nil {
 		return nil, err
 	}
-	// Re-verify destination before replacing it.
-	if _, err := checkNoUpdates(dst, dstAbs, dstExpected); err != nil {
-		return nil, err
-	}
-	if err := dst.Rename(tmp, dstAbs); err != nil {
+	if err := CommitReplacement(dst, tmp, dstAbs, dstExpected); err != nil {
 		return nil, fmt.Errorf("rename over %s: %w", dstAbs, err)
 	}
 	ok = true
@@ -237,14 +233,7 @@ func MkSymlink(dst replica.Target, dstAbs, target string, o *Options, dstExpecte
 	if err := dst.Symlink(tmp, target); err != nil {
 		return nil, fmt.Errorf("symlink %s: %w", dstAbs, err)
 	}
-	if _, err := checkNoUpdates(dst, dstAbs, dstExpected); err != nil {
-		dst.RemoveTmp(tmp)
-		return nil, err
-	}
-	// The verified destination makes way for the rename (files ->
-	// unlink; a replaced non-empty dir is removed recursively).
-	dst.RemoveAll(dstAbs)
-	if err := dst.Rename(tmp, dstAbs); err != nil {
+	if err := CommitReplacement(dst, tmp, dstAbs, dstExpected); err != nil {
 		dst.RemoveTmp(tmp)
 		return nil, err
 	}

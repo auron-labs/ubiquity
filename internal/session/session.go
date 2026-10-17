@@ -710,18 +710,7 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 				return r
 			}
 		case core.Dir:
-			if _, err := prop.MkDir(dstT, dstAbs, srcInfo, s.Prop); err != nil {
-				r.Err = err
-				return r
-			}
-			// Copy the whole subtree (covering item): children may or
-			// may not have their own items depending on prev state.
-			err := copySubtree(s, it.Path, srcT, dstT, srcSnap, dstSnap, srcSide, dstSide, arch, ctx)
-			if err != nil {
-				r.Err = err
-				return r
-			}
-			if err := writeEntries(mustStat(dstT, dstAbs)); err != nil {
+			if err := copySubtree(s, it.Path, srcT, dstT, srcSnap, dstSnap, srcSide, dstSide, arch, ctx); err != nil {
 				r.Err = err
 				return r
 			}
@@ -805,45 +794,78 @@ func mustStat(t replica.Target, abs string) *scan.Info {
 func copySubtree(s *Settings, dir string, srcT, dstT replica.Target,
 	srcSnap, dstSnap map[string]*scan.Info,
 	srcSide, dstSide int, arch *state.Archive, ctx context.Context) error {
-	prefix := dir + "/"
-	var kids []string
+	srcRoot, dstRoot := srcT.Abs(dir), dstT.Abs(dir)
+	stage := replica.TempName(dstT.Canon(), dstRoot)
+	committed := false
+	defer func() {
+		if !committed {
+			dstT.RemoveAll(stage)
+		}
+	}()
+	var paths []string
 	for p := range srcSnap {
-		if strings.HasPrefix(p, prefix) {
-			kids = append(kids, p)
+		if core.Under(p, dir) {
+			paths = append(paths, p)
 		}
 	}
-	sort.Strings(kids)
-	for _, p := range kids {
+	sort.Slice(paths, func(i, j int) bool { return core.Compare(paths[i], paths[j], false) < 0 })
+	stagedPath := func(p string) string {
+		if p == dir {
+			return stage
+		}
+		rel := p
+		if dir != "" {
+			rel = strings.TrimPrefix(p, dir+"/")
+		}
+		return filepath.Join(stage, filepath.FromSlash(rel))
+	}
+	for _, p := range paths {
 		inf := srcSnap[p]
-		sa := srcT.Abs(p)
-		da := dstT.Abs(p)
-		var post *scan.Info
+		sa, da := srcT.Abs(p), stagedPath(p)
 		var err error
 		switch inf.Typ {
 		case core.Dir:
-			post, err = prop.MkDir(dstT, da, inf, s.Prop)
+			_, err = prop.MkDir(dstT, da, inf, s.Prop)
 		case core.File:
-			post, err = prop.CopyFile(srcT, dstT, sa, da, inf, s.Prop, dstSnap[p])
+			_, err = prop.CopyFile(srcT, dstT, sa, da, inf, s.Prop, nil)
 		case core.Symlink:
-			post, err = prop.MkSymlink(dstT, da, inf.Link, s.Prop, dstSnap[p])
+			_, err = prop.MkSymlink(dstT, da, inf.Link, s.Prop, nil)
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", p, err)
 		}
-		// CopyFile verified this detected version; do not replace it with a
-		// digest of a source that may have changed since the copy.
-		fp := inf.Fp
-		err = arch.Tx(ctx, func(tx *sql.Tx) error {
-			if err := arch.PutEntry(tx, entryFor(srcSide, p, inf, fp)); err != nil {
-				return err
-			}
-			return arch.PutEntry(tx, entryFor(dstSide, p, post, fp))
-		})
-		if err != nil {
+	}
+	if err := prop.Verify(srcT, srcRoot, srcSnap[dir]); err != nil {
+		return err
+	}
+	if err := prop.CommitReplacement(dstT, stage, dstRoot, dstSnap[dir]); err != nil {
+		return err
+	}
+	committed = true
+	// The complete directory is now installed. Replace stale descendant
+	// history and save actual post-rename metadata in one transaction.
+	return arch.Tx(ctx, func(tx *sql.Tx) error {
+		if err := arch.DeleteUnder(tx, srcSide, dir); err != nil {
 			return err
 		}
-	}
-	return nil
+		if err := arch.DeleteUnder(tx, dstSide, dir); err != nil {
+			return err
+		}
+		for _, p := range paths {
+			inf := srcSnap[p]
+			post, err := dstT.Lstat(dstT.Abs(p))
+			if err != nil {
+				return err
+			}
+			if err := arch.PutEntry(tx, entryFor(srcSide, p, inf, inf.Fp)); err != nil {
+				return err
+			}
+			if err := arch.PutEntry(tx, entryFor(dstSide, p, post, inf.Fp)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // report prints the reconcile listing (Unison text-UI format).

@@ -131,3 +131,5 @@ semantics — all fixed this session.
 - R12: Use actual unchanged source state for forced synchronization — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R13: preserve archive entries beneath ignored parents.
 
 - R13: Preserve synchronization history below ignored directories — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R14: propagate file and directory type replacements.
+
+- R14: Stage and safely commit file, directory and symlink replacements — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R15: treat absent requested subpaths as absence rather than scan errors.
