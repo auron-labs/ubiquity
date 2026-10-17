@@ -176,3 +176,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R09** — TestInvalidRootPreferencesFailBeforeSynchronization exercises unmatched and ambiguous values for ten preferences and valid force/prefer roots. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R10** — TestEarlyStreamCloseReleasesConnection exercises unread buffered data, a subsequent request and idempotent connection Close without requiring an SSH service. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R11** — TestReversedRootsPreserveDeletionHistory covers reversed runs and reuse of a legacy reverse-order archive, with subsequent repeat runs. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.

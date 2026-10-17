@@ -39,7 +39,8 @@ type Entry struct {
 
 // Archive is an open archive DB.
 type Archive struct {
-	db *sql.DB
+	db           *sql.DB
+	swapReplicas bool
 }
 
 const schemaVersion = "1"
@@ -145,7 +146,7 @@ func (a *Archive) Load(replica int) (map[string]*Entry, error) {
 	rows, err := a.db.Query(
 		`SELECT path, typ, perm, uid, gid, mtime_ns, ctime_ns, size, inode,
 		        fp, stamp_kind, stamp_val, link
-		 FROM entries WHERE replica=?`, replica)
+		 FROM entries WHERE replica=?`, a.replica(replica))
 	if err != nil {
 		return nil, err
 	}
@@ -268,4 +269,56 @@ func (a *Archive) RecentRuns(n int) ([]map[string]int64, error) {
 			"conflicts": conf, "errors": errs, "exit_code": code})
 	}
 	return res, rows.Err()
+}
+
+// BindRoots maps this run's display order onto the archive's stable replicas.
+func (a *Archive) BindRoots(root1, root2 string) error {
+	var stored1, stored2 string
+	err := a.Tx(context.Background(), func(tx *sql.Tx) error {
+		for i, key := range []string{"root1", "root2"} {
+			var value string
+			err := tx.QueryRow(`SELECT value FROM meta WHERE key=?`, key).Scan(&value)
+			if err != nil && err != sql.ErrNoRows {
+				return err
+			}
+			if i == 0 {
+				stored1 = value
+			} else {
+				stored2 = value
+			}
+		}
+		if stored1 == "" && stored2 == "" {
+			for key, value := range map[string]string{"root1": root1, "root2": root2} {
+				if _, err := tx.Exec(`INSERT INTO meta(key,value) VALUES(?,?)`, key, value); err != nil {
+					return err
+				}
+			}
+			stored1, stored2 = root1, root2
+		}
+		if !(stored1 == root1 && stored2 == root2 || stored1 == root2 && stored2 == root1) {
+			return fmt.Errorf("archive belongs to different roots: %q and %q", stored1, stored2)
+		}
+		return nil
+	})
+	if err == nil {
+		a.swapReplicas = stored1 != root1
+	}
+	return err
+}
+func (a *Archive) replica(side int) int {
+	if a.swapReplicas {
+		return 3 - side
+	}
+	return side
+}
+func (a *Archive) PutEntry(tx *sql.Tx, entry *Entry) error {
+	copy := *entry
+	copy.Replica = a.replica(entry.Replica)
+	return PutEntry(tx, &copy)
+}
+func (a *Archive) DeleteEntry(tx *sql.Tx, side int, path string) error {
+	return DeleteEntry(tx, a.replica(side), path)
+}
+func (a *Archive) DeleteUnder(tx *sql.Tx, side int, path string) error {
+	return DeleteUnder(tx, a.replica(side), path)
 }

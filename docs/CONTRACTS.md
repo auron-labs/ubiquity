@@ -287,3 +287,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R09** — C-REC-17/18/19: all global and partial direction/cancellation values must uniquely identify a root, with keyword and time requirements validated before scanning, even for unmatched patterns.
 
 **R10** — C-XFER-2: early stream close kills the incomplete protocol session and releases its mutex, allowing failed requests and connection cleanup to finish.
+
+**R11** — C-DET-1: root-pair archive identity is order-independent; legacy ordered archives are reused and replica rows map to the current argument order without changing display directions.
