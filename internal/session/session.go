@@ -313,17 +313,6 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	opt.IgnoreNotSpecs = s.Prof.Ignorenot
 	opt.FollowSpecs = s.Prof.Follow
 
-	snap1, errs1, err := t1.Tree(s.Subpaths, opt)
-	if err != nil {
-		fmt.Fprintln(errw, err)
-		return core.ExitFatal
-	}
-	snap2, errs2, err := t2.Tree(s.Subpaths, opt)
-	if err != nil {
-		fmt.Fprintln(errw, err)
-		return core.ExitFatal
-	}
-
 	arch1, err := arch.Load(1)
 	if err != nil {
 		fmt.Fprintln(errw, err)
@@ -336,6 +325,34 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	}
 	if s.Prof.Ignorearchives {
 		arch1, arch2 = map[string]*state.Entry{}, map[string]*state.Entry{}
+	}
+
+	filePair := false
+	for _, entries := range []map[string]*state.Entry{arch1, arch2} {
+		if root := entries[""]; root != nil {
+			opt.TrackRoot = true
+			if root.Typ != core.Dir {
+				filePair = true
+			}
+		}
+	}
+	for _, target := range []replica.Target{t1, t2} {
+		if root, err := target.Lstat(target.Abs("")); err == nil && root.Typ != core.Dir {
+			filePair = true
+		}
+	}
+	opt.TrackRoot = opt.TrackRoot || filePair
+	opt.AllowMissingRoot = filePair
+
+	snap1, errs1, err := t1.Tree(s.Subpaths, opt)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
+	}
+	snap2, errs2, err := t2.Tree(s.Subpaths, opt)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
 	}
 
 	// Per-side options: content fingerprinting goes through the side's
@@ -358,6 +375,11 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	// on one side but not the other.
 	emptied := func(snap map[string]*scan.Info, arch map[string]*state.Entry) func(string) bool {
 		return func(sp string) bool {
+			// Removing one file is not an emptied directory, including a
+			// regular-file root or an explicitly requested file subpath.
+			if old := arch[sp]; old != nil && old.Typ != core.Dir {
+				return false
+			}
 			// "emptied" = the sync path's contents were wiped out on
 			// this side: archive had entries at/below sp, snapshot has
 			// none (or sp is an empty dir).
