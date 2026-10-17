@@ -167,7 +167,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 	})
 
 	for _, p := range sorted {
-		if p == "" && scanErrs[p] == nil {
+		if p == "" && !opt.TrackRoot && scanErrs[p] == nil {
 			// The root itself: props changes at the root are not
 			// propagated (it exists on both sides by definition);
 			// its archive entry is still maintained.

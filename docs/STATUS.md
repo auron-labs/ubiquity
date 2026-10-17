@@ -89,7 +89,7 @@
 
 ## Next task
 
-R21: detect, reconcile and archive regular-file roots
+R22: exclude interrupted-transfer temps from scans
 
 ## Environment notes
 
@@ -139,3 +139,5 @@ R21: detect, reconcile and archive regular-file roots
 - R19: Finalize directory properties after staging their children — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R20: Update followed symlink targets while preserving the links — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R21: Synchronize regular-file roots instead of dropping their updates — proven for the regression-tested scope; complete race-enabled suite and vet passed.
