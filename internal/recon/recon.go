@@ -203,10 +203,12 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 		// Error propagation (recon.ml propagateErrors/skipIgnored).
 		if ui1 != nil && ui1.Kind == core.UIError {
 			out.Items = append(out.Items, core.ReconItem{Path: p, Problem: "[root 1]: " + ui1.Err})
+			cover(p)
 			continue
 		}
 		if ui2 != nil && ui2.Kind == core.UIError {
 			out.Items = append(out.Items, core.ReconItem{Path: p, Problem: "[root 2]: " + ui2.Err})
+			cover(p)
 			continue
 		}
 		if ui1 == nil {
