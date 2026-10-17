@@ -89,7 +89,7 @@
 
 ## Next task
 
-R25: trigger full scans for Watchman recrawls and protocol failures
+R26: subscribe to directory and symlink changes with Watchman
 
 ## Environment notes
 
@@ -147,3 +147,5 @@ R25: trigger full scans for Watchman recrawls and protocol failures
 - R23: Register fresh fsnotify watches after directory recreation — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R24: Require successful Watchman initialization and subscription at startup — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R25: Rescan and reconnect after Watchman recrawls and stream failures — proven for the regression-tested scope; complete race-enabled suite and vet passed.

@@ -315,3 +315,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R23** — Plan section 6: removing or renaming a watched directory invalidates its cached subtree and descriptors; a later directory at the same path must register fresh recursive watches.
 
 **R24** — Plan section 6: Watchman startup waits for watch-project and subscribe acknowledgement, reports actionable errors synchronously, bounds startup/reconnect attempts and preserves buffered notifications using one decoder.
+
+**R25** — Plan section 6: fresh-instance/recrawl warnings emit Stale even with no files; protocol errors terminate the stream and reconnect; stderr diagnostics never contaminate JSON responses.

@@ -6,6 +6,7 @@ package watch
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -226,9 +227,12 @@ type watchProjectReply struct {
 }
 
 func watchProject(ctx context.Context, root string) (*watchProjectReply, error) {
-	out, err := exec.CommandContext(ctx, "watchman", "watch-project", root).CombinedOutput()
+	cmd := exec.CommandContext(ctx, "watchman", "watch-project", root)
+	var diagnostics bytes.Buffer
+	cmd.Stderr = &diagnostics
+	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("watch-project: %w: %s", err, out)
+		return nil, fmt.Errorf("watch-project: %w: %s", err, diagnostics.String())
 	}
 	var r watchProjectReply
 	if err := json.Unmarshal(out, &r); err != nil {
@@ -401,8 +405,13 @@ func (b *watchmanBackend) readStream(dec *json.Decoder) (dead bool) {
 			Canceled     bool              `json:"canceled"`
 			Files        []json.RawMessage `json:"files"`
 			Error        string            `json:"error"`
+			Fresh        bool              `json:"is_fresh_instance"`
+			Warning      string            `json:"warning"`
 		}
 		if err := dec.Decode(&pdu); err != nil {
+			return true
+		}
+		if pdu.Error != "" {
 			return true
 		}
 		if pdu.Subscription != "unison-rs" {
@@ -411,6 +420,10 @@ func (b *watchmanBackend) readStream(dec *json.Decoder) (dead bool) {
 		if pdu.Canceled {
 			return true
 		}
+		if pdu.Fresh || pdu.Warning != "" {
+			b.emit(Event{Stale: true})
+		}
+
 		for _, raw := range pdu.Files {
 			// 4.9 returns strings; newer versions return
 			// {"name": ...} objects — accept both.
