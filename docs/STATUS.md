@@ -89,7 +89,7 @@
 
 ## Next task
 
-R27: synchronize concurrent SSH stderr diagnostics
+R28: parse Unison-compatible integer preference literals
 
 ## Environment notes
 
@@ -151,3 +151,5 @@ R27: synchronize concurrent SSH stderr diagnostics
 - R25: Rescan and reconnect after Watchman recrawls and stream failures — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R26: Subscribe to Watchman directory and symlink changes — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R27: Synchronize SSH stderr writes and diagnostic snapshots — proven for the regression-tested scope; complete race-enabled suite and vet passed.

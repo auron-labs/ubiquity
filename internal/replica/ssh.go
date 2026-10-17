@@ -36,18 +36,21 @@ type SSH struct {
 
 // capBuf keeps the last N bytes of remote stderr for diagnostics.
 type capBuf struct {
+	mu  sync.Mutex
 	buf []byte
 	max int
 }
 
 func (c *capBuf) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.buf = append(c.buf, p...)
 	if len(c.buf) > c.max {
 		c.buf = c.buf[len(c.buf)-c.max:]
 	}
 	return len(p), nil
 }
-func (c *capBuf) String() string { return string(c.buf) }
+func (c *capBuf) String() string { c.mu.Lock(); defer c.mu.Unlock(); return string(c.buf) }
 
 // shellQuote single-quotes s for the remote shell.
 func shellQuote(s string) string {
