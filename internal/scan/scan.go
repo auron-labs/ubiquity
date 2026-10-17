@@ -19,7 +19,7 @@ import (
 
 // Options controls scanning (resolved preferences).
 type Options struct {
-	IgnoreInodeNumbers bool // ignoreinodenumbers
+	IgnoreInodeNumbers bool   // ignoreinodenumbers
 	Perms              uint32 // perms mask
 	SyncOwner          bool
 	SyncGroup          bool
@@ -53,6 +53,8 @@ func fingerprintFor(opt *Options, abs string) (core.Fingerprint, error) {
 
 // Info is the scanned state of one path (Fileinfo.t subset).
 type Info struct {
+	// Fp is the content version established by detection, never a fresh post-copy digest.
+	Fp   core.Fingerprint
 	Typ  core.Type
 	Desc core.Props
 	Link string
