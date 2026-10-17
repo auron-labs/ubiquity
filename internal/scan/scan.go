@@ -145,6 +145,18 @@ func ignored(opt *Options, path string) bool {
 	return pred.Ignored(opt.Ignore, opt.IgnoreNot, path)
 }
 
+// ignoredPath includes ancestors: ignorenot cannot rescue a child beneath
+// a directory the traversal never entered.
+func ignoredPath(opt *Options, p string) bool {
+	for p != "" {
+		if ignored(opt, p) {
+			return true
+		}
+		p = core.Parent(p)
+	}
+	return false
+}
+
 // Tree scans root (a local absolute path) restricted to the given
 // subpaths (empty or [""] means the whole root). Returns per-path Info
 // for every visited path including "" (the root itself), and per-path
@@ -160,6 +172,9 @@ func Tree(root string, subpaths []string, opt *Options) (map[string]*Info, map[s
 		sp, err = core.NormalizePath(sp)
 		if err != nil {
 			return nil, nil, err
+		}
+		if ignoredPath(opt, sp) {
+			continue
 		}
 		abs := filepath.Join(root, filepath.FromSlash(sp))
 		err = treeInto(res, errs, abs, sp, opt)

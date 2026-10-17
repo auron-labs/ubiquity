@@ -78,7 +78,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 		// ignored paths keep their archive entries).
 		for _, sp := range subpaths {
 			if core.Under(p, sp) {
-				if ignored(opt, p) {
+				if ignoredPath(opt, p) {
 					return false
 				}
 				// links=false skips symlinks without removing their
