@@ -265,3 +265,7 @@ Authoritative list (name | type | default | source) — 86 prefs: see the
 extracted table archived at the end of PARITY.md evidence section
 (subagent inventory, v2.53.8). All user-facing prefs are in the Pkl
 schema; CLI-only and pseudo prefs are handled by the flag layer.
+
+## Review corrections
+
+**R01** — C-REC-8/16: changed descendants retain a directory update, so deleting or replacing that directory conflicts with concurrent subtree changes; atomic directories cover both sides' child changes.
