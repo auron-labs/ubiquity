@@ -129,3 +129,5 @@ semantics — all fixed this session.
 - R11: Reuse synchronization history when the root order changes — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R12: represent unchanged sources fully during forced synchronization.
 
 - R12: Use actual unchanged source state for forced synchronization — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R13: preserve archive entries beneath ignored parents.
+
+- R13: Preserve synchronization history below ignored directories — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R14: propagate file and directory type replacements.

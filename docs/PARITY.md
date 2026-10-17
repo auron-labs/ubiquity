@@ -180,3 +180,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R11** — TestReversedRootsPreserveDeletionHistory covers reversed runs and reuse of a legacy reverse-order archive, with subsequent repeat runs. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R12** — TestForcedUnchangedSourceUsesActualSnapshot covers forced creation removal, restoration after modification/deletion/chmod, and a subsequent fastcheck=false content edit. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R13** — TestIgnoredParentPreservesDescendantHistory verifies ignore, one-sided edit and unignore without a false conflict. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.

@@ -291,3 +291,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R11** — C-DET-1: root-pair archive identity is order-independent; legacy ordered archives are reused and replica rows map to the current argument order without changing display directions.
 
 **R12** — C-REC-17/C-PROP-2/4: force can select an absent or unchanged source; choose deletion by source type and archive its actual detected digest and metadata rather than an absent update item.
+
+**R13** — C-DET-9: archive scope excludes every descendant of an ignored ancestor, including explicit subpath scans; ignorenot cannot rescue a child of an unvisited parent.
