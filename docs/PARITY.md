@@ -204,3 +204,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R23** — TestFSNotifyRecreatedDirectoryRetainsCoverage waits for re-registration and verifies a new child event after remove/recreate. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R24** — TestWatchmanStartupReportsWatchProjectFailure, TestWatchmanStartupReportsSubscriptionFailure and TestWatchmanStartupPreservesBufferedEvents run a deterministic fake CLI through real subprocess pipes. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R25** — TestWatchmanFreshInstanceAndWarningsRequireRescan and TestWatchmanProtocolErrorReconnects cover empty recrawls and errors on a live stream; real Watchman 4.9.0 watcher and daemon integration also executed. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
