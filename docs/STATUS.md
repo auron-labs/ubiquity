@@ -155,3 +155,5 @@ final review of the complete fix stack and regression evidence
 - R27: Synchronize SSH stderr writes and diagnostic snapshots — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R28: Parse Unison-compatible integer preference literals consistently — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R29: Preserve filesystem error classification across the remote protocol — proven for the regression-tested scope; complete race-enabled suite and vet passed.
