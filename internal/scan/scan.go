@@ -20,6 +20,8 @@ import (
 
 // Options controls scanning (resolved preferences).
 type Options struct {
+	TrackRoot          bool   // regular-file root pairs retain the empty-path node
+	AllowMissingRoot   bool   // only established file-root pairs may be absent
 	IgnoreInodeNumbers bool   // ignoreinodenumbers
 	Perms              uint32 // perms mask
 	SyncOwner          bool
@@ -204,6 +206,9 @@ func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt 
 	inf, err := lstatInfo(abs, rel, opt)
 	if err != nil {
 		if os.IsNotExist(err) && rel == "" {
+			if opt.AllowMissingRoot {
+				return nil
+			}
 			return fmt.Errorf("root %s does not exist", abs)
 		}
 		if os.IsNotExist(err) && rel != "" {

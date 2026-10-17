@@ -87,6 +87,7 @@ type WireResult struct {
 // are raw PATHSPEC strings recompiled server-side (matchers are not
 // serializable).
 type WireScanOpts struct {
+	AllowMissingRoot   bool     `json:"allowMissingRoot,omitempty"`
 	IgnoreInodeNumbers bool     `json:"ignoreInodeNumbers,omitempty"`
 	Perms              uint32   `json:"perms,omitempty"`
 	SyncOwner          bool     `json:"syncOwner,omitempty"`
@@ -132,6 +133,7 @@ func ScanOptsToWire(o *scan.Options) *WireScanOpts {
 		return &WireScanOpts{}
 	}
 	return &WireScanOpts{
+		AllowMissingRoot:   o.AllowMissingRoot,
 		IgnoreInodeNumbers: o.IgnoreInodeNumbers,
 		Perms:              o.Perms,
 		SyncOwner:          o.SyncOwner,
@@ -151,6 +153,7 @@ func ScanOptsFromWire(w *WireScanOpts) (*scan.Options, error) {
 	if w == nil {
 		return o, nil
 	}
+	o.AllowMissingRoot = w.AllowMissingRoot
 	o.IgnoreInodeNumbers = w.IgnoreInodeNumbers
 	o.Perms = w.Perms
 	o.SyncOwner = w.SyncOwner

@@ -307,3 +307,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R19** — C-PROP-3/5/C-META-2: build children before making directories read-only, finalize deepest-first, keep modification-time synchronization file-only, and temporarily permit removal of read-only directory contents.
 
 **R20** — C-DET-7/C-PROP-1: carry explicitly followed physical targets across the wire, propagate into those targets, and verify complete followed subtrees without changing user path-containment rules.
+
+**R21** — C-CLI-7/C-DET-2: retain the empty-path node for file-root pairs, allow file-root creation/deletion, preserve missing-directory-root protection and apply confirmbigdel only to directories.
