@@ -213,6 +213,23 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 // ArchivePath derives the per-root-pair DB name (replaces Unison's
 // ar<hash> files; keyed by canonical root pair).
 func ArchivePath(stateDir, r1, r2 string) string {
+	if r2 < r1 {
+		r1, r2 = r2, r1
+	}
+	canonical := orderedArchivePath(stateDir, r1, r2)
+	// Reuse an existing pre-fix archive in either ordering, without moving
+	// SQLite's database/WAL files underneath another process.
+	if _, err := os.Stat(canonical); err == nil {
+		return canonical
+	}
+	legacy := orderedArchivePath(stateDir, r2, r1)
+	if _, err := os.Stat(legacy); err == nil {
+		return legacy
+	}
+	return canonical
+}
+
+func orderedArchivePath(stateDir, r1, r2 string) string {
 	h := sha256.Sum256([]byte(r1 + "\x00" + r2))
 	return filepath.Join(stateDir, "db", "ar"+hex.EncodeToString(h[:8])+".db")
 }
@@ -268,14 +285,8 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		return core.ExitFatal
 	}
 	defer arch.Close()
-	// Verify the DB belongs to this root pair.
-	stored1, _ := arch.Meta("root1")
-	if stored1 == "" {
-		arch.SetMeta("root1", s.Root1)
-		arch.SetMeta("root2", s.Root2)
-		arch.SetMeta("created", time.Now().Format(time.RFC3339))
-	} else if stored1 != s.Root1 {
-		fmt.Fprintf(errw, "archive %s belongs to different roots\n", archPath)
+	if err := arch.BindRoots(s.Root1, s.Root2); err != nil {
+		fmt.Fprintln(errw, err)
 		return core.ExitFatal
 	}
 
@@ -423,14 +434,14 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		for _, e := range det1.ArchFix {
 			e2 := *e
 			e2.Replica = 1
-			if err := state.PutEntry(tx, &e2); err != nil {
+			if err := arch.PutEntry(tx, &e2); err != nil {
 				return err
 			}
 		}
 		for _, e := range det2.ArchFix {
 			e2 := *e
 			e2.Replica = 2
-			if err := state.PutEntry(tx, &e2); err != nil {
+			if err := arch.PutEntry(tx, &e2); err != nil {
 				return err
 			}
 		}
@@ -475,18 +486,18 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 				fp = u.New.Fp
 			}
 			if i1 := snap1[p]; i1 != nil {
-				if err := state.PutEntry(tx, entryFor(1, p, i1, fp)); err != nil {
+				if err := arch.PutEntry(tx, entryFor(1, p, i1, fp)); err != nil {
 					return err
 				}
 			} else {
-				state.DeleteEntry(tx, 1, p)
+				arch.DeleteEntry(tx, 1, p)
 			}
 			if i2 := snap2[p]; i2 != nil {
-				if err := state.PutEntry(tx, entryFor(2, p, i2, fp)); err != nil {
+				if err := arch.PutEntry(tx, entryFor(2, p, i2, fp)); err != nil {
 					return err
 				}
 			} else {
-				state.DeleteEntry(tx, 2, p)
+				arch.DeleteEntry(tx, 2, p)
 			}
 		}
 		return nil
@@ -636,12 +647,12 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 	writeEntries := func(dstInfoRes *scan.Info) error {
 		return arch.Tx(ctx, func(tx *sql.Tx) error {
 			if srcInfo != nil {
-				if err := state.PutEntry(tx, entryFor(srcSide, it.Path, srcInfo, fp)); err != nil {
+				if err := arch.PutEntry(tx, entryFor(srcSide, it.Path, srcInfo, fp)); err != nil {
 					return err
 				}
 			}
 			if dstInfoRes != nil {
-				if err := state.PutEntry(tx, entryFor(dstSide, it.Path, dstInfoRes, fp)); err != nil {
+				if err := arch.PutEntry(tx, entryFor(dstSide, it.Path, dstInfoRes, fp)); err != nil {
 					return err
 				}
 			}
@@ -656,10 +667,10 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 			return r
 		}
 		err := arch.Tx(ctx, func(tx *sql.Tx) error {
-			if err := state.DeleteUnder(tx, dstSide, it.Path); err != nil {
+			if err := arch.DeleteUnder(tx, dstSide, it.Path); err != nil {
 				return err
 			}
-			return state.DeleteUnder(tx, srcSide, it.Path)
+			return arch.DeleteUnder(tx, srcSide, it.Path)
 		})
 		if err != nil {
 			r.Err = err
@@ -818,10 +829,10 @@ func copySubtree(s *Settings, dir string, srcT, dstT replica.Target,
 		// digest of a source that may have changed since the copy.
 		fp := inf.Fp
 		err = arch.Tx(ctx, func(tx *sql.Tx) error {
-			if err := state.PutEntry(tx, entryFor(srcSide, p, inf, fp)); err != nil {
+			if err := arch.PutEntry(tx, entryFor(srcSide, p, inf, fp)); err != nil {
 				return err
 			}
-			return state.PutEntry(tx, entryFor(dstSide, p, post, fp))
+			return arch.PutEntry(tx, entryFor(dstSide, p, post, fp))
 		})
 		if err != nil {
 			return err
