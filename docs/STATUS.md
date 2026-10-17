@@ -89,7 +89,7 @@
 
 ## Next task
 
-R19: keep staged directories writable until their children are complete
+R20: propagate into followed symlink targets without replacing the links
 
 ## Environment notes
 
@@ -135,3 +135,5 @@ R19: keep staged directories writable until their children are complete
 - R17: Preserve destination permission bits outside the sync mask — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R18: Translate Unix special permission bits and apply them after chown — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R19: Finalize directory properties after staging their children — proven for the regression-tested scope; complete race-enabled suite and vet passed.
