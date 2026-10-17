@@ -89,13 +89,7 @@
 
 ## Next task
 
-Wire remaining P2 prefs with real semantics (backups family,
-immutable, ignorelocks, numericids, sortfirst/sortlast ordering,
-log/logfile) or explicitly document deferral; `merge` stays P3.
-Independent audit (2026-10-16): 39 contract rules PROVEN, 17 PARTIAL,
-2 bugs found+fixed (F1 errored-dir subtree coverage, F2 ArchFix
-ordering), F3 temp-scope, F4 missing-profile exit 1, F5 file://
-semantics — all fixed this session.
+R16: reconcile case-insensitive names without creating duplicates
 
 ## Environment notes
 
@@ -106,30 +100,32 @@ semantics — all fixed this session.
 
 ## Review fixes
 
-- R01: Preserve descendant conflicts and atomic directory boundaries — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R02: preserve errors at the scan root.
+- R01: Preserve descendant conflicts and atomic directory boundaries — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R02: Preserve root scan failures instead of propagating deletions — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R03: verify transferred content against its detected fingerprint.
+- R02: Preserve root scan failures instead of propagating deletions — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R03: Verify copied bytes against the detected source fingerprint — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R04: revalidate destination contents and complete directory subtrees.
+- R03: Verify copied bytes against the detected source fingerprint — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R04: Revalidate destination contents and descendants before replacement — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R05: guard metadata-only archive updates against concurrent content edits.
+- R04: Revalidate destination contents and descendants before replacement — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R05: Guard metadata-only synchronization against concurrent content edits — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R06: use exclusive unpredictable temporary files.
+- R05: Guard metadata-only synchronization against concurrent content edits — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R06: Create unpredictable exclusive transfer temporary files — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R07: make archive subtree deletion literal and case-sensitive.
+- R06: Create unpredictable exclusive transfer temporary files — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R07: Delete archive subtrees using literal case-sensitive prefixes — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R08: reject synchronization paths escaping their roots.
+- R07: Delete archive subtrees using literal case-sensitive prefixes — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R08: Reject synchronization subpaths that escape their roots — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R09: reject invalid and ambiguous direction preferences before synchronization.
+- R08: Reject synchronization subpaths that escape their roots — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R09: Validate direction and cancellation root preferences eagerly — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R10: release the SSH connection mutex when aborting a stream.
+- R09: Validate direction and cancellation root preferences eagerly — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R10: Release the SSH connection mutex after aborting a read stream — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R11: preserve archive history when roots are reversed.
+- R10: Release the SSH connection mutex after aborting a read stream — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R11: Reuse synchronization history when the root order changes — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R12: represent unchanged sources fully during forced synchronization.
+- R11: Reuse synchronization history when the root order changes — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R12: Use actual unchanged source state for forced synchronization — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R13: preserve archive entries beneath ignored parents.
+- R12: Use actual unchanged source state for forced synchronization — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R13: Preserve synchronization history below ignored directories — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R14: propagate file and directory type replacements.
+- R13: Preserve synchronization history below ignored directories — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R14: Stage and safely commit file, directory and symlink replacements — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R15: treat absent requested subpaths as absence rather than scan errors.
+- R14: Stage and safely commit file, directory and symlink replacements — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R15: Treat missing requested subpaths as absence during scanning — proven for the regression-tested scope; complete race-enabled suite and vet passed.
