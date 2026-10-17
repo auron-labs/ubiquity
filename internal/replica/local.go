@@ -55,7 +55,7 @@ func (l *Local) ReadFile(abs string) (io.ReadCloser, error) {
 // WriteTemp streams data into a fresh temp file in dstAbs's directory.
 func (l *Local) WriteTemp(dstAbs string, data io.Reader) (string, error) {
 	tmp := TempName(l.Canon(), dstAbs)
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if err != nil {
 		return "", err
 	}

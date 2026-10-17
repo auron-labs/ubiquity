@@ -10,6 +10,7 @@ package replica
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -225,6 +226,6 @@ func TempName(scope, abs string) string {
 	if len(name) > 120 {
 		name = name[:120]
 	}
-	return filepath.Join(dir, fmt.Sprintf(".unison.%s%sunison.tmp",
-		name, TempInfix(scope)))
+	return filepath.Join(dir, fmt.Sprintf(".unison.%s%s%s.unison.tmp",
+		name, TempInfix(scope), rand.Text()))
 }
