@@ -148,11 +148,21 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 		return nil, fmt.Errorf("missing detected source fingerprint: %s", srcAbs)
 	}
 	var tmp string
+	ok := false
+	defer func() {
+		if !ok && tmp != "" {
+			dst.RemoveTmp(tmp)
+		}
+	}()
 	if o.Rsync && replica.IsLocal(src) && replica.IsLocal(dst) {
 		// Local fast path: rsync (or copyprog) straight to the temp name.
 		// -L: a `follow`-matched symlink reaches here as File type and
 		// must copy the target's contents (fileinfo.ml follow).
-		tmp = replica.TempName(dst.Canon(), dstAbs)
+		var err error
+		tmp, err = dst.WriteTemp(dstAbs, strings.NewReader(""))
+		if err != nil {
+			return nil, err
+		}
 		args := append(append([]string{"-L"}, o.RsyncArgs...), srcAbs, tmp)
 		cmd := exec.Command(o.RsyncCmd, args...)
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -169,13 +179,6 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 			return nil, err
 		}
 	}
-	// On failure the temp file must not linger.
-	ok := false
-	defer func() {
-		if !ok {
-			dst.RemoveTmp(tmp)
-		}
-	}()
 	// Verification binds both the temporary bytes and the surviving source
 	// to the version approved by reconciliation, including streamed transfers.
 	got, err := dst.Fingerprint(tmp)
@@ -231,7 +234,6 @@ func MkDir(dst replica.Target, dstAbs string, srcInfo *scan.Info, o *Options) (*
 // MkSymlink creates symlink dstAbs -> target atomically.
 func MkSymlink(dst replica.Target, dstAbs, target string, o *Options, dstExpected *scan.Info) (*scan.Info, error) {
 	tmp := replica.TempName(dst.Canon(), dstAbs)
-	dst.RemoveTmp(tmp)
 	if err := dst.Symlink(tmp, target); err != nil {
 		return nil, fmt.Errorf("symlink %s: %w", dstAbs, err)
 	}
