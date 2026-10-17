@@ -567,7 +567,7 @@ func logOp(arch *state.Archive, it core.ReconItem, r *prop.Result) {
 	}
 	if action == "copy" {
 		switch {
-		case src.Status == core.Deleted:
+		case src.Status == core.Deleted || src.Typ == core.Absent:
 			action = "delete"
 		case (src.Status == core.Unchanged || src.Status == core.PropsChanged) &&
 			(dst.Status == core.Unchanged || dst.Status == core.PropsChanged):
@@ -631,8 +631,13 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 	// SetProps; else Copy (common.ml riAction).
 	srcStatus := map[bool]core.ReplicaContent{true: it.Rc1, false: it.Rc2}[srcSide == 1]
 	dstStatus := map[bool]core.ReplicaContent{true: it.Rc1, false: it.Rc2}[dstSide == 1]
+	// An override can choose the unchanged side. Its actual snapshot owns
+	// the metadata and digest; the changed side's previous props do not.
+	if srcInfo != nil {
+		srcStatus.Desc = srcInfo.Desc
+	}
 	action := core.ActCopy
-	if srcStatus.Status == core.Deleted {
+	if srcStatus.Status == core.Deleted || srcStatus.Typ == core.Absent {
 		action = core.ActDelete
 	} else if (srcStatus.Status == core.Unchanged || srcStatus.Status == core.PropsChanged) &&
 		(dstStatus.Status == core.Unchanged || dstStatus.Status == core.PropsChanged) {
@@ -641,8 +646,8 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 
 	// fingerprint of the synced content (from the src update item)
 	fp := core.ZeroFp
-	if srcStatus.UI != nil {
-		fp = srcStatus.UI.New.Fp
+	if srcInfo != nil && srcInfo.Typ == core.File {
+		fp = srcInfo.Fp
 	}
 	writeEntries := func(dstInfoRes *scan.Info) error {
 		return arch.Tx(ctx, func(tx *sql.Tx) error {

@@ -127,3 +127,5 @@ semantics — all fixed this session.
 - R10: Release the SSH connection mutex after aborting a read stream — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R11: preserve archive history when roots are reversed.
 
 - R11: Reuse synchronization history when the root order changes — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R12: represent unchanged sources fully during forced synchronization.
+
+- R12: Use actual unchanged source state for forced synchronization — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R13: preserve archive entries beneath ignored parents.
