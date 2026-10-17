@@ -210,3 +210,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R26** — TestWatchmanSubscriptionIncludesDirectoriesAndLinks checks actual outbound query semantics and relative roots; TestWatchmanDirectoryAndLinkEvents executes real Watchman creation/deletion notifications for empty directories and dangling links. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R27** — TestConcurrentSSHStderrDiagnostics runs simultaneous writes/reads under the race detector and checks the bounded trailing-data contract. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R28** — TestIntegerLiteralsReachProfileUnchanged and TestIntegerPreferenceLiterals validate accepted/rejected forms and five live reference permission-mask scenarios. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
