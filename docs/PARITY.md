@@ -162,3 +162,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R02** — TestUnreadableRootPreservesReplicaAndArchive with confirmbigdel both enabled and disabled, plus recovery after permissions return. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R03** — TestTransferRejectsSourceChangedDuringRead verifies rejection, destination preservation and recovery; complete local/session/parity suite covers rsync and subtree copying. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R04** — TestDestinationChangesAfterScanArePreserved covers same-length/restored-mtime file edits and edits inside a recursively deleted directory. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.

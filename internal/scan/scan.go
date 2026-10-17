@@ -53,6 +53,8 @@ func fingerprintFor(opt *Options, abs string) (core.Fingerprint, error) {
 
 // Info is the scanned state of one path (Fileinfo.t subset).
 type Info struct {
+	// Children retains the complete scanned subtree for destructive-operation checks.
+	Children map[string]*Info
 	// Fp is the content version established by detection, never a fresh post-copy digest.
 	Fp   core.Fingerprint
 	Typ  core.Type

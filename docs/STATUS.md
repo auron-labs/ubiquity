@@ -111,3 +111,5 @@ semantics — all fixed this session.
 - R02: Preserve root scan failures instead of propagating deletions — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R03: verify transferred content against its detected fingerprint.
 
 - R03: Verify copied bytes against the detected source fingerprint — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R04: revalidate destination contents and complete directory subtrees.
+
+- R04: Revalidate destination contents and descendants before replacement — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R05: guard metadata-only archive updates against concurrent content edits.
