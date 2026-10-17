@@ -357,9 +357,8 @@ func (r *sshReader) Close() error {
 	r.done = true
 	if r.err == nil {
 		r.s.killLocked()
-	} else {
-		r.s.mu.Unlock()
 	}
+	r.s.mu.Unlock()
 	return nil
 }
 
