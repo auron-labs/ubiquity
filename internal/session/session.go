@@ -31,32 +31,32 @@ import (
 
 // Settings are fully-resolved preferences for one run.
 type Settings struct {
-	Prof        *prefs.Profile
-	ProfileName string
-	StateDir    string
-	Root1, Root2 string        // canonical strings (abs path or ssh:// URI)
-	R1, R2      replica.Root   // parsed roots (transport + host/path)
-	Subpaths    []string
-	Batch       bool
-	Auto        bool
-	Silent      bool
-	Terse       bool
-	DumbTTY     bool
-	Fastcheck   bool
-	IgnoreCase  bool
-	Times       bool
-	Owner       bool
-	Group       bool
-	PS          scan.PropsSync
-	Matcher     *pred.Matcher // ignore/ignorenot combined
-	IgnoreNot   *pred.Matcher
-	Follow      *pred.Matcher
-	Atomic      *pred.Matcher
-	Merge       *pred.Matcher
-	LinksOff    bool
+	Prof          *prefs.Profile
+	ProfileName   string
+	StateDir      string
+	Root1, Root2  string       // canonical strings (abs path or ssh:// URI)
+	R1, R2        replica.Root // parsed roots (transport + host/path)
+	Subpaths      []string
+	Batch         bool
+	Auto          bool
+	Silent        bool
+	Terse         bool
+	DumbTTY       bool
+	Fastcheck     bool
+	IgnoreCase    bool
+	Times         bool
+	Owner         bool
+	Group         bool
+	PS            scan.PropsSync
+	Matcher       *pred.Matcher // ignore/ignorenot combined
+	IgnoreNot     *pred.Matcher
+	Follow        *pred.Matcher
+	Atomic        *pred.Matcher
+	Merge         *pred.Matcher
+	LinksOff      bool
 	ConfirmBigDel bool
-	Recon       *recon.Options
-	Prop        *prop.Options
+	Recon         *recon.Options
+	Prop          *prop.Options
 }
 
 // ResolveRoots picks the final root pair and profile name from
@@ -123,7 +123,7 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	r1, r2 = R1.Canon, R2.Canon
 
 	// Resolve tri-states and derived prefs.
-	fc := prefs.Tristate(prof.Fastcheck, true)  // unix default = true
+	fc := prefs.Tristate(prof.Fastcheck, true) // unix default = true
 	ic := prefs.Tristate(prof.Ignorecase, false)
 	links := prefs.Tristate(prof.Links, true)
 	_ = prefs.Tristate(prof.Unicode, false)
@@ -166,7 +166,7 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		DumbTTY: dumb, Fastcheck: fc, IgnoreCase: ic,
 		Times: prof.Times, Owner: prof.Owner, Group: prof.Group,
 		ConfirmBigDel: prof.Confirmbigdel,
-		LinksOff: !links,
+		LinksOff:      !links,
 		PS: scan.PropsSync{
 			PermMask: uint32(prof.Perms), Times: prof.Times,
 			Owner: prof.Owner, Group: prof.Group,
@@ -195,7 +195,7 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	s.Prop = &prop.Options{
 		PS: s.PS, DontChmod: prof.Dontchmod,
 		CopyOnConflict: prof.Copyonconflict,
-		Rsync: prof.Rsync, RsyncCmd: "rsync",
+		Rsync:          prof.Rsync, RsyncCmd: "rsync",
 		MaxErrors: int(prof.Maxerrors),
 	}
 	return s, nil
@@ -360,7 +360,23 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 			return true
 		}
 	}
-	dangerous := recon.DangerousPaths(subpathsOrDefault(s.Subpaths), emptied(snap1, arch1), emptied(snap2, arch2))
+	// A failed scan cannot establish that a requested path is empty.
+	// Reconciliation reports the covering Problem and preserves its archive.
+	var knownPaths []string
+	for _, sp := range subpathsOrDefault(s.Subpaths) {
+		known := true
+		for _, errs := range []map[string]error{errs1, errs2} {
+			for p := range errs {
+				if core.Under(sp, p) {
+					known = false
+				}
+			}
+		}
+		if known {
+			knownPaths = append(knownPaths, sp)
+		}
+	}
+	dangerous := recon.DangerousPaths(knownPaths, emptied(snap1, arch1), emptied(snap2, arch2))
 	if len(dangerous) > 0 && s.ConfirmBigDel {
 		msg := "The following paths have been completely emptied in one replica:\n"
 		for _, d := range dangerous {
@@ -880,8 +896,6 @@ func entryFor(rep int, p string, inf *scan.Info, fp core.Fingerprint) *state.Ent
 	}
 	return e
 }
-
-
 
 func subpathsOrDefault(sp []string) []string {
 	if len(sp) == 0 {
