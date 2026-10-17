@@ -20,6 +20,7 @@ import (
 
 // Roots supplies root matching for force/prefer specs.
 type Roots struct {
+	Raw1, Raw2   string // exact user-facing root spellings
 	Root1, Root2 string // canonical root strings
 	Host1, Host2 string // remote hostnames ("" for local)
 }
@@ -433,15 +434,17 @@ func root2direction(spec string, r Roots) int {
 	case "":
 		return dNone
 	}
-	if spec == r.Root1 {
+	if spec == r.Root1 || spec == r.Raw1 {
 		return dR1toR2
 	}
-	if spec == r.Root2 {
+	if spec == r.Root2 || spec == r.Raw2 {
 		return dR2toR1
 	}
 	m1 := strings.HasPrefix(r.Root1, spec) || strings.HasSuffix(r.Root1, spec) ||
+		(r.Raw1 != "" && (strings.HasPrefix(r.Raw1, spec) || strings.HasSuffix(r.Raw1, spec))) ||
 		(r.Host1 != "" && strings.HasPrefix(r.Host1, spec))
 	m2 := strings.HasPrefix(r.Root2, spec) || strings.HasSuffix(r.Root2, spec) ||
+		(r.Raw2 != "" && (strings.HasPrefix(r.Raw2, spec) || strings.HasSuffix(r.Raw2, spec))) ||
 		(r.Host2 != "" && strings.HasPrefix(r.Host2, spec))
 	switch {
 	case m1 && !m2:
@@ -479,7 +482,7 @@ func shouldCancel(ri *core.ReconItem, opt *Options) string {
 			if s == "true" {
 				return true
 			}
-			if s == root || strings.HasPrefix(root, s) || strings.HasSuffix(root, s) {
+			if matchesRoot(s, root, opt) {
 				return true
 			}
 		}
@@ -522,8 +525,7 @@ func partialMatch(m *pred.Matcher, path, dstRoot string, opt *Options) bool {
 	if !ok {
 		return false
 	}
-	return v == "true" || v == dstRoot ||
-		strings.HasPrefix(dstRoot, v) || strings.HasSuffix(dstRoot, v)
+	return v == "true" || matchesRoot(v, dstRoot, opt)
 }
 
 // DangerousPaths implements recon.ml dangerousPath at sync-path
@@ -594,4 +596,14 @@ func ValidateOptions(opt *Options) error {
 		}
 	}
 	return nil
+}
+
+func matchesRoot(spec, root string, opt *Options) bool {
+	switch root2direction(spec, opt.Root) {
+	case 1:
+		return root == opt.Root.Root1
+	case 2:
+		return root == opt.Root.Root2
+	}
+	return false
 }
