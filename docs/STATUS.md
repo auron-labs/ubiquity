@@ -117,3 +117,5 @@ semantics — all fixed this session.
 - R05: Guard metadata-only synchronization against concurrent content edits — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R06: use exclusive unpredictable temporary files.
 
 - R06: Create unpredictable exclusive transfer temporary files — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R07: make archive subtree deletion literal and case-sensitive.
+
+- R07: Delete archive subtrees using literal case-sensitive prefixes — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R08: reject synchronization paths escaping their roots.
