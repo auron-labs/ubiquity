@@ -660,7 +660,7 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 		return r
 
 	case core.ActSetProps:
-		post, err := prop.SetProps(dstT, dstAbs, srcStatus.Desc, s.Prop)
+		post, err := prop.SetProps(dstT, dstAbs, srcStatus.Desc, s.Prop, dstInfo)
 		if err != nil {
 			r.Err = err
 			return r
