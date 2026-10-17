@@ -89,7 +89,7 @@
 
 ## Next task
 
-R23: restore fsnotify coverage after directory recreation
+R24: report Watchman initialization and subscription failures at startup
 
 ## Environment notes
 
@@ -143,3 +143,5 @@ R23: restore fsnotify coverage after directory recreation
 - R21: Synchronize regular-file roots instead of dropping their updates — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R22: Exclude interrupted transfer files and staged directories from scanning — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R23: Register fresh fsnotify watches after directory recreation — proven for the regression-tested scope; complete race-enabled suite and vet passed.

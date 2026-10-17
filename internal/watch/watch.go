@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -97,6 +98,22 @@ func (b *fsBackend) addRecursive(dir string) error {
 	})
 }
 
+// forget removes descriptors and cached names for a deleted/moved subtree.
+// A later creation at the same path must register a new inode watch.
+func (b *fsBackend) forget(dir string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.dirs[dir] {
+		return
+	}
+	for p := range b.dirs {
+		if p == dir || strings.HasPrefix(p, dir+string(filepath.Separator)) {
+			b.w.Remove(p)
+			delete(b.dirs, p)
+		}
+	}
+}
+
 func (b *fsBackend) rel(p string) string {
 	r, err := filepath.Rel(b.root, p)
 	if err != nil || r == "." {
@@ -117,6 +134,9 @@ func (b *fsBackend) loop() {
 			}
 			if isTmp(ev.Name) {
 				continue
+			}
+			if ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
+				b.forget(ev.Name)
 			}
 			// Watch newly created directories recursively.
 			if ev.Op&fsnotify.Create != 0 {
