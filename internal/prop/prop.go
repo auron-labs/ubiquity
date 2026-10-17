@@ -259,6 +259,25 @@ func Delete(dst replica.Target, dstAbs string, o *Options, dstExpected *scan.Inf
 }
 
 // SetProps applies synced props on an unchanged-content path.
-func SetProps(dst replica.Target, dstAbs string, src core.Props, o *Options) (*scan.Info, error) {
-	return dst.SetProps(dstAbs, src, propOpts(o))
+func SetProps(dst replica.Target, dstAbs string, src core.Props, o *Options, expected *scan.Info) (*scan.Info, error) {
+	if _, err := checkNoUpdates(dst, dstAbs, expected); err != nil {
+		return nil, err
+	}
+	post, err := dst.SetProps(dstAbs, src, propOpts(o))
+	if err != nil {
+		return nil, err
+	}
+	// Only metadata was approved. Never archive newly observed content under
+	// the previous digest, including an edit made while applying properties.
+	if expected != nil && expected.Typ == core.File {
+		fp, err := dst.Fingerprint(dstAbs)
+		if err != nil {
+			return nil, err
+		}
+		if post.Typ != core.File || post.Desc.Size != expected.Desc.Size || fp != expected.Fp {
+			return nil, fmt.Errorf("contents of %s changed while applying properties", dstAbs)
+		}
+		post.Fp = fp
+	}
+	return post, nil
 }

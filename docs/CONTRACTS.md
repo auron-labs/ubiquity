@@ -275,3 +275,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R03** — C-PROP-1/4: verify temporary content and the surviving source against the detected fingerprint before rename; archive subtree copies using that same verified version.
 
 **R04** — C-PROP-1/5: destructive operations compare file fingerprints and every scanned descendant, so preserved size/mtime/inode and unchanged directory metadata cannot conceal concurrent edits.
+
+**R05** — C-PROP-4: metadata-only actions verify the expected destination before changing properties and verify its content again before advancing archive state.

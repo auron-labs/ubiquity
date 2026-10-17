@@ -113,3 +113,5 @@ semantics — all fixed this session.
 - R03: Verify copied bytes against the detected source fingerprint — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R04: revalidate destination contents and complete directory subtrees.
 
 - R04: Revalidate destination contents and descendants before replacement — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R05: guard metadata-only archive updates against concurrent content edits.
+
+- R05: Guard metadata-only synchronization against concurrent content edits — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R06: use exclusive unpredictable temporary files.
