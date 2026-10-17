@@ -7,9 +7,11 @@ package prop
 
 import (
 	"fmt"
+	"github.com/aaronflorey/unison-rs/internal/pred"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
@@ -71,21 +73,6 @@ func checkNoUpdates(dst replica.Target, abs string, want *scan.Info) (*scan.Info
 		return nil, err
 	}
 	if want.Typ == core.Dir {
-		rel, err := filepath.Rel(dst.Abs(""), abs)
-		if err != nil {
-			return nil, err
-		}
-		if rel == "." {
-			rel = ""
-		}
-		rel = filepath.ToSlash(rel)
-		current, errs, err := dst.Tree([]string{rel}, &scan.Options{SyncOwner: true, SyncGroup: true})
-		if err != nil {
-			return nil, err
-		}
-		if len(errs) != 0 {
-			return nil, fmt.Errorf("cannot verify directory %s: %v", abs, errs)
-		}
 		expected := make(map[string]*scan.Info)
 		var add func(string, *scan.Info)
 		add = func(p string, inf *scan.Info) {
@@ -98,7 +85,24 @@ func checkNoUpdates(dst replica.Target, abs string, want *scan.Info) (*scan.Info
 				add(cp, child)
 			}
 		}
-		add(rel, want)
+		add("", want)
+		var follow []string
+		for p, inf := range expected {
+			if p != "" && inf.ResolvedPath != "" {
+				follow = append(follow, "Regex "+regexp.QuoteMeta(p))
+			}
+		}
+		matcher, err := pred.NewMatcher(follow, false)
+		if err != nil {
+			return nil, err
+		}
+		current, errs, err := dst.TreeAt(abs, &scan.Options{SyncOwner: true, SyncGroup: true, Follow: matcher, FollowSpecs: follow})
+		if err != nil {
+			return nil, err
+		}
+		if len(errs) != 0 {
+			return nil, fmt.Errorf("cannot verify directory %s: %v", abs, errs)
+		}
 		if len(current) != len(expected) {
 			return nil, fmt.Errorf("directory %s changed during synchronization", abs)
 		}
@@ -106,7 +110,7 @@ func checkNoUpdates(dst replica.Target, abs string, want *scan.Info) (*scan.Info
 			if current[p] == nil {
 				return nil, fmt.Errorf("path %s disappeared during synchronization", p)
 			}
-			if err := verifyInfo(dst, dst.Abs(p), current[p], inf); err != nil {
+			if err := verifyInfo(dst, filepath.Join(abs, filepath.FromSlash(p)), current[p], inf); err != nil {
 				return nil, err
 			}
 		}

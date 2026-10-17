@@ -89,7 +89,7 @@
 
 ## Next task
 
-R20: propagate into followed symlink targets without replacing the links
+R21: detect, reconcile and archive regular-file roots
 
 ## Environment notes
 
@@ -137,3 +137,5 @@ R20: propagate into followed symlink targets without replacing the links
 - R18: Translate Unix special permission bits and apply them after chown — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R19: Finalize directory properties after staging their children — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R20: Update followed symlink targets while preserving the links — proven for the regression-tested scope; complete race-enabled suite and vet passed.

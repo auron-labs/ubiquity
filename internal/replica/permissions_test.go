@@ -37,3 +37,10 @@ func TestSetPropsPreservesUnixSpecialBitsAfterOwnership(t *testing.T) {
 		})
 	}
 }
+func TestWireInfoPreservesFollowedTarget(t *testing.T) {
+	original := &scan.Info{Typ: core.File, ResolvedPath: "/outside/root/target"}
+	decoded := InfoFromWire(InfoToWire(original))
+	if decoded.ResolvedPath != original.ResolvedPath {
+		t.Fatalf("followed target lost on wire: %+v", decoded)
+	}
+}

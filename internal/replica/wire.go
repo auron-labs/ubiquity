@@ -36,31 +36,31 @@ const wireChunk = 256 * 1024
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.
 type WireRequest struct {
-	ID       int            `json:"id"`
-	Op       string         `json:"op"`
-	Root     string         `json:"root,omitempty"`     // scan/tempCleanup
-	Subpaths []string       `json:"subpaths,omitempty"` // scan
-	Opts     *WireScanOpts  `json:"opts,omitempty"`     // scan
-	Path     string         `json:"path,omitempty"`     // lstat/fingerprint/readFile/removeTmp/removeAll/symlink
-	Src      string         `json:"src,omitempty"`      // rename
-	Dst      string         `json:"dst,omitempty"`      // writeTemp (dir anchor) / rename (destination)
-	Target   string         `json:"target,omitempty"`   // symlink target text
-	Mode     uint32         `json:"mode,omitempty"`     // mkdir
-	Props    *WireProps     `json:"props,omitempty"`    // setprops
-	POpts    *WirePropOpts  `json:"popts,omitempty"`    // setprops
-	Data     string         `json:"data,omitempty"`     // writeTemp chunk (base64)
-	More     bool           `json:"more,omitempty"`     // writeTemp: more frames follow
-	Abort    bool           `json:"abort,omitempty"`    // writeTemp: abort transfer
-	Scope    string         `json:"scope,omitempty"`    // writeTemp/tempCleanup: canonical root for temp infix
+	ID       int           `json:"id"`
+	Op       string        `json:"op"`
+	Root     string        `json:"root,omitempty"`     // scan/tempCleanup
+	Subpaths []string      `json:"subpaths,omitempty"` // scan
+	Opts     *WireScanOpts `json:"opts,omitempty"`     // scan
+	Path     string        `json:"path,omitempty"`     // lstat/fingerprint/readFile/removeTmp/removeAll/symlink
+	Src      string        `json:"src,omitempty"`      // rename
+	Dst      string        `json:"dst,omitempty"`      // writeTemp (dir anchor) / rename (destination)
+	Target   string        `json:"target,omitempty"`   // symlink target text
+	Mode     uint32        `json:"mode,omitempty"`     // mkdir
+	Props    *WireProps    `json:"props,omitempty"`    // setprops
+	POpts    *WirePropOpts `json:"popts,omitempty"`    // setprops
+	Data     string        `json:"data,omitempty"`     // writeTemp chunk (base64)
+	More     bool          `json:"more,omitempty"`     // writeTemp: more frames follow
+	Abort    bool          `json:"abort,omitempty"`    // writeTemp: abort transfer
+	Scope    string        `json:"scope,omitempty"`    // writeTemp/tempCleanup: canonical root for temp infix
 }
 
 // WireResponse is a reply frame; Result is decoded per op.
 type WireResponse struct {
-	ID     int            `json:"id"`
-	OK     bool           `json:"ok"`
-	Err    string         `json:"err,omitempty"`
-	Code   string         `json:"code,omitempty"` // ENOENT/EACCES when detectable
-	Result WireResult     `json:"result,omitempty"`
+	ID     int        `json:"id"`
+	OK     bool       `json:"ok"`
+	Err    string     `json:"err,omitempty"`
+	Code   string     `json:"code,omitempty"` // ENOENT/EACCES when detectable
+	Result WireResult `json:"result,omitempty"`
 }
 
 // WireResult carries any op's result fields (sparse union — keeps
@@ -109,9 +109,10 @@ type WirePropOpts struct {
 
 // WireInfo is the JSON form of scan.Info.
 type WireInfo struct {
-	Typ  core.Type  `json:"typ"`
-	Desc *WireProps `json:"desc,omitempty"`
-	Link string     `json:"link,omitempty"`
+	ResolvedPath string     `json:"resolvedPath,omitempty"`
+	Typ          core.Type  `json:"typ"`
+	Desc         *WireProps `json:"desc,omitempty"`
+	Link         string     `json:"link,omitempty"`
 }
 
 // WireProps is the JSON form of core.Props.
@@ -205,7 +206,7 @@ func InfoToWire(i *scan.Info) *WireInfo {
 	if i == nil {
 		return nil
 	}
-	return &WireInfo{Typ: i.Typ, Desc: PropsToWire(&i.Desc), Link: i.Link}
+	return &WireInfo{Typ: i.Typ, Desc: PropsToWire(&i.Desc), Link: i.Link, ResolvedPath: i.ResolvedPath}
 }
 
 // InfoFromWire deserializes scan.Info.
@@ -213,7 +214,7 @@ func InfoFromWire(w *WireInfo) *scan.Info {
 	if w == nil {
 		return nil
 	}
-	i := &scan.Info{Typ: w.Typ, Link: w.Link}
+	i := &scan.Info{Typ: w.Typ, Link: w.Link, ResolvedPath: w.ResolvedPath}
 	if w.Desc != nil {
 		i.Desc = *PropsFromWire(w.Desc)
 	}
