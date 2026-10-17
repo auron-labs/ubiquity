@@ -159,7 +159,7 @@ func ignored(opt *Options, path string) bool {
 // a directory the traversal never entered.
 func ignoredPath(opt *Options, p string) bool {
 	for p != "" {
-		if ignored(opt, p) {
+		if core.IsTempName(p) || ignored(opt, p) {
 			return true
 		}
 		p = core.Parent(p)
@@ -245,7 +245,7 @@ func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt 
 		if rel != "" {
 			child = rel + "/" + name
 		}
-		if ignored(opt, child) {
+		if core.IsTempName(child) || ignored(opt, child) {
 			continue
 		}
 		if err := treeInto(res, errs, filepath.Join(abs, name), child, opt); err != nil {

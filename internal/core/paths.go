@@ -75,3 +75,9 @@ func UnderFold(p, dir string, fold bool) bool {
 	}
 	return Under(p, dir)
 }
+
+// IsTempName recognizes transfer files and staged/retained directories.
+func IsTempName(name string) bool {
+	base := path.Base(name)
+	return strings.HasPrefix(base, ".unison.") && strings.HasSuffix(base, ".unison.tmp")
+}
