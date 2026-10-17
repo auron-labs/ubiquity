@@ -317,3 +317,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R24** — Plan section 6: Watchman startup waits for watch-project and subscribe acknowledgement, reports actionable errors synchronously, bounds startup/reconnect attempts and preserves buffered notifications using one decoder.
 
 **R25** — Plan section 6: fresh-instance/recrawl warnings emit Stale even with no files; protocol errors terminate the stream and reconnect; stderr diagnostics never contaminate JSON responses.
+
+**R26** — Plan section 6/C-DET-7/8: Watchman events cover regular files, directories and symbolic links, retain returned watch/relative roots, and exclude transfer temp basenames at every depth.
