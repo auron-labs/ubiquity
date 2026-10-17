@@ -348,7 +348,9 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	det1 := scan.Detect(t1.Abs(""), s.Subpaths, snap1, errs1, arch1, s.Fastcheck, scanStart, &o1, s.PS)
 	det2 := scan.Detect(t2.Abs(""), s.Subpaths, snap2, errs2, arch2, s.Fastcheck, scanStart, &o2, s.PS)
 
-	out_ := recon.Reconcile(det1.Updates, det2.Updates, s.Recon)
+	reconOptions := *s.Recon
+	reconOptions.Snapshot1, reconOptions.Snapshot2 = snap1, snap2
+	out_ := recon.Reconcile(det1.Updates, det2.Updates, &reconOptions)
 	items := out_.Items
 
 	// confirmbigdel (uitext.ml dangerousPath check at sync-path level):
@@ -361,7 +363,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 			// none (or sp is an empty dir).
 			had := false
 			for p := range arch {
-				if core.Under(p, sp) {
+				if core.UnderFold(p, sp, s.IgnoreCase) {
 					had = true
 					break
 				}
@@ -373,7 +375,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 				return false
 			}
 			for p := range snap {
-				if p != sp && core.Under(p, sp) {
+				if p != sp && core.UnderFold(p, sp, s.IgnoreCase) {
 					return false
 				}
 			}
@@ -387,7 +389,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		known := true
 		for _, errs := range []map[string]error{errs1, errs2} {
 			for p := range errs {
-				if core.Under(sp, p) {
+				if core.UnderFold(sp, p, s.IgnoreCase) {
 					known = false
 				}
 			}
@@ -431,6 +433,16 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	// propagated gets its post-sync row written per-action and must
 	// not be clobbered by the pre-scan state here (C-PROP-4).
 	if saveErr := arch.Tx(ctx, func(tx *sql.Tx) error {
+		for _, p := range det1.ArchDelete {
+			if err := arch.DeleteEntry(tx, 1, p); err != nil {
+				return err
+			}
+		}
+		for _, p := range det2.ArchDelete {
+			if err := arch.DeleteEntry(tx, 2, p); err != nil {
+				return err
+			}
+		}
 		for _, e := range det1.ArchFix {
 			e2 := *e
 			e2.Replica = 1
@@ -479,25 +491,26 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		// equals: write each side's current scanned state. The shared
 		// fingerprint comes from the update items (identical contents).
 		for _, p := range out_.Equal {
+			p1, p2 := out_.Path(1, p), out_.Path(2, p)
 			var fp core.Fingerprint
-			if u := det1.Updates[p]; u != nil && u.New.Fp != core.ZeroFp {
-				fp = u.New.Fp
-			} else if u := det2.Updates[p]; u != nil {
-				fp = u.New.Fp
+			if inf := snap1[p1]; inf != nil {
+				fp = inf.Fp
+			} else if inf := snap2[p2]; inf != nil {
+				fp = inf.Fp
 			}
-			if i1 := snap1[p]; i1 != nil {
-				if err := arch.PutEntry(tx, entryFor(1, p, i1, fp)); err != nil {
-					return err
+			for side, item := range map[int]struct {
+				p   string
+				inf *scan.Info
+			}{1: {p1, snap1[p1]}, 2: {p2, snap2[p2]}} {
+				if item.inf != nil {
+					if err := arch.PutEntry(tx, entryFor(side, item.p, item.inf, fp)); err != nil {
+						return err
+					}
+				} else {
+					if err := arch.DeleteEntry(tx, side, item.p); err != nil {
+						return err
+					}
 				}
-			} else {
-				arch.DeleteEntry(tx, 1, p)
-			}
-			if i2 := snap2[p]; i2 != nil {
-				if err := arch.PutEntry(tx, entryFor(2, p, i2, fp)); err != nil {
-					return err
-				}
-			} else {
-				arch.DeleteEntry(tx, 2, p)
 			}
 		}
 		return nil
@@ -611,11 +624,12 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 		srcT, dstT = t2, t1
 		srcSnap, dstSnap = snap2, snap1
 	}
-	srcInfo := srcSnap[it.Path]
-	dstInfo := dstSnap[it.Path]
+	srcPath, dstPath := it.PathFor(srcSide), it.PathFor(dstSide)
+	srcInfo := srcSnap[srcPath]
+	dstInfo := dstSnap[dstPath]
 
-	srcAbs := srcT.Abs(it.Path)
-	dstAbs := dstT.Abs(it.Path)
+	srcAbs := srcT.Abs(srcPath)
+	dstAbs := dstT.Abs(dstPath)
 
 	// files.ml finishCopy: when a conflicted item was resolved by
 	// force/prefer, preserve the loser's content before overwriting.
@@ -652,12 +666,12 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 	writeEntries := func(dstInfoRes *scan.Info) error {
 		return arch.Tx(ctx, func(tx *sql.Tx) error {
 			if srcInfo != nil {
-				if err := arch.PutEntry(tx, entryFor(srcSide, it.Path, srcInfo, fp)); err != nil {
+				if err := arch.PutEntry(tx, entryFor(srcSide, srcPath, srcInfo, fp)); err != nil {
 					return err
 				}
 			}
 			if dstInfoRes != nil {
-				if err := arch.PutEntry(tx, entryFor(dstSide, it.Path, dstInfoRes, fp)); err != nil {
+				if err := arch.PutEntry(tx, entryFor(dstSide, dstPath, dstInfoRes, fp)); err != nil {
 					return err
 				}
 			}
@@ -672,10 +686,10 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 			return r
 		}
 		err := arch.Tx(ctx, func(tx *sql.Tx) error {
-			if err := arch.DeleteUnder(tx, dstSide, it.Path); err != nil {
+			if err := arch.DeleteUnder(tx, dstSide, dstPath); err != nil {
 				return err
 			}
-			return arch.DeleteUnder(tx, srcSide, it.Path)
+			return arch.DeleteUnder(tx, srcSide, srcPath)
 		})
 		if err != nil {
 			r.Err = err
@@ -710,7 +724,7 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 				return r
 			}
 		case core.Dir:
-			if err := copySubtree(s, it.Path, srcT, dstT, srcSnap, dstSnap, srcSide, dstSide, arch, ctx); err != nil {
+			if err := copySubtree(s, srcPath, dstPath, srcT, dstT, srcSnap, dstSnap, srcSide, dstSide, arch, ctx); err != nil {
 				r.Err = err
 				return r
 			}
@@ -791,10 +805,10 @@ func mustStat(t replica.Target, abs string) *scan.Info {
 
 // copySubtree copies all descendants of a directory creation/update
 // (flat equivalent of Unison's recursive dir copy under a covering item).
-func copySubtree(s *Settings, dir string, srcT, dstT replica.Target,
+func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 	srcSnap, dstSnap map[string]*scan.Info,
 	srcSide, dstSide int, arch *state.Archive, ctx context.Context) error {
-	srcRoot, dstRoot := srcT.Abs(dir), dstT.Abs(dir)
+	srcRoot, dstRoot := srcT.Abs(dir), dstT.Abs(dstDir)
 	stage := replica.TempName(dstT.Canon(), dstRoot)
 	committed := false
 	defer func() {
@@ -838,7 +852,7 @@ func copySubtree(s *Settings, dir string, srcT, dstT replica.Target,
 	if err := prop.Verify(srcT, srcRoot, srcSnap[dir]); err != nil {
 		return err
 	}
-	if err := prop.CommitReplacement(dstT, stage, dstRoot, dstSnap[dir]); err != nil {
+	if err := prop.CommitReplacement(dstT, stage, dstRoot, dstSnap[dstDir]); err != nil {
 		return err
 	}
 	committed = true
@@ -848,19 +862,21 @@ func copySubtree(s *Settings, dir string, srcT, dstT replica.Target,
 		if err := arch.DeleteUnder(tx, srcSide, dir); err != nil {
 			return err
 		}
-		if err := arch.DeleteUnder(tx, dstSide, dir); err != nil {
+		if err := arch.DeleteUnder(tx, dstSide, dstDir); err != nil {
 			return err
 		}
 		for _, p := range paths {
 			inf := srcSnap[p]
-			post, err := dstT.Lstat(dstT.Abs(p))
+			rel := strings.TrimPrefix(p, dir)
+			dp := dstDir + rel
+			post, err := dstT.Lstat(dstT.Abs(dp))
 			if err != nil {
 				return err
 			}
 			if err := arch.PutEntry(tx, entryFor(srcSide, p, inf, inf.Fp)); err != nil {
 				return err
 			}
-			if err := arch.PutEntry(tx, entryFor(dstSide, p, post, inf.Fp)); err != nil {
+			if err := arch.PutEntry(tx, entryFor(dstSide, dp, post, inf.Fp)); err != nil {
 				return err
 			}
 		}
