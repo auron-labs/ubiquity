@@ -9,3 +9,8 @@ func TestTreeRejectsEscapingSubpaths(t *testing.T) {
 		}
 	}
 }
+func TestMissingRootStillFails(t *testing.T) {
+	if _, _, err := Tree(t.TempDir()+"/missing", nil, &Options{}); err == nil {
+		t.Fatal("missing root was silently treated as empty")
+	}
+}

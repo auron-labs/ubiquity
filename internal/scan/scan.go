@@ -191,6 +191,14 @@ func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt 
 		if os.IsNotExist(err) && rel == "" {
 			return fmt.Errorf("root %s does not exist", abs)
 		}
+		if os.IsNotExist(err) && rel != "" {
+			// A genuinely absent subpath is a creation/deletion input, not
+			// a scan failure. A present dangling followed link stays an error.
+			var st syscall.Stat_t
+			if statErr := syscall.Lstat(abs, &st); os.IsNotExist(statErr) {
+				return nil
+			}
+		}
 		if inf != nil {
 			res[rel] = inf
 		}
