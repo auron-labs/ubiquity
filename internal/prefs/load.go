@@ -92,13 +92,13 @@ func DefaultProfile() Profile {
 		Xferbycopying: true, Rsync: true, Stream: true,
 		Copyprog:     "rsync --partial --inplace --compress",
 		Copyprogrest: "rsync --partial --append-verify --compress",
-		Maxthreads: 0, Maxerrors: 1, Maxbackups: 2,
+		Maxthreads:   0, Maxerrors: 1, Maxbackups: 2,
 		Backuploc: "central",
 		Sshcmd:    "ssh",
 		Log:       true, Logfile: "unison.log",
 		Height: 15, Diff: "diff -u OLDER NEWER",
 		WatchBackend: "fsnotify", WatchScanInterval: 300,
-		Daemon:       false,
+		Daemon: false,
 	}
 }
 
@@ -148,7 +148,7 @@ func setField(f reflect.Value, name, val string) error {
 		}
 		f.SetBool(b)
 	case reflect.Int, reflect.Int64:
-		n, err := strconv.ParseInt(val, 10, 64)
+		n, err := ParseInteger(val)
 		if err != nil {
 			return fmt.Errorf("wrong argument `%s'; option `%s' expects an integer", val, name)
 		}

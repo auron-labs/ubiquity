@@ -321,3 +321,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R26** — Plan section 6/C-DET-7/8: Watchman events cover regular files, directories and symbolic links, retain returned watch/relative roots, and exclude transfer temp basenames at every depth.
 
 **R27** — C-XFER-2: subprocess stderr writes and transport-error snapshots share a mutex, while diagnostics retain only the configured trailing byte count.
+
+**R28** — C-CLI-2/3: flags and profile overrides share integer parsing for decimal/leading-zero decimal, explicit octal/hex/binary, signs and OCaml-style underscores; malformed literals fail during argument parsing.

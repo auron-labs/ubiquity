@@ -89,7 +89,7 @@
 
 ## Next task
 
-R28: parse Unison-compatible integer preference literals
+final review of the complete fix stack and regression evidence
 
 ## Environment notes
 
@@ -153,3 +153,5 @@ R28: parse Unison-compatible integer preference literals
 - R26: Subscribe to Watchman directory and symlink changes — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R27: Synchronize SSH stderr writes and diagnostic snapshots — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R28: Parse Unison-compatible integer preference literals consistently — proven for the regression-tested scope; complete race-enabled suite and vet passed.
