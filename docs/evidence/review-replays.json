@@ -1,0 +1,389 @@
+[
+  {
+    "scenario": "dir-delete-child-edit",
+    "go_codes": [
+      0,
+      1
+    ],
+    "reference_codes": [
+      0,
+      1
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "dir-delete-child-create",
+    "go_codes": [
+      0,
+      1
+    ],
+    "reference_codes": [
+      0,
+      1
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "ignored-parent-forgets-children",
+    "go_codes": [
+      0,
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "sql-underscore-deletes-sibling-archive",
+    "go_codes": [
+      0,
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "force-absent-source",
+    "go_codes": [
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "force-unchanged-metadata",
+    "go_codes": [
+      0,
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "perms0-overwrite-keeps-mode",
+    "go_codes": [
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "sticky-bit-propagation",
+    "go_codes": [
+      0
+    ],
+    "reference_codes": [
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "directory-to-file",
+    "go_codes": [
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "file-to-directory",
+    "go_codes": [
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "requested-subpath-deletion",
+    "go_codes": [
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "invalid-force-root",
+    "go_codes": [
+      3
+    ],
+    "reference_codes": [
+      3
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "atomic-directory-independent-edits",
+    "go_codes": [
+      0,
+      1
+    ],
+    "reference_codes": [
+      0,
+      1
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "file-roots",
+    "go_codes": [
+      1
+    ],
+    "reference_codes": [
+      1
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "ignorecase-name-matching",
+    "go_codes": [
+      1
+    ],
+    "reference_codes": [
+      1
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "unfinished-temp-scanned",
+    "go_codes": [
+      0
+    ],
+    "reference_codes": [
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "parent-path-escape",
+    "go_codes": [
+      3
+    ],
+    "reference_codes": [
+      3
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "force-unchanged-metadata-explicit",
+    "go_codes": [
+      0,
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "perms0-overwrite-explicit-mode",
+    "go_codes": [
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "followed-destination-link-update",
+    "go_codes": [
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "new-requested-subpath",
+    "go_codes": [
+      0
+    ],
+    "reference_codes": [
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "parent-path-write-outside",
+    "go_codes": [
+      3
+    ],
+    "reference_codes": [
+      3
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "readonly-directory-create",
+    "go_codes": [
+      0
+    ],
+    "reference_codes": [
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "reversed-root-order",
+    "go_codes": [
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "invalid-force-allows-deletion",
+    "go_codes": [
+      0,
+      3
+    ],
+    "reference_codes": [
+      0,
+      3
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "parent-path-overwrites-outside",
+    "go_codes": [
+      3
+    ],
+    "reference_codes": [
+      3
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "unreadable-root-is-not-empty",
+    "go_codes": [
+      0,
+      1
+    ],
+    "reference_codes": [
+      0,
+      1
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "forced-unchanged-source-fingerprint-lost",
+    "go_codes": [
+      0,
+      0,
+      0
+    ],
+    "reference_codes": [
+      0,
+      0,
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "maxsize-new-directory",
+    "go_codes": [
+      0
+    ],
+    "reference_codes": [
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "invalid-tristate-flag",
+    "go_codes": [
+      0
+    ],
+    "reference_codes": [
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  },
+  {
+    "scenario": "octal-permission-flag",
+    "go_codes": [
+      0
+    ],
+    "reference_codes": [
+      0
+    ],
+    "same_codes": true,
+    "same_final_b": true
+  }
+]
