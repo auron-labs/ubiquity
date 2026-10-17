@@ -27,14 +27,14 @@ import (
 
 // Entry is one archive row (flattened Common.archive).
 type Entry struct {
-	Replica  int // 1 or 2
-	Path     string
-	Typ      core.Type
-	Desc     core.Props
-	Fp       core.Fingerprint
+	Replica   int // 1 or 2
+	Path      string
+	Typ       core.Type
+	Desc      core.Props
+	Fp        core.Fingerprint
 	StampKind core.StampKind
-	StampVal int64
-	Link     string // symlink target
+	StampVal  int64
+	Link      string // symlink target
 }
 
 // Archive is an open archive DB.
@@ -216,8 +216,9 @@ func DeleteEntry(tx *sql.Tx, replica int, path string) error {
 // DeleteUnder removes archive rows at-and-below dir for replica.
 func DeleteUnder(tx *sql.Tx, replica int, dir string) error {
 	_, err := tx.Exec(
-		`DELETE FROM entries WHERE replica=? AND (path=? OR path LIKE ? || '/%')`,
-		replica, dir, dir)
+		`DELETE FROM entries WHERE replica=? AND
+          (?='' OR path=? OR substr(path,1,length(?)+1)=? || '/')`,
+		replica, dir, dir, dir, dir)
 	return err
 }
 
