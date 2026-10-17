@@ -192,3 +192,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R17** — TestContentReplacementPreservesUnsyncedPermissionBits covers perms=0 and execute-only masks during content replacement. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R18** — TestSetPropsPreservesUnixSpecialBitsAfterOwnership checks sticky directories, setuid files and setgid files with owner/group synchronization enabled. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R19** — TestReadonlyDirectoriesFinalizeAfterChildren covers nested 0555 directories with times=true, stable repeat synchronization and subsequent deletion. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.

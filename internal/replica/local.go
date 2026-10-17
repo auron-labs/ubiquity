@@ -115,6 +115,13 @@ func (l *Local) RemoveAll(abs string) error {
 		return err
 	}
 	if fi.IsDir() {
+		// The directory's owner needs write/search to remove children. Keep
+		// original permissions if removal fails and leaves the directory.
+		if fi.Mode().Perm()&0o700 != 0o700 {
+			if err := os.Chmod(abs, fi.Mode()|0o700); err == nil {
+				defer os.Chmod(abs, fi.Mode())
+			}
+		}
 		ents, err := os.ReadDir(abs)
 		if err != nil {
 			return err

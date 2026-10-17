@@ -261,7 +261,11 @@ func SetProps(dst replica.Target, dstAbs string, src core.Props, o *Options, exp
 	if _, err := checkNoUpdates(dst, dstAbs, expected); err != nil {
 		return nil, err
 	}
-	post, err := dst.SetProps(dstAbs, src, propOpts(o))
+	options := propOpts(o)
+	if expected != nil && expected.Typ == core.Dir {
+		options.PS.Times = false
+	}
+	post, err := dst.SetProps(dstAbs, src, options)
 	if err != nil {
 		return nil, err
 	}

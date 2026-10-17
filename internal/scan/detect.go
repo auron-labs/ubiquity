@@ -330,7 +330,7 @@ func detectChange(root, p string, inf *Info, archE *state.Entry, fastCheck, time
 	case core.File:
 		return detectFile(root, p, inf, archE, fastCheck, timesSynced, scanStart, opt, ps)
 	case core.Dir:
-		same := ps.Similar(inf.Desc, archE.Desc)
+		same := ps.SimilarDir(inf.Desc, archE.Desc)
 		pc := core.PropsSame
 		if !same {
 			pc = core.PropsUpdated
@@ -414,3 +414,6 @@ func detectFile(root, p string, inf *Info, archE *state.Entry, fastCheck, timesS
 		Prev: core.PrevFile, PrevDesc: archE.Desc, PrevFp: archE.Fp, PrevStamp: archE.StampKind, PrevStampVal: archE.StampVal,
 	}, nil
 }
+
+// SimilarDir compares directory properties; modification times are file-only.
+func (ps PropsSync) SimilarDir(a, b core.Props) bool { ps.Times = false; return ps.Similar(a, b) }
