@@ -311,3 +311,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R21** — C-CLI-7/C-DET-2: retain the empty-path node for file-root pairs, allow file-root creation/deletion, preserve missing-directory-root protection and apply confirmbigdel only to directories.
 
 **R22** — C-PROP-6/C-DET-9: transfer temps and their descendants never authorize user-file reconciliation, regardless of age or archive scope; scanning and watchers share the naming convention.
+
+**R23** — Plan section 6: removing or renaming a watched directory invalidates its cached subtree and descriptors; a later directory at the same path must register fresh recursive watches.
