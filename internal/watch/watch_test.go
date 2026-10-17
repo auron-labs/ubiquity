@@ -81,8 +81,19 @@ func TestWatchmanBackend(t *testing.T) {
 		t.Fatalf("watchman backend: %v", err)
 	}
 	defer b.Close()
-	// first event may be a settle; write a file and expect its name
-	time.Sleep(500 * time.Millisecond)
+	// Watchman versions differ on whether an empty initial result emits a
+	// PDU. Accept required rescan notices, but still require the file event.
+
 	os.WriteFile(filepath.Join(root, "wm.txt"), []byte("x"), 0o644)
-	waitEvent(t, b.Events(), "wm.txt")
+	deadline := time.After(8 * time.Second)
+	for {
+		select {
+		case event := <-b.Events():
+			if !event.Stale && event.Path == "wm.txt" {
+				return
+			}
+		case <-deadline:
+			t.Fatal("missing Watchman file event")
+		}
+	}
 }
