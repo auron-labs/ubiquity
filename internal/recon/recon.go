@@ -255,7 +255,7 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 			if c1.PermChg == core.PropsSame && c2.PermChg == core.PropsSame {
 				continue // children handled independently
 			}
-			if opt.PS.Similar(c1.Desc, c2.Desc) {
+			if opt.PS.SimilarDir(c1.Desc, c2.Desc) {
 				out.Equal = append(out.Equal, p)
 				continue
 			}

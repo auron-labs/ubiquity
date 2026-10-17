@@ -839,7 +839,7 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 		var err error
 		switch inf.Typ {
 		case core.Dir:
-			_, err = prop.MkDir(dstT, da, inf, s.Prop)
+			_, err = dstT.Mkdir(da, 0o777)
 		case core.File:
 			_, err = prop.CopyFile(srcT, dstT, sa, da, inf, s.Prop, nil)
 		case core.Symlink:
@@ -847,6 +847,19 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", p, err)
+		}
+	}
+	// Apply directory properties deepest-first after all data is present.
+	// A read-only source directory must not prevent staging its children.
+	for i := len(paths) - 1; i >= 0; i-- {
+		p := paths[i]
+		if srcSnap[p].Typ != core.Dir {
+			continue
+		}
+		options := *s.Prop
+		options.PS.Times = false
+		if _, err := prop.MkDir(dstT, stagedPath(p), srcSnap[p], &options); err != nil {
+			return err
 		}
 	}
 	if err := prop.Verify(srcT, srcRoot, srcSnap[dir]); err != nil {
