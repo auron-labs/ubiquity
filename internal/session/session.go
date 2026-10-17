@@ -196,7 +196,7 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		NoCreationPartial: mk(prof.Nocreationpartial),
 		MaxSizeThreshold:  int64(prof.Maxsizethreshold),
 		IgnoreCase:        ic,
-		Root:              recon.Roots{Root1: r1, Root2: r2, Host1: R1.Host, Host2: R2.Host},
+		Root:              recon.Roots{Root1: r1, Root2: r2, Raw1: R1.Raw, Raw2: R2.Raw, Host1: R1.Host, Host2: R2.Host},
 	}
 	if err := recon.ValidateOptions(s.Recon); err != nil {
 		return nil, err

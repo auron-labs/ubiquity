@@ -89,7 +89,7 @@
 
 ## Next task
 
-final review of the complete fix stack and regression evidence
+reject ambiguous duplicate archives before final integration validation
 
 ## Environment notes
 
@@ -157,3 +157,5 @@ final review of the complete fix stack and regression evidence
 - R28: Parse Unison-compatible integer preference literals consistently — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R29: Preserve filesystem error classification across the remote protocol — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R30: Preserve raw root selectors when canonicalizing endpoint paths — proven for the regression-tested scope; complete race-enabled suite and vet passed.
