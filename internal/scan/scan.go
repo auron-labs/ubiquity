@@ -156,8 +156,13 @@ func Tree(root string, subpaths []string, opt *Options) (map[string]*Info, map[s
 		subpaths = []string{""}
 	}
 	for _, sp := range subpaths {
+		var err error
+		sp, err = core.NormalizePath(sp)
+		if err != nil {
+			return nil, nil, err
+		}
 		abs := filepath.Join(root, filepath.FromSlash(sp))
-		err := treeInto(res, errs, abs, sp, opt)
+		err = treeInto(res, errs, abs, sp, opt)
 		if err != nil {
 			return nil, nil, err
 		}

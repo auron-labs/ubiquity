@@ -281,3 +281,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R06** — C-PROP-1/6: local and server streams exclusively create random-suffixed temps; rsync reserves one first; symlink creation does not unlink a pre-existing temp; failed transfers clean up reserved temps.
 
 **R07** — C-DET-1/C-PROP-5: archive subtree deletion matches literal path components, including SQL wildcard characters, Unicode and case, and affects only the selected replica.
+
+**R08** — C-DET-10: path preferences must be root-relative and contain no parent components; validate both profile loading and direct local/remote scan requests before filesystem access.
