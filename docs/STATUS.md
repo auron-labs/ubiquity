@@ -123,3 +123,5 @@ semantics — all fixed this session.
 - R08: Reject synchronization subpaths that escape their roots — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R09: reject invalid and ambiguous direction preferences before synchronization.
 
 - R09: Validate direction and cancellation root preferences eagerly — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R10: release the SSH connection mutex when aborting a stream.
+
+- R10: Release the SSH connection mutex after aborting a read stream — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R11: preserve archive history when roots are reversed.

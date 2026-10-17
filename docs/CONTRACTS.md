@@ -285,3 +285,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R08** — C-DET-10: path preferences must be root-relative and contain no parent components; validate both profile loading and direct local/remote scan requests before filesystem access.
 
 **R09** — C-REC-17/18/19: all global and partial direction/cancellation values must uniquely identify a root, with keyword and time requirements validated before scanning, even for unmatched patterns.
+
+**R10** — C-XFER-2: early stream close kills the incomplete protocol session and releases its mutex, allowing failed requests and connection cleanup to finish.
