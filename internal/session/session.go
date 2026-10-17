@@ -630,6 +630,12 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 
 	srcAbs := srcT.Abs(srcPath)
 	dstAbs := dstT.Abs(dstPath)
+	if srcInfo != nil && srcInfo.ResolvedPath != "" {
+		srcAbs = srcInfo.ResolvedPath
+	}
+	if dstInfo != nil && dstInfo.ResolvedPath != "" {
+		dstAbs = dstInfo.ResolvedPath
+	}
 
 	// files.ml finishCopy: when a conflicted item was resolved by
 	// force/prefer, preserve the loser's content before overwriting.
@@ -809,6 +815,12 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 	srcSnap, dstSnap map[string]*scan.Info,
 	srcSide, dstSide int, arch *state.Archive, ctx context.Context) error {
 	srcRoot, dstRoot := srcT.Abs(dir), dstT.Abs(dstDir)
+	if inf := srcSnap[dir]; inf != nil && inf.ResolvedPath != "" {
+		srcRoot = inf.ResolvedPath
+	}
+	if inf := dstSnap[dstDir]; inf != nil && inf.ResolvedPath != "" {
+		dstRoot = inf.ResolvedPath
+	}
 	stage := replica.TempName(dstT.Canon(), dstRoot)
 	committed := false
 	defer func() {
@@ -882,7 +894,8 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 			inf := srcSnap[p]
 			rel := strings.TrimPrefix(p, dir)
 			dp := dstDir + rel
-			post, err := dstT.Lstat(dstT.Abs(dp))
+			postAbs := filepath.Join(dstRoot, filepath.FromSlash(strings.TrimPrefix(rel, "/")))
+			post, err := dstT.Lstat(postAbs)
 			if err != nil {
 				return err
 			}

@@ -54,6 +54,7 @@ func fingerprintFor(opt *Options, abs string) (core.Fingerprint, error) {
 
 // Info is the scanned state of one path (Fileinfo.t subset).
 type Info struct {
+	ResolvedPath string // physical target when this entry was explicitly followed
 	// Children retains the complete scanned subtree for destructive-operation checks.
 	Children map[string]*Info
 	// Fp is the content version established by detection, never a fresh post-copy digest.
@@ -77,13 +78,19 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 	}
 	// fileinfo.ml: `follow` turns the lstat into a stat of the target
 	// (dangling/looping targets surface as per-path errors).
+	resolved := ""
 	if st.Mode&syscall.S_IFMT == syscall.S_IFLNK && opt != nil &&
 		opt.Follow != nil && opt.Follow.Test(rel) {
 		if err := syscall.Stat(abs, &st); err != nil {
 			return nil, err
 		}
+		var err error
+		resolved, err = filepath.EvalSymlinks(abs)
+		if err != nil {
+			return nil, err
+		}
 	}
-	inf := &Info{Desc: core.Props{
+	inf := &Info{ResolvedPath: resolved, Desc: core.Props{
 		Mtime: st.Mtim.Sec*1e9 + st.Mtim.Nsec,
 		Ctime: st.Ctim.Sec*1e9 + st.Ctim.Nsec,
 		// Inode masked to 30 bits as in fileinfo.ml:163

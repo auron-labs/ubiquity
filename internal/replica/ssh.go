@@ -256,8 +256,14 @@ func (s *SSH) rpc(op string, fill func(*WireRequest)) (*WireResult, error) {
 
 // Tree runs the scan server-side.
 func (s *SSH) Tree(subpaths []string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
+	return s.scanAt(s.root, subpaths, opt)
+}
+func (s *SSH) TreeAt(abs string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
+	return s.scanAt(abs, nil, opt)
+}
+func (s *SSH) scanAt(root string, subpaths []string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
 	res, err := s.rpc("scan", func(req *WireRequest) {
-		req.Root = s.root
+		req.Root = root
 		req.Subpaths = subpaths
 		req.Opts = ScanOptsToWire(opt)
 	})

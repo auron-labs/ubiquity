@@ -305,3 +305,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R18** — C-META-1/3: translate Unix sticky/setuid/setgid bits into Go FileMode flags, and apply chmod after ownership so chown cannot clear requested set-id bits.
 
 **R19** — C-PROP-3/5/C-META-2: build children before making directories read-only, finalize deepest-first, keep modification-time synchronization file-only, and temporarily permit removal of read-only directory contents.
+
+**R20** — C-DET-7/C-PROP-1: carry explicitly followed physical targets across the wire, propagate into those targets, and verify complete followed subtrees without changing user path-containment rules.

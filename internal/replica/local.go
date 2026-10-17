@@ -229,3 +229,7 @@ func (l *Local) TempCleanup() {
 
 // Close is a no-op for local targets.
 func (l *Local) Close() error { return nil }
+
+func (l *Local) TreeAt(abs string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
+	return scan.Tree(abs, nil, opt)
+}
