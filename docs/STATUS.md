@@ -89,7 +89,7 @@
 
 ## Next task
 
-final integration verification and review of deferred preference semantics
+Implement C-XFER-3 general backup/retention preferences with reference parity scenarios.
 
 ## Environment notes
 
@@ -99,6 +99,8 @@ final integration verification and review of deferred preference semantics
 - Build port: `go build ./cmd/unison` (binary name `unison`).
 
 ## Review fixes
+
+R01–R31 are committed, pushed and opened as individual stacked PRs. See [REVIEW_FIXES.md](REVIEW_FIXES.md) for links and final executed evidence. The implemented fixes are proven for the tested scope; the full port remains partly proven.
 
 - R01: Preserve descendant conflicts and atomic directory boundaries — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
