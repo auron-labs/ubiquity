@@ -299,3 +299,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R15** — C-DET-2/10: an absent requested file/directory is eligible for creation/deletion; missing roots and present dangling followed links remain scan failures.
 
 **R16** — C-DET-9/10/C-REC-1/13: ignorecase pairs logical names across replicas while preserving physical path spelling, case-only rename history and scoped scans; local name collisions cover their complete subtrees.
+
+**R17** — C-META-1: replacement-file permissions merge synced source bits with the previous destination's unsynced bits, independently of the temporary file creation mode and umask.

@@ -89,7 +89,7 @@
 
 ## Next task
 
-R17: preserve unsynchronized destination permission bits when replacing files
+R18: translate sticky, setuid and setgid bits into Go FileMode flags
 
 ## Environment notes
 
@@ -131,3 +131,5 @@ R17: preserve unsynchronized destination permission bits when replacing files
 - R15: Treat missing requested subpaths as absence during scanning — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R16: Match case-insensitive paths while preserving replica filenames — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R17: Preserve destination permission bits outside the sync mask — proven for the regression-tested scope; complete race-enabled suite and vet passed.
