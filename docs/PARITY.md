@@ -212,3 +212,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R27** — TestConcurrentSSHStderrDiagnostics runs simultaneous writes/reads under the race detector and checks the bounded trailing-data contract. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R28** — TestIntegerLiteralsReachProfileUnchanged and TestIntegerPreferenceLiterals validate accepted/rejected forms and five live reference permission-mask scenarios. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R29** — TestWireErrorsSupportFilesystemPredicates and TestStdioRemoteProtocol run the actual client/server through process pipes, covering chunked transfers, staged directory creation, remote followed targets and ENOENT. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.

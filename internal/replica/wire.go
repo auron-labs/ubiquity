@@ -273,9 +273,9 @@ func wireError(r *WireResponse) error {
 	}
 	switch r.Code {
 	case "ENOENT":
-		return fmt.Errorf("%s: %w", msg, os.ErrNotExist)
+		return &os.PathError{Op: "remote", Path: msg, Err: os.ErrNotExist}
 	case "EACCES":
-		return fmt.Errorf("%s: %w", msg, os.ErrPermission)
+		return &os.PathError{Op: "remote", Path: msg, Err: os.ErrPermission}
 	default:
 		return fmt.Errorf("%s", msg)
 	}
