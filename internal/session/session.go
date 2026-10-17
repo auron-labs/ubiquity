@@ -105,6 +105,12 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	if err != nil {
 		return nil, err
 	}
+	for i, p := range prof.Path {
+		prof.Path[i], err = core.NormalizePath(p)
+		if err != nil {
+			return nil, err
+		}
+	}
 	// roots from profile when positionals named only a profile
 	if r1 == "" && len(prof.Roots) >= 2 {
 		r1, r2 = prof.Roots[0], prof.Roots[1]
