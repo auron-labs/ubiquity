@@ -89,7 +89,7 @@
 
 ## Next task
 
-R18: translate sticky, setuid and setgid bits into Go FileMode flags
+R19: keep staged directories writable until their children are complete
 
 ## Environment notes
 
@@ -133,3 +133,5 @@ R18: translate sticky, setuid and setgid bits into Go FileMode flags
 - R16: Match case-insensitive paths while preserving replica filenames — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R17: Preserve destination permission bits outside the sync mask — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R18: Translate Unix special permission bits and apply them after chown — proven for the regression-tested scope; complete race-enabled suite and vet passed.

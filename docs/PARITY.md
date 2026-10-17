@@ -190,3 +190,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R16** — TestCaseInsensitiveReplicaNames, conflict/collision/subtree/scoped-path regressions and TestCaseInsensitivePaths live reference scenarios cover edits, deletion, case-only rename and filename preservation. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R17** — TestContentReplacementPreservesUnsyncedPermissionBits covers perms=0 and execute-only masks during content replacement. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R18** — TestSetPropsPreservesUnixSpecialBitsAfterOwnership checks sticky directories, setuid files and setgid files with owner/group synchronization enabled. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
