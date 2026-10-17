@@ -164,3 +164,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R03** — TestTransferRejectsSourceChangedDuringRead verifies rejection, destination preservation and recovery; complete local/session/parity suite covers rsync and subtree copying. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R04** — TestDestinationChangesAfterScanArePreserved covers same-length/restored-mtime file edits and edits inside a recursively deleted directory. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R05** — TestMetadataPropagationPreservesConcurrentContent injects edits before and during SetProps and checks content survival plus conflict detection on the next run. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
