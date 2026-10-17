@@ -216,3 +216,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R29** — TestWireErrorsSupportFilesystemPredicates and TestStdioRemoteProtocol run the actual client/server through process pipes, covering chunked transfers, staged directory creation, remote followed targets and ENOENT. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R30** — TestRawSymlinkRootSelectorsRemainEffective covers force plus global/partial noupdate through aliased root arguments. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R31** — TestDuplicateOrderedArchivesFailBeforeChangingFiles verifies fatal detection, unchanged destination and preservation of both databases; single-archive reuse remains covered by R11. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.

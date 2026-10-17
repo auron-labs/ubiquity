@@ -89,7 +89,7 @@
 
 ## Next task
 
-reject ambiguous duplicate archives before final integration validation
+final integration verification and review of deferred preference semantics
 
 ## Environment notes
 
@@ -159,3 +159,5 @@ reject ambiguous duplicate archives before final integration validation
 - R29: Preserve filesystem error classification across the remote protocol — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R30: Preserve raw root selectors when canonicalizing endpoint paths — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R31: Refuse ambiguous duplicate legacy synchronization archives — proven for the regression-tested scope; complete race-enabled suite and vet passed.

@@ -327,3 +327,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R29** — C-XFER-2: ENOENT/EACCES remote responses support both standard filesystem predicates and errors.Is while preserving diagnostics.
 
 **R30** — C-REC-17/18/19: valid raw root spellings, including symlink aliases, identify the same replica for direction validation and global/partial cancellation as their canonical paths.
+
+**R31** — C-DET-1/C-PROP-4: if older builds created independent archives for both root orders, preserve both and fail before modifying replicas instead of silently selecting a potentially stale history.

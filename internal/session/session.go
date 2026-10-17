@@ -274,6 +274,17 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		}
 	}
 
+	// Older builds could create independent histories for opposite root
+	// orders. Neither database is safe to prefer silently when both exist.
+	forward, reverse := orderedArchivePath(s.StateDir, s.Root1, s.Root2), orderedArchivePath(s.StateDir, s.Root2, s.Root1)
+	if forward != reverse {
+		_, firstErr := os.Stat(forward)
+		_, secondErr := os.Stat(reverse)
+		if firstErr == nil && secondErr == nil {
+			fmt.Fprintf(errw, "two archives exist for this root pair: %s and %s; refusing to choose synchronization history; preserve both and resolve the duplicate archives before retrying\n", forward, reverse)
+			return core.ExitFatal
+		}
+	}
 	archPath := ArchivePath(s.StateDir, s.Root1, s.Root2)
 	if err := os.MkdirAll(filepath.Dir(archPath), 0o755); err != nil {
 		fmt.Fprintln(errw, err)
