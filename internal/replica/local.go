@@ -143,13 +143,6 @@ func (l *Local) RemoveAll(abs string) error {
 // dstCur is the destination's current props (for mask-merging);
 // pass dstCur.Perm=0 for new files.
 func applyProps(abs string, src, dstCur core.Props, o *PropOpts) error {
-	mask := o.PS.PermMask
-	if !o.DontChmod && mask != 0 {
-		newPerm := (src.Perm & mask) | (dstCur.Perm & ^mask)
-		if err := os.Chmod(abs, os.FileMode(newPerm&0o7777)); err != nil {
-			return errWithPath("chmod", abs, err)
-		}
-	}
 	if o.PS.Owner && src.Uid >= 0 {
 		gid := -1
 		if o.PS.Group {
@@ -161,6 +154,24 @@ func applyProps(abs string, src, dstCur core.Props, o *PropOpts) error {
 	} else if o.PS.Group && src.Gid >= 0 {
 		if err := os.Chown(abs, -1, src.Gid); err != nil {
 			return errWithPath("chgrp", abs, err)
+		}
+	}
+	// Chown may clear setuid/setgid, so set permissions after ownership.
+	mask := o.PS.PermMask
+	if !o.DontChmod && mask != 0 {
+		newPerm := (src.Perm & mask) | (dstCur.Perm &^ mask)
+		mode := os.FileMode(newPerm & 0o777)
+		if newPerm&0o1000 != 0 {
+			mode |= os.ModeSticky
+		}
+		if newPerm&0o4000 != 0 {
+			mode |= os.ModeSetuid
+		}
+		if newPerm&0o2000 != 0 {
+			mode |= os.ModeSetgid
+		}
+		if err := os.Chmod(abs, mode); err != nil {
+			return errWithPath("chmod", abs, err)
 		}
 	}
 	if o.PS.Times {

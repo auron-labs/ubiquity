@@ -301,3 +301,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R16** — C-DET-9/10/C-REC-1/13: ignorecase pairs logical names across replicas while preserving physical path spelling, case-only rename history and scoped scans; local name collisions cover their complete subtrees.
 
 **R17** — C-META-1: replacement-file permissions merge synced source bits with the previous destination's unsynced bits, independently of the temporary file creation mode and umask.
+
+**R18** — C-META-1/3: translate Unix sticky/setuid/setgid bits into Go FileMode flags, and apply chmod after ownership so chown cannot clear requested set-id bits.
