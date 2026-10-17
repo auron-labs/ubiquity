@@ -89,7 +89,7 @@
 
 ## Next task
 
-R24: report Watchman initialization and subscription failures at startup
+R25: trigger full scans for Watchman recrawls and protocol failures
 
 ## Environment notes
 
@@ -145,3 +145,5 @@ R24: report Watchman initialization and subscription failures at startup
 - R22: Exclude interrupted transfer files and staged directories from scanning — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R23: Register fresh fsnotify watches after directory recreation — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R24: Require successful Watchman initialization and subscription at startup — proven for the regression-tested scope; complete race-enabled suite and vet passed.
