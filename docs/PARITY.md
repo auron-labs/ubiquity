@@ -184,3 +184,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R13** — TestIgnoredParentPreservesDescendantHistory verifies ignore, one-sided edit and unignore without a false conflict. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R14** — TestTypeReplacementsPropagateAndRemainStable covers six type transitions and full-scan repeats; TestFailedDirectoryReplacementPreservesOldDestination injects a failed child transfer. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R15** — TestAbsentRequestedPathsCanBeCreatedAndDeleted covers files/directories and out-of-scope preservation; TestMissingRootStillFails preserves the root-loss guard. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
