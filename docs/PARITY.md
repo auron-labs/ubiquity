@@ -202,3 +202,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 **R22** — TestInterruptedTransferTempsNeverSynchronize covers incomplete file and directory transfers while confirming ordinary data still propagates. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
 
 **R23** — TestFSNotifyRecreatedDirectoryRetainsCoverage waits for re-registration and verifies a new child event after remove/recreate. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R24** — TestWatchmanStartupReportsWatchProjectFailure, TestWatchmanStartupReportsSubscriptionFailure and TestWatchmanStartupPreservesBufferedEvents run a deterministic fake CLI through real subprocess pipes. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.

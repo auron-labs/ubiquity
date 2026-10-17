@@ -6,6 +6,7 @@ package watch
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -38,9 +39,17 @@ type Backend interface {
 func New(kind, root string) (Backend, error) {
 	switch kind {
 	case "", "fsnotify":
-		return newFSNotify(root)
+		backend, err := newFSNotify(root)
+		if err != nil {
+			return nil, err
+		}
+		return backend, nil
 	case "watchman":
-		return newWatchman(root)
+		backend, err := newWatchman(root)
+		if err != nil {
+			return nil, err
+		}
+		return backend, nil
 	default:
 		return nil, fmt.Errorf("unknown watch backend %q", kind)
 	}
@@ -200,8 +209,13 @@ func newWatchman(root string) (*watchmanBackend, error) {
 	}
 	b := &watchmanBackend{root: root, out: make(chan Event, 256),
 		done: make(chan struct{})}
+	cmd, in, dec, err := b.subscribe()
+	if err != nil {
+		return nil, fmt.Errorf("watchman startup: %w", err)
+	}
+	b.cmd = cmd
 	b.wg.Add(1)
-	go b.loop()
+	go b.loop(cmd, in, dec)
 	return b, nil
 }
 
@@ -211,10 +225,10 @@ type watchProjectReply struct {
 	Error        string `json:"error"`
 }
 
-func watchProject(root string) (*watchProjectReply, error) {
-	out, err := exec.Command("watchman", "watch-project", root).Output()
+func watchProject(ctx context.Context, root string) (*watchProjectReply, error) {
+	out, err := exec.CommandContext(ctx, "watchman", "watch-project", root).CombinedOutput()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("watch-project: %w: %s", err, out)
 	}
 	var r watchProjectReply
 	if err := json.Unmarshal(out, &r); err != nil {
@@ -227,8 +241,17 @@ func watchProject(root string) (*watchProjectReply, error) {
 }
 
 // subscribe opens `watchman -j -p` and issues a subscription.
-func (b *watchmanBackend) subscribe() (*exec.Cmd, io.WriteCloser, *bufio.Reader, error) {
-	wp, err := watchProject(b.root)
+func (b *watchmanBackend) subscribe() (*exec.Cmd, io.WriteCloser, *json.Decoder, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	go func() {
+		select {
+		case <-b.done:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	wp, err := watchProject(ctx, b.root)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -260,7 +283,44 @@ func (b *watchmanBackend) subscribe() (*exec.Cmd, io.WriteCloser, *bufio.Reader,
 		cmd.Process.Kill()
 		return nil, nil, nil, err
 	}
-	return cmd, in, bufio.NewReader(po), nil
+	dec := json.NewDecoder(bufio.NewReader(po))
+	ack := make(chan error, 1)
+	go func() {
+		for {
+			var reply struct {
+				Subscribe string `json:"subscribe"`
+				Error     string `json:"error"`
+			}
+			if err := dec.Decode(&reply); err != nil {
+				ack <- err
+				return
+			}
+			if reply.Error != "" {
+				ack <- fmt.Errorf("subscribe: %s", reply.Error)
+				return
+			}
+			if reply.Subscribe == "unison-rs" {
+				ack <- nil
+				return
+			}
+		}
+	}()
+	select {
+	case err := <-ack:
+		if err == nil {
+			return cmd, in, dec, nil
+		}
+		in.Close()
+		cmd.Process.Kill()
+		cmd.Wait()
+		return nil, nil, nil, err
+	case <-ctx.Done():
+		in.Close()
+		cmd.Process.Kill()
+		cmd.Wait()
+		<-ack
+		return nil, nil, nil, fmt.Errorf("waiting for subscription acknowledgement: %w", ctx.Err())
+	}
 }
 
 func (b *watchmanBackend) emit(e Event) {
@@ -274,44 +334,62 @@ func (b *watchmanBackend) emit(e Event) {
 	}
 }
 
-func (b *watchmanBackend) loop() {
+func (b *watchmanBackend) loop(cmd *exec.Cmd, in io.WriteCloser, dec *json.Decoder) {
 	defer b.wg.Done()
 	backoff := 100 * time.Millisecond
 	for {
-		select {
-		case <-b.done:
-			return
-		default:
-		}
-		cmd, in, rd, err := b.subscribe()
-		if err != nil {
-			b.emit(Event{Stale: true})
-			if !sleepOrDone(b.done, backoff) {
+		if cmd == nil {
+			select {
+			case <-b.done:
 				return
+			default:
 			}
-			backoff = min(backoff*2, 10*time.Second)
-			continue
+			var err error
+			cmd, in, dec, err = b.subscribe()
+			if err != nil {
+				b.emit(Event{Stale: true})
+				if !sleepOrDone(b.done, backoff) {
+					return
+				}
+				backoff = min(backoff*2, 10*time.Second)
+				continue
+			}
 		}
 		b.mu.Lock()
 		b.cmd = cmd
+		select {
+		case <-b.done:
+			b.mu.Unlock()
+			in.Close()
+			cmd.Process.Kill()
+			cmd.Wait()
+			return
+		default:
+		}
 		b.mu.Unlock()
 		backoff = 100 * time.Millisecond
-		dead := b.readStream(rd)
+		dead := b.readStream(dec)
 		in.Close()
 		cmd.Process.Kill()
 		cmd.Wait()
-		if !dead { // channel closed
+		b.mu.Lock()
+		b.cmd = nil
+		b.mu.Unlock()
+		cmd, in, dec = nil, nil, nil
+		if !dead {
 			return
 		}
-		b.emit(Event{Stale: true}) // lost the stream: full rescan
+		b.emit(Event{Stale: true})
+		if !sleepOrDone(b.done, backoff) {
+			return
+		}
 	}
 }
 
 // readStream decodes subscription PDUs until EOF (watchman emits
 // pretty-printed multi-line JSON; Decoder handles the stream).
 // Returns false when done was closed (clean shutdown).
-func (b *watchmanBackend) readStream(rd *bufio.Reader) (dead bool) {
-	dec := json.NewDecoder(rd)
+func (b *watchmanBackend) readStream(dec *json.Decoder) (dead bool) {
 	for {
 		select {
 		case <-b.done:
