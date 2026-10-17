@@ -273,11 +273,10 @@ func (b *watchmanBackend) subscribe() (*exec.Cmd, io.WriteCloser, *json.Decoder,
 		return nil, nil, nil, err
 	}
 	sub := map[string]interface{}{
-		"expression": []interface{}{"allof",
-			[]interface{}{"type", "f"},
-			[]interface{}{"not", []interface{}{"match", ".unison.*.unison.tmp", "wholename", map[string]interface{}{"includedotfiles": true}}},
-		},
-		"fields": []string{"name"},
+		// All synchronizable types matter: empty directories and symlinks
+		// must schedule scans just as regular files do.
+		"expression": []interface{}{"not", []interface{}{"match", ".unison.*.unison.tmp", "basename", map[string]interface{}{"includedotfiles": true}}},
+		"fields":     []string{"name"},
 	}
 	if wp.RelativePath != "" {
 		sub["relative_root"] = wp.RelativePath

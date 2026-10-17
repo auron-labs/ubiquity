@@ -89,7 +89,7 @@
 
 ## Next task
 
-R26: subscribe to directory and symlink changes with Watchman
+R27: synchronize concurrent SSH stderr diagnostics
 
 ## Environment notes
 
@@ -149,3 +149,5 @@ R26: subscribe to directory and symlink changes with Watchman
 - R24: Require successful Watchman initialization and subscription at startup — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R25: Rescan and reconnect after Watchman recrawls and stream failures — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R26: Subscribe to Watchman directory and symlink changes — proven for the regression-tested scope; complete race-enabled suite and vet passed.
