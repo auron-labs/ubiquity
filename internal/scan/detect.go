@@ -185,6 +185,19 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 			}
 		}
 	}
+	// Keep a tree view of the approved snapshot for recursive verification.
+	for _, inf := range snap {
+		if inf.Typ == core.Dir {
+			inf.Children = make(map[string]*Info)
+		}
+	}
+	for p, inf := range snap {
+		if p != "" {
+			if parent := snap[core.Parent(p)]; parent != nil && parent.Typ == core.Dir {
+				parent.Children[filepath.Base(p)] = inf
+			}
+		}
+	}
 	// The flat map must retain directory updates caused by children. Without
 	// these ancestors a deletion on the other side would cover independently
 	// edited descendants, and atomic-directory reconciliation never runs.

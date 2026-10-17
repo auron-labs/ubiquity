@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
@@ -66,12 +67,72 @@ func checkNoUpdates(dst replica.Target, abs string, want *scan.Info) (*scan.Info
 		}
 		return nil, err
 	}
-	if curInfo.Typ != want.Typ || curInfo.Desc.Mtime != want.Desc.Mtime ||
-		curInfo.Desc.Size != want.Desc.Size || curInfo.Desc.Inode != want.Desc.Inode ||
-		curInfo.Link != want.Link {
-		return nil, fmt.Errorf("the file %s has been modified during synchronization", abs)
+	if err := verifyInfo(dst, abs, curInfo, want); err != nil {
+		return nil, err
+	}
+	if want.Typ == core.Dir {
+		rel, err := filepath.Rel(dst.Abs(""), abs)
+		if err != nil {
+			return nil, err
+		}
+		if rel == "." {
+			rel = ""
+		}
+		rel = filepath.ToSlash(rel)
+		current, errs, err := dst.Tree([]string{rel}, &scan.Options{SyncOwner: true, SyncGroup: true})
+		if err != nil {
+			return nil, err
+		}
+		if len(errs) != 0 {
+			return nil, fmt.Errorf("cannot verify directory %s: %v", abs, errs)
+		}
+		expected := make(map[string]*scan.Info)
+		var add func(string, *scan.Info)
+		add = func(p string, inf *scan.Info) {
+			expected[p] = inf
+			for name, child := range inf.Children {
+				cp := name
+				if p != "" {
+					cp = p + "/" + name
+				}
+				add(cp, child)
+			}
+		}
+		add(rel, want)
+		if len(current) != len(expected) {
+			return nil, fmt.Errorf("directory %s changed during synchronization", abs)
+		}
+		for p, inf := range expected {
+			if current[p] == nil {
+				return nil, fmt.Errorf("path %s disappeared during synchronization", p)
+			}
+			if err := verifyInfo(dst, dst.Abs(p), current[p], inf); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return curInfo, nil
+}
+
+func verifyInfo(dst replica.Target, abs string, current, want *scan.Info) error {
+	if current.Typ != want.Typ || current.Desc.Mtime != want.Desc.Mtime ||
+		current.Desc.Size != want.Desc.Size || current.Desc.Inode != want.Desc.Inode ||
+		current.Link != want.Link {
+		return fmt.Errorf("the file %s has been modified during synchronization", abs)
+	}
+	if want.Typ == core.File {
+		if want.Fp == core.ZeroFp {
+			return fmt.Errorf("missing detected destination fingerprint: %s", abs)
+		}
+		fp, err := dst.Fingerprint(abs)
+		if err != nil {
+			return err
+		}
+		if fp != want.Fp {
+			return fmt.Errorf("contents of %s changed during synchronization", abs)
+		}
+	}
+	return nil
 }
 
 // CopyFile copies src->dst atomically: data goes to a temp file in the
