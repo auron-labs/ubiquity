@@ -177,6 +177,13 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 				r.ArchFix[p] = fix
 			}
 		}
+		if inf != nil && inf.Typ == core.File {
+			if ui := r.Updates[p]; ui != nil && ui.Kind != core.UIError {
+				inf.Fp = ui.New.Fp
+			} else if archE != nil {
+				inf.Fp = archE.Fp
+			}
+		}
 	}
 	// The flat map must retain directory updates caused by children. Without
 	// these ancestors a deletion on the other side would cover independently
