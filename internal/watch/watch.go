@@ -12,10 +12,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -47,10 +47,7 @@ func New(kind, root string) (Backend, error) {
 
 // isTmp mirrors Unison's temp-file convention (.unison.*.unison.tmp);
 // events for our own temps are dropped to avoid self-trigger loops.
-func isTmp(name string) bool {
-	b := filepath.Base(name)
-	return strings.HasPrefix(b, ".unison.") && strings.HasSuffix(b, ".unison.tmp")
-}
+func isTmp(name string) bool { return core.IsTempName(filepath.ToSlash(name)) }
 
 // ---------------- fsnotify ----------------
 
@@ -162,9 +159,11 @@ func (b *fsBackend) Close() error {
 // ---------------- watchman ----------------
 
 // watchmanBackend drives the installed `watchman` binary:
-//   watchman watch-project <root>           (one-shot, gets watch name)
-//   watchman -j -p   (persistent JSON stream: commands in, results +
-//                     subscription PDUs out)
+//
+//	watchman watch-project <root>           (one-shot, gets watch name)
+//	watchman -j -p   (persistent JSON stream: commands in, results +
+//	                  subscription PDUs out)
+//
 // On stream EOF/error it emits a Stale event and reconnects.
 type watchmanBackend struct {
 	root string

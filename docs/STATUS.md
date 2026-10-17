@@ -89,7 +89,7 @@
 
 ## Next task
 
-R22: exclude interrupted-transfer temps from scans
+R23: restore fsnotify coverage after directory recreation
 
 ## Environment notes
 
@@ -141,3 +141,5 @@ R22: exclude interrupted-transfer temps from scans
 - R20: Update followed symlink targets while preserving the links — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R21: Synchronize regular-file roots instead of dropping their updates — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R22: Exclude interrupted transfer files and staged directories from scanning — proven for the regression-tested scope; complete race-enabled suite and vet passed.
