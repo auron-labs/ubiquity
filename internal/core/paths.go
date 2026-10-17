@@ -67,3 +67,11 @@ func NormalizePath(p string) (string, error) {
 	}
 	return p, nil
 }
+
+// UnderFold is Under using the configured filename comparison.
+func UnderFold(p, dir string, fold bool) bool {
+	if fold {
+		p, dir = strings.ToLower(p), strings.ToLower(dir)
+	}
+	return Under(p, dir)
+}

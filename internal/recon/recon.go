@@ -26,22 +26,23 @@ type Roots struct {
 
 // Options are the resolved preferences reconciliation depends on.
 type Options struct {
-	PS                scan.PropsSync
-	Atomic            *pred.Matcher
-	Merge             *pred.Matcher // PATHSPEC -> merge cmd
-	Force             string
-	Prefer            string
-	ForcePartial      *pred.Matcher // PATHSPEC -> root spec
-	PreferPartial     *pred.Matcher
-	NoDeletion        []string
-	NoUpdate          []string
-	NoCreation        []string
-	NoDeletionPartial *pred.Matcher // PATHSPEC -> root spec
-	NoUpdatePartial   *pred.Matcher
-	NoCreationPartial *pred.Matcher
-	MaxSizeThreshold  int64 // KiB; <0 = unlimited
-	IgnoreCase        bool
-	Root              Roots
+	Snapshot1, Snapshot2 map[string]*scan.Info
+	PS                   scan.PropsSync
+	Atomic               *pred.Matcher
+	Merge                *pred.Matcher // PATHSPEC -> merge cmd
+	Force                string
+	Prefer               string
+	ForcePartial         *pred.Matcher // PATHSPEC -> root spec
+	PreferPartial        *pred.Matcher
+	NoDeletion           []string
+	NoUpdate             []string
+	NoCreation           []string
+	NoDeletionPartial    *pred.Matcher // PATHSPEC -> root spec
+	NoUpdatePartial      *pred.Matcher
+	NoCreationPartial    *pred.Matcher
+	MaxSizeThreshold     int64 // KiB; <0 = unlimited
+	IgnoreCase           bool
+	Root                 Roots
 	// EmptiedBy reports whether path p is now empty-or-absent on the
 	// given side (recon.ml dangerousPath / emptied).
 	NowEmpty1, NowEmpty2 map[string]bool
@@ -49,8 +50,9 @@ type Options struct {
 
 // Out is the reconcile output.
 type Out struct {
-	Items []core.ReconItem
-	Equal []string // paths marked equal on both sides (archive update)
+	Paths1, Paths2 map[string]string
+	Items          []core.ReconItem
+	Equal          []string // paths marked equal on both sides (archive update)
 }
 
 func isDirUpdateWithPrevDir(ui *core.UpdateItem) bool {
@@ -153,6 +155,9 @@ func oneSided(path string, ui *core.UpdateItem, dir core.Direction) core.ReconIt
 // snap1/snap2: the scans (for Empty flags on dirs).
 func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Out {
 	out := &Out{}
+	if opt.IgnoreCase {
+		updates1, updates2, out.Paths1, out.Paths2 = pairCaseInsensitive(updates1, updates2, opt)
+	}
 	paths := map[string]bool{}
 	for p := range updates1 {
 		paths[p] = true
@@ -171,7 +176,7 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 	var covered []string // ancestor prefixes emitting covering items
 	isCovered := func(p string) bool {
 		for _, c := range covered {
-			if c == "" || strings.HasPrefix(p, c+"/") {
+			if c == "" || p != c && core.UnderFold(p, c, opt.IgnoreCase) {
 				return true
 			}
 		}
@@ -309,6 +314,10 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 		cover(p)
 	}
 
+	for i := range out.Items {
+		out.Items[i].Path1 = out.Path(1, out.Items[i].Path)
+		out.Items[i].Path2 = out.Path(2, out.Items[i].Path)
+	}
 	// Direction overrides: force/prefer then partials, then cancels.
 	applyOverrides(out.Items, opt)
 	return out
