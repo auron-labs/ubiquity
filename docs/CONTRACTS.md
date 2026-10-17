@@ -297,3 +297,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R14** — C-PROP-1/3/4/5: build directory replacements completely before changing the destination, verify both snapshots, retain incompatible old types through rename, and advance subtree archives only after installation.
 
 **R15** — C-DET-2/10: an absent requested file/directory is eligible for creation/deletion; missing roots and present dangling followed links remain scan failures.
+
+**R16** — C-DET-9/10/C-REC-1/13: ignorecase pairs logical names across replicas while preserving physical path spelling, case-only rename history and scoped scans; local name collisions cover their complete subtrees.

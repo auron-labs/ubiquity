@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -173,6 +174,13 @@ func Tree(root string, subpaths []string, opt *Options) (map[string]*Info, map[s
 		if err != nil {
 			return nil, nil, err
 		}
+		if opt.IgnoreCase {
+			sp, err = caseSubpath(root, sp)
+			if err != nil {
+				errs[sp] = err
+				continue
+			}
+		}
 		if ignoredPath(opt, sp) {
 			continue
 		}
@@ -306,4 +314,37 @@ func DataClearlyUnchanged(fastCheck bool, timesSynced bool, scanStart time.Time,
 	default:
 		return true
 	}
+}
+
+// caseSubpath resolves user-requested path spelling on case-sensitive hosts.
+func caseSubpath(root, subpath string) (string, error) {
+	if subpath == "" {
+		return "", nil
+	}
+	parts := strings.Split(subpath, "/")
+	actual := []string{}
+	for i, part := range parts {
+		entries, err := os.ReadDir(filepath.Join(append([]string{root}, actual...)...))
+		if err != nil {
+			p := strings.Join(append(actual, parts[i:]...), "/")
+			if os.IsNotExist(err) {
+				return p, nil
+			}
+			return p, err
+		}
+		match := ""
+		for _, entry := range entries {
+			if strings.ToLower(entry.Name()) == strings.ToLower(part) {
+				if match != "" {
+					return subpath, fmt.Errorf("case-insensitive filename collision at %s", part)
+				}
+				match = entry.Name()
+			}
+		}
+		if match == "" {
+			return strings.Join(append(actual, parts[i:]...), "/"), nil
+		}
+		actual = append(actual, match)
+	}
+	return strings.Join(actual, "/"), nil
 }

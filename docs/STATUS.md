@@ -89,7 +89,7 @@
 
 ## Next task
 
-R16: reconcile case-insensitive names without creating duplicates
+R17: preserve unsynchronized destination permission bits when replacing files
 
 ## Environment notes
 
@@ -129,3 +129,5 @@ R16: reconcile case-insensitive names without creating duplicates
 - R14: Stage and safely commit file, directory and symlink replacements — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
 - R15: Treat missing requested subpaths as absence during scanning — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R16: Match case-insensitive paths while preserving replica filenames — proven for the regression-tested scope; complete race-enabled suite and vet passed.
