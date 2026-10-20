@@ -27,10 +27,10 @@ type Result struct {
 // PropsSync describes which Props fields take part in similarity
 // comparisons and get propagated (resolved preferences).
 type PropsSync struct {
-	PermMask  uint32
-	Times     bool
-	Owner     bool
-	Group     bool
+	PermMask uint32
+	Times    bool
+	Owner    bool
+	Group    bool
 }
 
 // similar mirrors Props.similar (props.ml:1374): compare only the parts
@@ -175,6 +175,24 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 			}
 			if fix != nil {
 				r.ArchFix[p] = fix
+			}
+		}
+	}
+	// The flat map must retain directory updates caused by children. Without
+	// these ancestors a deletion on the other side would cover independently
+	// edited descendants, and atomic-directory reconciliation never runs.
+	for p := range r.Updates {
+		for parent := core.Parent(p); parent != ""; parent = core.Parent(parent) {
+			if _, exists := r.Updates[parent]; exists {
+				continue
+			}
+			inf, old := snap[parent], arch[parent]
+			if inf == nil || old == nil || inf.Typ != core.Dir || old.Typ != core.Dir {
+				break
+			}
+			r.Updates[parent] = &core.UpdateItem{
+				Kind: core.Updated, Prev: core.PrevDir, PrevDesc: old.Desc,
+				New: core.Content{Typ: core.Dir, Desc: inf.Desc, PermChg: core.PropsSame},
 			}
 		}
 	}
