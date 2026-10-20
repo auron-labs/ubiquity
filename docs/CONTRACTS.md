@@ -271,3 +271,5 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R01** — C-REC-8/16: changed descendants retain a directory update, so deleting or replacing that directory conflicts with concurrent subtree changes; atomic directories cover both sides' child changes.
 
 **R02** — C-DET-12/C-REC-21: root scan errors cover the entire replica, preserve unknown descendants and archive rows, and never count as evidence of an emptied root.
+
+**R03** — C-PROP-1/4: verify temporary content and the surviving source against the detected fingerprint before rename; archive subtree copies using that same verified version.
