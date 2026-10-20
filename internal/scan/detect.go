@@ -104,7 +104,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 	}
 	underErrDir := func(p string) bool {
 		for e := range errDirs {
-			if e != "" && strings.HasPrefix(p, e+"/") {
+			if p != e && core.Under(p, e) {
 				return true
 			}
 		}
@@ -133,7 +133,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 	})
 
 	for _, p := range sorted {
-		if p == "" {
+		if p == "" && scanErrs[p] == nil {
 			// The root itself: props changes at the root are not
 			// propagated (it exists on both sides by definition);
 			// its archive entry is still maintained.

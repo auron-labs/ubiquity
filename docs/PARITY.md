@@ -158,3 +158,5 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 ## Review regression evidence
 
 **R01** — TestDirectoryDeletionConflictsWithDescendantChanges (both directions, edits and creations), TestAtomicDirectoryConflictsOnIndependentChildEdits, TestSubtreeConflicts (three live reference scenarios). `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+
+**R02** — TestUnreadableRootPreservesReplicaAndArchive with confirmbigdel both enabled and disabled, plus recovery after permissions return. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.

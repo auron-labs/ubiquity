@@ -107,3 +107,5 @@ semantics — all fixed this session.
 ## Review fixes
 
 - R01: Preserve descendant conflicts and atomic directory boundaries — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R02: preserve errors at the scan root.
+
+- R02: Preserve root scan failures instead of propagating deletions — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R03: verify transferred content against its detected fingerprint.
