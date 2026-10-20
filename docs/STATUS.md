@@ -103,3 +103,7 @@ semantics — all fixed this session.
 - Run reference in tests with `UNISON=<isolated state dir>` so archives stay
   out of the synced trees.
 - Build port: `go build ./cmd/unison` (binary name `unison`).
+
+## Review fixes
+
+- R01: Preserve descendant conflicts and atomic directory boundaries — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R02: preserve errors at the scan root.
