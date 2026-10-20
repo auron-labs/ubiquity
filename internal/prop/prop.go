@@ -79,6 +79,13 @@ func checkNoUpdates(dst replica.Target, abs string, want *scan.Info) (*scan.Info
 // otherwise), synced props are applied to the temp file, the
 // destination is re-verified, then renamed into place.
 func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info, o *Options, dstExpected *scan.Info) (*scan.Info, error) {
+	if srcInfo == nil || srcInfo.Typ != core.File {
+		return nil, fmt.Errorf("missing scanned source file: %s", srcAbs)
+	}
+	expected := srcInfo.Fp
+	if expected == core.ZeroFp {
+		return nil, fmt.Errorf("missing detected source fingerprint: %s", srcAbs)
+	}
 	var tmp string
 	if o.Rsync && replica.IsLocal(src) && replica.IsLocal(dst) {
 		// Local fast path: rsync (or copyprog) straight to the temp name.
@@ -108,6 +115,22 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 			dst.RemoveTmp(tmp)
 		}
 	}()
+	// Verification binds both the temporary bytes and the surviving source
+	// to the version approved by reconciliation, including streamed transfers.
+	got, err := dst.Fingerprint(tmp)
+	if err != nil {
+		return nil, err
+	}
+	if got != expected {
+		return nil, fmt.Errorf("transferred content of %s does not match its detected fingerprint", srcAbs)
+	}
+	current, err := src.Fingerprint(srcAbs)
+	if err != nil {
+		return nil, err
+	}
+	if current != expected {
+		return nil, fmt.Errorf("source %s changed during synchronization", srcAbs)
+	}
 	if _, err := dst.SetProps(tmp, srcInfo.Desc, propOpts(o)); err != nil {
 		return nil, err
 	}

@@ -805,10 +805,9 @@ func copySubtree(s *Settings, dir string, srcT, dstT replica.Target,
 		if err != nil {
 			return fmt.Errorf("%s: %w", p, err)
 		}
-		var fp core.Fingerprint
-		if inf.Typ == core.File {
-			fp, _ = srcT.Fingerprint(sa)
-		}
+		// CopyFile verified this detected version; do not replace it with a
+		// digest of a source that may have changed since the copy.
+		fp := inf.Fp
 		err = arch.Tx(ctx, func(tx *sql.Tx) error {
 			if err := state.PutEntry(tx, entryFor(srcSide, p, inf, fp)); err != nil {
 				return err
