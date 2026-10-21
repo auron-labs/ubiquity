@@ -23,11 +23,11 @@ import (
 type flagKind int
 
 const (
-	kBool flagKind = iota // -flag or -flag=true/false
-	kTri                 // -flag or -flag=true/false/default (bare => true)
-	kInt                 // -flag N or -flag=N
-	kString              // -flag S or -flag=S
-	kList                // repeatable string
+	kBool   flagKind = iota // -flag or -flag=true/false
+	kTri                    // -flag or -flag=true/false/default (bare => true)
+	kInt                    // -flag N or -flag=N
+	kString                 // -flag S or -flag=S
+	kList                   // repeatable string
 )
 
 // spec is one CLI flag: canonical pref name + kind.
@@ -100,34 +100,34 @@ var flagSpecs = []spec{
 // aliases map accepted alternate spellings to canonical pref names
 // (Prefs.alias in the reference).
 var aliases = map[string]string{
-	"pretendwin":          "ignoreinodenumbers",
-	"numericIds":          "numericids",
-	"numericids2":         "numericids",
-	"confirmbigdeletes":   "confirmbigdel",
-	"mirror":              "backup",
-	"mirrornot":           "backupnot",
-	"backupcurrent":       "backupcurr",
-	"backupcurrentnot":    "backupcurrnot",
-	"backuplocation":      "backuploc",
-	"mirrorversions":      "maxbackups",
-	"backupversions":      "maxbackups",
-	"killServer":          "killserver",
-	"showArchiveName":     "showarchive",
-	"host":                "listen",
-	"testServer":          "testserver",
-	"moves-experimental":  "movesexperimental",
-	"watchBackend":        "watchbackend",
-	"watchScanInterval":   "watchscaninterval",
-	"clientHostName":      "clienthostname",
-	"movesExperimental":   "movesexperimental",
+	"pretendwin":         "ignoreinodenumbers",
+	"numericIds":         "numericids",
+	"numericids2":        "numericids",
+	"confirmbigdeletes":  "confirmbigdel",
+	"mirror":             "backup",
+	"mirrornot":          "backupnot",
+	"backupcurrent":      "backupcurr",
+	"backupcurrentnot":   "backupcurrnot",
+	"backuplocation":     "backuploc",
+	"mirrorversions":     "maxbackups",
+	"backupversions":     "maxbackups",
+	"killServer":         "killserver",
+	"showArchiveName":    "showarchive",
+	"host":               "listen",
+	"testServer":         "testserver",
+	"moves-experimental": "movesexperimental",
+	"watchBackend":       "watchbackend",
+	"watchScanInterval":  "watchscaninterval",
+	"clientHostName":     "clienthostname",
+	"movesExperimental":  "movesexperimental",
 }
 
 // removed prefs error out (Prefs.markRemoved).
 var removed = map[string]string{
-	"rshcmd":        "the rshcmd preference is no longer supported (use sshcmd)",
-	"rshargs":       "the rshargs preference is no longer supported (use sshargs)",
-	"copyquoterem":  "the copyquoterem preference is no longer supported",
-	"sshversion":    "the sshversion preference is no longer supported",
+	"rshcmd":       "the rshcmd preference is no longer supported (use sshcmd)",
+	"rshargs":      "the rshargs preference is no longer supported (use sshargs)",
+	"copyquoterem": "the copyquoterem preference is no longer supported",
+	"sshversion":   "the sshversion preference is no longer supported",
 }
 
 // ArgError is a command-line usage error (exit 2).
@@ -175,20 +175,13 @@ func (v strValue) Set(s string) error {
 func (v strValue) String() string { return "" }
 func (v strValue) Type() string   { return "value" }
 
-func parseInt(s string) (int64, error) {
-	var n int64
-	_, err := fmt.Sscanf(s, "%d", &n)
-	if err != nil {
-		return 0, err
-	}
-	return n, nil
-}
+func parseInt(s string) (int64, error) { return prefs.ParseInteger(s) }
 
 // Parsed is the result of Parse.
 type Parsed struct {
-	Overrides prefs.CliOverrides // canonical pref name -> raw values
-	Positionals []string         // anonymous args (roots or profile)
-	Early      map[string][]string // -version/-doc/-server/... cli-only
+	Overrides   prefs.CliOverrides  // canonical pref name -> raw values
+	Positionals []string            // anonymous args (roots or profile)
+	Early       map[string][]string // -version/-doc/-server/... cli-only
 }
 
 var cliOnly = map[string]bool{

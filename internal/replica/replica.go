@@ -10,6 +10,7 @@ package replica
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -142,6 +143,8 @@ type Target interface {
 	// Tree scans the replica restricted to subpaths, returning per-path
 	// Info, per-path scan errors, and fatal error (scan.Tree analogue;
 	// for SSH the walk runs server-side).
+	// TreeAt verifies an explicitly followed physical subtree.
+	TreeAt(abs string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error)
 	Tree(subpaths []string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error)
 	// Lstat stats one absolute path. A missing path yields an error for
 	// which os.IsNotExist reports true.
@@ -225,6 +228,6 @@ func TempName(scope, abs string) string {
 	if len(name) > 120 {
 		name = name[:120]
 	}
-	return filepath.Join(dir, fmt.Sprintf(".unison.%s%sunison.tmp",
-		name, TempInfix(scope)))
+	return filepath.Join(dir, fmt.Sprintf(".unison.%s%s%s.unison.tmp",
+		name, TempInfix(scope), rand.Text()))
 }

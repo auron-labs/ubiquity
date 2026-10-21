@@ -89,13 +89,7 @@
 
 ## Next task
 
-Wire remaining P2 prefs with real semantics (backups family,
-immutable, ignorelocks, numericids, sortfirst/sortlast ordering,
-log/logfile) or explicitly document deferral; `merge` stays P3.
-Independent audit (2026-10-16): 39 contract rules PROVEN, 17 PARTIAL,
-2 bugs found+fixed (F1 errored-dir subtree coverage, F2 ArchFix
-ordering), F3 temp-scope, F4 missing-profile exit 1, F5 file://
-semantics — all fixed this session.
+Implement C-XFER-3 general backup/retention preferences with reference parity scenarios.
 
 ## Environment notes
 
@@ -106,8 +100,66 @@ semantics — all fixed this session.
 
 ## Review fixes
 
-- R01: Preserve descendant conflicts and atomic directory boundaries — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R02: preserve errors at the scan root.
+R01–R31 are committed, pushed and opened as individual stacked PRs. See [REVIEW_FIXES.md](REVIEW_FIXES.md) for links and final executed evidence. The implemented fixes are proven for the tested scope; the full port remains partly proven.
 
-- R02: Preserve root scan failures instead of propagating deletions — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R03: verify transferred content against its detected fingerprint.
+- R01: Preserve descendant conflicts and atomic directory boundaries — proven for the regression-tested scope; complete race-enabled suite and vet passed.
 
-- R03: Verify copied bytes against the detected source fingerprint — proven for the regression-tested scope; complete race-enabled suite and vet passed. Next task: R04: revalidate destination contents and complete directory subtrees.
+- R02: Preserve root scan failures instead of propagating deletions — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R03: Verify copied bytes against the detected source fingerprint — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R04: Revalidate destination contents and descendants before replacement — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R05: Guard metadata-only synchronization against concurrent content edits — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R06: Create unpredictable exclusive transfer temporary files — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R07: Delete archive subtrees using literal case-sensitive prefixes — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R08: Reject synchronization subpaths that escape their roots — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R09: Validate direction and cancellation root preferences eagerly — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R10: Release the SSH connection mutex after aborting a read stream — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R11: Reuse synchronization history when the root order changes — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R12: Use actual unchanged source state for forced synchronization — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R13: Preserve synchronization history below ignored directories — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R14: Stage and safely commit file, directory and symlink replacements — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R15: Treat missing requested subpaths as absence during scanning — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R16: Match case-insensitive paths while preserving replica filenames — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R17: Preserve destination permission bits outside the sync mask — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R18: Translate Unix special permission bits and apply them after chown — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R19: Finalize directory properties after staging their children — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R20: Update followed symlink targets while preserving the links — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R21: Synchronize regular-file roots instead of dropping their updates — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R22: Exclude interrupted transfer files and staged directories from scanning — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R23: Register fresh fsnotify watches after directory recreation — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R24: Require successful Watchman initialization and subscription at startup — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R25: Rescan and reconnect after Watchman recrawls and stream failures — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R26: Subscribe to Watchman directory and symlink changes — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R27: Synchronize SSH stderr writes and diagnostic snapshots — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R28: Parse Unison-compatible integer preference literals consistently — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R29: Preserve filesystem error classification across the remote protocol — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R30: Preserve raw root selectors when canonicalizing endpoint paths — proven for the regression-tested scope; complete race-enabled suite and vet passed.
+
+- R31: Refuse ambiguous duplicate legacy synchronization archives — proven for the regression-tested scope; complete race-enabled suite and vet passed.

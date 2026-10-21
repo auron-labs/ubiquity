@@ -55,7 +55,7 @@ func (l *Local) ReadFile(abs string) (io.ReadCloser, error) {
 // WriteTemp streams data into a fresh temp file in dstAbs's directory.
 func (l *Local) WriteTemp(dstAbs string, data io.Reader) (string, error) {
 	tmp := TempName(l.Canon(), dstAbs)
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if err != nil {
 		return "", err
 	}
@@ -115,6 +115,13 @@ func (l *Local) RemoveAll(abs string) error {
 		return err
 	}
 	if fi.IsDir() {
+		// The directory's owner needs write/search to remove children. Keep
+		// original permissions if removal fails and leaves the directory.
+		if fi.Mode().Perm()&0o700 != 0o700 {
+			if err := os.Chmod(abs, fi.Mode()|0o700); err == nil {
+				defer os.Chmod(abs, fi.Mode())
+			}
+		}
 		ents, err := os.ReadDir(abs)
 		if err != nil {
 			return err
@@ -143,13 +150,6 @@ func (l *Local) RemoveAll(abs string) error {
 // dstCur is the destination's current props (for mask-merging);
 // pass dstCur.Perm=0 for new files.
 func applyProps(abs string, src, dstCur core.Props, o *PropOpts) error {
-	mask := o.PS.PermMask
-	if !o.DontChmod && mask != 0 {
-		newPerm := (src.Perm & mask) | (dstCur.Perm & ^mask)
-		if err := os.Chmod(abs, os.FileMode(newPerm&0o7777)); err != nil {
-			return errWithPath("chmod", abs, err)
-		}
-	}
 	if o.PS.Owner && src.Uid >= 0 {
 		gid := -1
 		if o.PS.Group {
@@ -161,6 +161,24 @@ func applyProps(abs string, src, dstCur core.Props, o *PropOpts) error {
 	} else if o.PS.Group && src.Gid >= 0 {
 		if err := os.Chown(abs, -1, src.Gid); err != nil {
 			return errWithPath("chgrp", abs, err)
+		}
+	}
+	// Chown may clear setuid/setgid, so set permissions after ownership.
+	mask := o.PS.PermMask
+	if !o.DontChmod && mask != 0 {
+		newPerm := (src.Perm & mask) | (dstCur.Perm &^ mask)
+		mode := os.FileMode(newPerm & 0o777)
+		if newPerm&0o1000 != 0 {
+			mode |= os.ModeSticky
+		}
+		if newPerm&0o4000 != 0 {
+			mode |= os.ModeSetuid
+		}
+		if newPerm&0o2000 != 0 {
+			mode |= os.ModeSetgid
+		}
+		if err := os.Chmod(abs, mode); err != nil {
+			return errWithPath("chmod", abs, err)
 		}
 	}
 	if o.PS.Times {
@@ -211,3 +229,7 @@ func (l *Local) TempCleanup() {
 
 // Close is a no-op for local targets.
 func (l *Local) Close() error { return nil }
+
+func (l *Local) TreeAt(abs string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
+	return scan.Tree(abs, nil, opt)
+}

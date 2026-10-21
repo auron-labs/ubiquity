@@ -7,8 +7,11 @@ package prop
 
 import (
 	"fmt"
+	"github.com/aaronflorey/unison-rs/internal/pred"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
@@ -19,6 +22,7 @@ import (
 // Options are the resolved preferences propagation depends on.
 type Options struct {
 	PS        scan.PropsSync
+	Scan      *scan.Options
 	DontChmod bool
 	Rsync     bool   // use rsync executable for file data (local<->local only)
 	RsyncCmd  string // base rsync command ("rsync" or copyprog value)
@@ -49,7 +53,7 @@ func propOpts(o *Options) *replica.PropOpts {
 // delete (files.ml checkNoUpdates). want is what the destination was
 // expected to look like from the scan (nil = expected absent).
 // Returns the destination's *current* props on success.
-func checkNoUpdates(dst replica.Target, abs string, want *scan.Info) (*scan.Info, error) {
+func checkNoUpdates(dst replica.Target, abs string, want *scan.Info, scanOpt *scan.Options) (*scan.Info, error) {
 	curInfo, err := dst.Lstat(abs)
 	if want == nil {
 		if os.IsNotExist(err) {
@@ -66,12 +70,82 @@ func checkNoUpdates(dst replica.Target, abs string, want *scan.Info) (*scan.Info
 		}
 		return nil, err
 	}
-	if curInfo.Typ != want.Typ || curInfo.Desc.Mtime != want.Desc.Mtime ||
-		curInfo.Desc.Size != want.Desc.Size || curInfo.Desc.Inode != want.Desc.Inode ||
-		curInfo.Link != want.Link {
-		return nil, fmt.Errorf("the file %s has been modified during synchronization", abs)
+	if err := verifyInfo(dst, abs, curInfo, want); err != nil {
+		return nil, err
+	}
+	if want.Typ == core.Dir {
+		expected := make(map[string]*scan.Info)
+		var add func(string, *scan.Info)
+		add = func(p string, inf *scan.Info) {
+			expected[p] = inf
+			for name, child := range inf.Children {
+				cp := name
+				if p != "" {
+					cp = p + "/" + name
+				}
+				add(cp, child)
+			}
+		}
+		add("", want)
+		var follow []string
+		for p, inf := range expected {
+			if p != "" && inf.ResolvedPath != "" {
+				if scanOpt != nil && scanOpt.PathPrefix != "" {
+					p = scanOpt.PathPrefix + "/" + p
+				}
+				follow = append(follow, "Regex "+regexp.QuoteMeta(p))
+			}
+		}
+		matcher, err := pred.NewMatcher(follow, false)
+		if err != nil {
+			return nil, err
+		}
+		approved := &scan.Options{SyncOwner: true, SyncGroup: true, Follow: matcher, FollowSpecs: follow}
+		if scanOpt != nil {
+			*approved = *scanOpt
+			approved.Follow, approved.FollowSpecs = matcher, follow
+		}
+		current, errs, err := dst.TreeAt(abs, approved)
+		if err != nil {
+			return nil, err
+		}
+		if len(errs) != 0 {
+			return nil, fmt.Errorf("cannot verify directory %s: %v", abs, errs)
+		}
+		if len(current) != len(expected) {
+			return nil, fmt.Errorf("directory %s changed during synchronization", abs)
+		}
+		for p, inf := range expected {
+			if current[p] == nil {
+				return nil, fmt.Errorf("path %s disappeared during synchronization", p)
+			}
+			if err := verifyInfo(dst, filepath.Join(abs, filepath.FromSlash(p)), current[p], inf); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return curInfo, nil
+}
+
+func verifyInfo(dst replica.Target, abs string, current, want *scan.Info) error {
+	if current.Typ != want.Typ || current.Desc.Mtime != want.Desc.Mtime ||
+		current.Desc.Size != want.Desc.Size || current.Desc.Inode != want.Desc.Inode ||
+		current.Link != want.Link {
+		return fmt.Errorf("the file %s has been modified during synchronization", abs)
+	}
+	if want.Typ == core.File {
+		if want.Fp == core.ZeroFp {
+			return fmt.Errorf("missing detected destination fingerprint: %s", abs)
+		}
+		fp, err := dst.Fingerprint(abs)
+		if err != nil {
+			return err
+		}
+		if fp != want.Fp {
+			return fmt.Errorf("contents of %s changed during synchronization", abs)
+		}
+	}
+	return nil
 }
 
 // CopyFile copies src->dst atomically: data goes to a temp file in the
@@ -87,11 +161,21 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 		return nil, fmt.Errorf("missing detected source fingerprint: %s", srcAbs)
 	}
 	var tmp string
+	ok := false
+	defer func() {
+		if !ok && tmp != "" {
+			dst.RemoveTmp(tmp)
+		}
+	}()
 	if o.Rsync && replica.IsLocal(src) && replica.IsLocal(dst) {
 		// Local fast path: rsync (or copyprog) straight to the temp name.
 		// -L: a `follow`-matched symlink reaches here as File type and
 		// must copy the target's contents (fileinfo.ml follow).
-		tmp = replica.TempName(dst.Canon(), dstAbs)
+		var err error
+		tmp, err = dst.WriteTemp(dstAbs, strings.NewReader(""))
+		if err != nil {
+			return nil, err
+		}
 		args := append(append([]string{"-L"}, o.RsyncArgs...), srcAbs, tmp)
 		cmd := exec.Command(o.RsyncCmd, args...)
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -108,13 +192,6 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 			return nil, err
 		}
 	}
-	// On failure the temp file must not linger.
-	ok := false
-	defer func() {
-		if !ok {
-			dst.RemoveTmp(tmp)
-		}
-	}()
 	// Verification binds both the temporary bytes and the surviving source
 	// to the version approved by reconciliation, including streamed transfers.
 	got, err := dst.Fingerprint(tmp)
@@ -131,14 +208,17 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 	if current != expected {
 		return nil, fmt.Errorf("source %s changed during synchronization", srcAbs)
 	}
-	if _, err := dst.SetProps(tmp, srcInfo.Desc, propOpts(o)); err != nil {
+	properties, options := srcInfo.Desc, propOpts(o)
+	if dstExpected != nil && dstExpected.Typ == core.File && !o.DontChmod {
+		// Unsynchronized bits belong to the existing destination, not to
+		// the newly created temp file or the process umask.
+		properties.Perm = (properties.Perm & o.PS.PermMask) | (dstExpected.Desc.Perm &^ o.PS.PermMask)
+		options.PS.PermMask = 0o7777
+	}
+	if _, err := dst.SetProps(tmp, properties, options); err != nil {
 		return nil, err
 	}
-	// Re-verify destination before replacing it.
-	if _, err := checkNoUpdates(dst, dstAbs, dstExpected); err != nil {
-		return nil, err
-	}
-	if err := dst.Rename(tmp, dstAbs); err != nil {
+	if err := CommitReplacement(dst, tmp, dstAbs, dstExpected); err != nil {
 		return nil, fmt.Errorf("rename over %s: %w", dstAbs, err)
 	}
 	ok = true
@@ -170,18 +250,10 @@ func MkDir(dst replica.Target, dstAbs string, srcInfo *scan.Info, o *Options) (*
 // MkSymlink creates symlink dstAbs -> target atomically.
 func MkSymlink(dst replica.Target, dstAbs, target string, o *Options, dstExpected *scan.Info) (*scan.Info, error) {
 	tmp := replica.TempName(dst.Canon(), dstAbs)
-	dst.RemoveTmp(tmp)
 	if err := dst.Symlink(tmp, target); err != nil {
 		return nil, fmt.Errorf("symlink %s: %w", dstAbs, err)
 	}
-	if _, err := checkNoUpdates(dst, dstAbs, dstExpected); err != nil {
-		dst.RemoveTmp(tmp)
-		return nil, err
-	}
-	// The verified destination makes way for the rename (files ->
-	// unlink; a replaced non-empty dir is removed recursively).
-	dst.RemoveAll(dstAbs)
-	if err := dst.Rename(tmp, dstAbs); err != nil {
+	if err := CommitReplacement(dst, tmp, dstAbs, dstExpected); err != nil {
 		dst.RemoveTmp(tmp)
 		return nil, err
 	}
@@ -191,13 +263,42 @@ func MkSymlink(dst replica.Target, dstAbs, target string, o *Options, dstExpecte
 // Delete removes dstAbs (files/symlinks unlink; dirs recursively),
 // mirroring Os.delete incl. unwritable-directory chmod handling.
 func Delete(dst replica.Target, dstAbs string, o *Options, dstExpected *scan.Info) error {
-	if _, err := checkNoUpdates(dst, dstAbs, dstExpected); err != nil {
+	if _, err := checkNoUpdates(dst, dstAbs, dstExpected, nil); err != nil {
 		return err
 	}
 	return dst.RemoveAll(dstAbs)
 }
 
 // SetProps applies synced props on an unchanged-content path.
-func SetProps(dst replica.Target, dstAbs string, src core.Props, o *Options) (*scan.Info, error) {
-	return dst.SetProps(dstAbs, src, propOpts(o))
+func SetProps(dst replica.Target, dstAbs, path string, src core.Props, o *Options, expected *scan.Info) (*scan.Info, error) {
+	var scanOpt *scan.Options
+	if o != nil && o.Scan != nil {
+		approved := *o.Scan
+		approved.PathPrefix = path
+		scanOpt = &approved
+	}
+	if _, err := checkNoUpdates(dst, dstAbs, expected, scanOpt); err != nil {
+		return nil, err
+	}
+	options := propOpts(o)
+	if expected != nil && expected.Typ == core.Dir {
+		options.PS.Times = false
+	}
+	post, err := dst.SetProps(dstAbs, src, options)
+	if err != nil {
+		return nil, err
+	}
+	// Only metadata was approved. Never archive newly observed content under
+	// the previous digest, including an edit made while applying properties.
+	if expected != nil && expected.Typ == core.File {
+		fp, err := dst.Fingerprint(dstAbs)
+		if err != nil {
+			return nil, err
+		}
+		if post.Typ != core.File || post.Desc.Size != expected.Desc.Size || fp != expected.Fp {
+			return nil, fmt.Errorf("contents of %s changed while applying properties", dstAbs)
+		}
+		post.Fp = fp
+	}
+	return post, nil
 }

@@ -19,7 +19,13 @@ the per-binary root path. Missing reference binary FAILS (no skips).
 seconds) is appended to their snapshot entry — for `-times` checks.
 Always pair with `FileOp.Mtime` so compared mtimes are deterministic.
 
-## Results
+## Latest review validation — 2026-10-17
+
+The final reviewed source at `5f82220be4b8dbf83cfb7bb805b5539e09ae3dd8` passed `go test -count=1 -race -json ./...` and `go vet ./...`: 207 passing test events (including parents), no failures, and four explicitly skipped OpenSSH service tests. All 41 local reference scenarios passed. Both fsnotify and real Watchman 4.9.0 integration tests executed. The actual remote client/server subprocess protocol regression passed; this does not establish authentication through OpenSSH.
+
+All 31 extra review scenarios also matched the reference exit-code sequences and final destination trees. See [REVIEW_FIXES.md](REVIEW_FIXES.md) for the per-issue PR/test index, raw runner output, remaining gaps and the distinction between current and historical SSH results. The milestone remains **partly proven** as a complete port.
+
+## Earlier baseline results
 
 `go test ./test/parity/` — 2026-10-16, **30/30 corpus + 3/3 SSH PASS**
 (all previously recorded FAILs in MISMATCHES.md were fixed; see its
@@ -56,17 +62,17 @@ only.
 | C-DET-5 | fastcheck-off-refingerprint (stealth edit caught, same-content not propagated) | PASS |
 | C-META-2 | times-propagates-mtime (content + props-only mtime, `SnapMtime`) | PASS |
 | C-META-1 | perms-zero-mask (`-perms 0`, chmod not propagated) | PASS |
-| C-META-1 | dontchmod-requires-perms0 (ref: fatal exit 3) | FAIL — MISMATCHES.md |
+| C-META-1 | dontchmod-requires-perms0 (ref: fatal exit 3) | PASS (rerun 2026-10-17) |
 | C-REC-19 | maxsizethreshold-demote (`<=?=>`, exit 1) | PASS |
 | C-REC-19 | nodeletion-b (`-nodeletion @B`, exit 1) | PASS |
-| C-REC-19 | noupdate-b (ref blocks update AND delete; go deletes) | FAIL — MISMATCHES.md |
+| C-REC-19 | noupdate-b (blocks update AND delete) | PASS (rerun 2026-10-17) |
 | C-REC-19 | nocreation-b (`-nocreation @B`, exit 1) | PASS |
-| C-DET-7 | links-false-ignored (ref: silent ignore, exit 0) | FAIL — MISMATCHES.md |
-| C-DET-7 | follow-symlink (ref: syncs target as file) | FAIL — MISMATCHES.md |
+| C-DET-7 | links-false-ignored (ref: silent ignore, exit 0) | PASS (rerun 2026-10-17) |
+| C-DET-7 | follow-symlink (ref: syncs target as file) | PASS (rerun 2026-10-17) |
 | C-DET-8, C-REC-6 | dir-perm-change (`props ----> d`) | PASS |
 | C-REC-17 | force-b (`-force @B`) | PASS |
 | C-REC-17 | prefer-root-b (`-prefer @B`) | PASS |
-| C-XFER-3 | copyonconflict-prefer (`f (conflict_on_<date>)` on loser) | FAIL — MISMATCHES.md |
+| C-XFER-3 | copyonconflict-prefer (`f (conflict_on_<date>)` on loser) | PASS (rerun 2026-10-17) |
 
 ## SSH corpus (`TestSSHCorpus`, `ssh_test.go`)
 
@@ -157,8 +163,64 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 
 ## Review regression evidence
 
-**R01** — TestDirectoryDeletionConflictsWithDescendantChanges (both directions, edits and creations), TestAtomicDirectoryConflictsOnIndependentChildEdits, TestSubtreeConflicts (three live reference scenarios). `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+**R01** — TestDirectoryDeletionConflictsWithDescendantChanges (both directions, edits and creations), TestAtomicDirectoryConflictsOnIndependentChildEdits, TestSubtreeConflicts (three live reference scenarios). `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
 
-**R02** — TestUnreadableRootPreservesReplicaAndArchive with confirmbigdel both enabled and disabled, plus recovery after permissions return. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+**R02** — TestUnreadableRootPreservesReplicaAndArchive with confirmbigdel both enabled and disabled, plus recovery after permissions return. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
 
-**R03** — TestTransferRejectsSourceChangedDuringRead verifies rejection, destination preservation and recovery; complete local/session/parity suite covers rsync and subtree copying. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. SSH/Watchman service integration remains conditional; mock protocol tests are explicit.
+**R03** — TestTransferRejectsSourceChangedDuringRead verifies rejection, destination preservation and recovery; complete local/session/parity suite covers rsync and subtree copying. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R04** — TestDestinationChangesAfterScanArePreserved covers same-length/restored-mtime file edits and edits inside a recursively deleted directory. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R05** — TestMetadataPropagationPreservesConcurrentContent injects edits before and during SetProps and checks content survival plus conflict detection on the next run. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R06** — TestWriteTempRejectsPredictableSymlinkAndKeepsConcurrentCopies and TestServerWriteTempsAreExclusive verify outside-file preservation and independent in-flight transfers. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R07** — TestDeleteUnderUsesLiteralCaseSensitivePaths and TestDeletingWildcardDirectoryPreservesSiblingHistory cover literal prefixes and a deletion/resurrection sequence. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R08** — TestLoadRejectsPathsOutsideRoots and TestTreeRejectsEscapingSubpaths cover parent components, absolute paths, NUL bytes and absence of archive side effects. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R09** — TestInvalidRootPreferencesFailBeforeSynchronization exercises unmatched and ambiguous values for ten preferences and valid force/prefer roots. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R10** — TestEarlyStreamCloseReleasesConnection exercises unread buffered data, a subsequent request and idempotent connection Close without requiring an SSH service. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R11** — TestReversedRootsPreserveDeletionHistory covers reversed runs and reuse of a legacy reverse-order archive, with subsequent repeat runs. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R12** — TestForcedUnchangedSourceUsesActualSnapshot covers forced creation removal, restoration after modification/deletion/chmod, and a subsequent fastcheck=false content edit. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R13** — TestIgnoredParentPreservesDescendantHistory verifies ignore, one-sided edit and unignore without a false conflict. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R14** — TestTypeReplacementsPropagateAndRemainStable covers six type transitions and full-scan repeats; TestFailedDirectoryReplacementPreservesOldDestination injects a failed child transfer. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R15** — TestAbsentRequestedPathsCanBeCreatedAndDeleted covers files/directories and out-of-scope preservation; TestMissingRootStillFails preserves the root-loss guard. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R16** — TestCaseInsensitiveReplicaNames, conflict/collision/subtree/scoped-path regressions and TestCaseInsensitivePaths live reference scenarios cover edits, deletion, case-only rename and filename preservation. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R17** — TestContentReplacementPreservesUnsyncedPermissionBits covers perms=0 and execute-only masks during content replacement. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R18** — TestSetPropsPreservesUnixSpecialBitsAfterOwnership checks sticky directories, setuid files and setgid files with owner/group synchronization enabled. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R19** — TestReadonlyDirectoriesFinalizeAfterChildren covers nested 0555 directories with times=true, stable repeat synchronization and subsequent deletion. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R20** — TestFollowedDestinationUpdatesTargetAndPreservesLink, TestFollowedExternalDirectoryCanBeCopied, wire target round-trip, and TestFollowedDestination live reference parity. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R21** — TestRegularFileRootsConflict and TestRegularFileRootsSynchronizeAndTrackDeletion cover conflicts, initial missing destination, no-op repeat, reverse edit and deletion; missing directory-root regression still passes. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R22** — TestInterruptedTransferTempsNeverSynchronize covers incomplete file and directory transfers while confirming ordinary data still propagates. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R23** — TestFSNotifyRecreatedDirectoryRetainsCoverage waits for re-registration and verifies a new child event after remove/recreate. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R24** — TestWatchmanStartupReportsWatchProjectFailure, TestWatchmanStartupReportsSubscriptionFailure and TestWatchmanStartupPreservesBufferedEvents run a deterministic fake CLI through real subprocess pipes. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R25** — TestWatchmanFreshInstanceAndWarningsRequireRescan and TestWatchmanProtocolErrorReconnects cover empty recrawls and errors on a live stream; real Watchman 4.9.0 watcher and daemon integration also executed. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R26** — TestWatchmanSubscriptionIncludesDirectoriesAndLinks checks actual outbound query semantics and relative roots; TestWatchmanDirectoryAndLinkEvents executes real Watchman creation/deletion notifications for empty directories and dangling links. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R27** — TestConcurrentSSHStderrDiagnostics runs simultaneous writes/reads under the race detector and checks the bounded trailing-data contract. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R28** — TestIntegerLiteralsReachProfileUnchanged and TestIntegerPreferenceLiterals validate accepted/rejected forms and five live reference permission-mask scenarios. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R29** — TestWireErrorsSupportFilesystemPredicates and TestStdioRemoteProtocol run the actual client/server through process pipes, covering chunked transfers, staged directory creation, remote followed targets and ENOENT. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R30** — TestRawSymlinkRootSelectorsRemainEffective covers force plus global/partial noupdate through aliased root arguments. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.
+
+**R31** — TestDuplicateOrderedArchivesFailBeforeChangingFiles verifies fatal detection, unchanged destination and preservation of both databases; single-archive reuse remains covered by R11. `go test -count=1 -race -json ./...` and `go vet ./...` PASS. Service availability for each earlier slice was conditional; the final executed/skip summary is above.

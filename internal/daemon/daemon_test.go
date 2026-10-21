@@ -194,10 +194,6 @@ func TestDaemonStats(t *testing.T) {
 		Debounce: 50 * time.Millisecond,
 	}, mk)
 	waitFor(t, 15*time.Second, func() bool { return fileEq(filepath.Join(rb, "stat.txt"), "data") }, "sync")
-	if code := stop(); code != core.ExitPerfect {
-		t.Fatalf("daemon exit %d; logs:\n%s", code, logs)
-	}
-
 	r1, err := session.ParseRoot(ra)
 	if err != nil {
 		t.Fatal(err)
@@ -211,6 +207,14 @@ func TestDaemonStats(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	waitFor(t, 15*time.Second, func() bool {
+		var n int
+		return db.QueryRow(`SELECT COUNT(*) FROM runs`).Scan(&n) == nil && n > 0
+	}, "completed run statistics")
+	if code := stop(); code != core.ExitPerfect {
+		t.Fatalf("daemon exit %d; logs:\n%s", code, logs)
+	}
+
 	var nRuns, nOps int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM runs`).Scan(&nRuns); err != nil {
 		t.Fatalf("runs query: %v", err)
