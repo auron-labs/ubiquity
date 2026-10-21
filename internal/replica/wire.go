@@ -93,6 +93,7 @@ type WireScanOpts struct {
 	SyncOwner          bool     `json:"syncOwner,omitempty"`
 	SyncGroup          bool     `json:"syncGroup,omitempty"`
 	IgnoreCase         bool     `json:"ignoreCase,omitempty"`
+	PathPrefix         string   `json:"pathPrefix,omitempty"`
 	Ignore             []string `json:"ignore,omitempty"`
 	IgnoreNot          []string `json:"ignorenot,omitempty"`
 	LinksOff           bool     `json:"linksOff,omitempty"`
@@ -139,6 +140,7 @@ func ScanOptsToWire(o *scan.Options) *WireScanOpts {
 		SyncOwner:          o.SyncOwner,
 		SyncGroup:          o.SyncGroup,
 		IgnoreCase:         o.IgnoreCase,
+		PathPrefix:         o.PathPrefix,
 		Ignore:             o.IgnoreSpecs,
 		IgnoreNot:          o.IgnoreNotSpecs,
 		LinksOff:           o.LinksOff,
@@ -159,6 +161,7 @@ func ScanOptsFromWire(w *WireScanOpts) (*scan.Options, error) {
 	o.SyncOwner = w.SyncOwner
 	o.SyncGroup = w.SyncGroup
 	o.IgnoreCase = w.IgnoreCase
+	o.PathPrefix = w.PathPrefix
 	m, err := pred.NewMatcher(w.Ignore, w.IgnoreCase)
 	if err != nil {
 		return nil, err

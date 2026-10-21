@@ -323,6 +323,10 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	opt.IgnoreSpecs = s.Prof.Ignore
 	opt.IgnoreNotSpecs = s.Prof.Ignorenot
 	opt.FollowSpecs = s.Prof.Follow
+	propOpts := *s.Prop
+	propOpts.Scan = opt
+	propSettings := *s
+	propSettings.Prop = &propOpts
 
 	arch1, err := arch.Load(1)
 	if err != nil {
@@ -503,7 +507,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	var skipped, failed, transferred int
 	var totalBytes int64
 	for _, it := range items {
-		res := propagateItem(ctx, s, t1, t2, it, snap1, snap2, arch)
+		res := propagateItem(ctx, &propSettings, t1, t2, it, snap1, snap2, arch)
 		switch {
 		case res.Skipped:
 			skipped++
@@ -738,7 +742,7 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 		return r
 
 	case core.ActSetProps:
-		post, err := prop.SetProps(dstT, dstAbs, srcStatus.Desc, s.Prop, dstInfo)
+		post, err := prop.SetProps(dstT, dstAbs, dstPath, srcStatus.Desc, s.Prop, dstInfo)
 		if err != nil {
 			r.Err = err
 			return r
@@ -907,7 +911,7 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 			return err
 		}
 	}
-	if err := prop.Verify(srcT, srcRoot, srcSnap[dir]); err != nil {
+	if err := prop.Verify(srcT, srcRoot, dir, srcSnap[dir], s.Prop.Scan); err != nil {
 		return err
 	}
 	if err := prop.CommitReplacement(dstT, stage, dstRoot, dstSnap[dstDir]); err != nil {

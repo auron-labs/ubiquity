@@ -198,6 +198,86 @@ func TestDirSubtree(t *testing.T) {
 	}
 }
 
+func TestDirSubtreeHonorsIgnoreAndLinksOff(t *testing.T) {
+	ra, rb, st := setup(t)
+	writeFile(t, filepath.Join(ra, "d/keep"), "included")
+	writeFile(t, filepath.Join(ra, "d/skip.log"), "ignored")
+	if err := os.Symlink("keep", filepath.Join(ra, "d/skip-link")); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runSync(t, ra, rb, st, map[string]string{"ignore": "Name *.log", "links": "false"})
+	if code != core.ExitPerfect {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if got := readFile(t, filepath.Join(rb, "d/keep")); got != "included" {
+		t.Fatalf("keep=%q", got)
+	}
+	for _, name := range []string{"skip.log", "skip-link"} {
+		if _, err := os.Lstat(filepath.Join(rb, "d", name)); !os.IsNotExist(err) {
+			t.Fatalf("excluded path %s was copied", name)
+		}
+	}
+}
+
+func TestDirSubtreeHonorsRootRelativeIgnore(t *testing.T) {
+	ra, rb, st := setup(t)
+	writeFile(t, filepath.Join(ra, "d/keep"), "included")
+	writeFile(t, filepath.Join(ra, "d/skip"), "ignored")
+	code, out := runSync(t, ra, rb, st, map[string]string{"ignore": "Path d/skip"})
+	if code != core.ExitPerfect {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if got := readFile(t, filepath.Join(rb, "d/keep")); got != "included" {
+		t.Fatalf("keep=%q", got)
+	}
+	if _, err := os.Lstat(filepath.Join(rb, "d/skip")); !os.IsNotExist(err) {
+		t.Fatal("root-relative ignored path was copied")
+	}
+}
+
+func TestSetPropsAllowsIgnoredChildren(t *testing.T) {
+	ra, rb, st := setup(t)
+	writeFile(t, filepath.Join(ra, "d/keep"), "included")
+	if code, out := runSync(t, ra, rb, st, nil); code != core.ExitPerfect {
+		t.Fatalf("initial sync exit %d: %s", code, out)
+	}
+	writeFile(t, filepath.Join(ra, "d/skip.log"), "ignored source")
+	writeFile(t, filepath.Join(rb, "d/skip.log"), "ignored destination")
+	if err := os.Chmod(filepath.Join(ra, "d"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runSync(t, ra, rb, st, map[string]string{"ignore": "Name *.log"})
+	if code != core.ExitPerfect {
+		t.Fatalf("metadata sync exit %d: %s", code, out)
+	}
+	info, err := os.Stat(filepath.Join(rb, "d"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o700 {
+		t.Fatalf("directory permissions=%#o, want 0700", got)
+	}
+}
+
+func TestDeleteStillRejectsIgnoredDestinationChildren(t *testing.T) {
+	ra, rb, st := setup(t)
+	writeFile(t, filepath.Join(ra, "d/keep"), "included")
+	if code, out := runSync(t, ra, rb, st, nil); code != core.ExitPerfect {
+		t.Fatalf("initial sync exit %d: %s", code, out)
+	}
+	writeFile(t, filepath.Join(rb, "d/skip.log"), "must survive")
+	if err := os.RemoveAll(filepath.Join(ra, "d")); err != nil {
+		t.Fatal(err)
+	}
+	code, _ := runSync(t, ra, rb, st, map[string]string{"ignore": "Name *.log"})
+	if code == core.ExitPerfect {
+		t.Fatal("deleted destination directory despite an unapproved ignored child")
+	}
+	if got := readFile(t, filepath.Join(rb, "d/skip.log")); got != "must survive" {
+		t.Fatalf("ignored destination data changed: %q", got)
+	}
+}
+
 // Symlinks sync.
 func TestSymlink(t *testing.T) {
 	ra, rb, st := setup(t)
