@@ -9,15 +9,20 @@ import (
 )
 
 // Verify checks an approved snapshot immediately before a destructive action.
-func Verify(target replica.Target, abs string, expected *scan.Info) error {
-	_, err := checkNoUpdates(target, abs, expected)
+func Verify(target replica.Target, abs, path string, expected *scan.Info, scanOpt *scan.Options) error {
+	approved := scan.Options{}
+	if scanOpt != nil {
+		approved = *scanOpt
+	}
+	approved.PathPrefix = path
+	_, err := checkNoUpdates(target, abs, expected, &approved)
 	return err
 }
 
 // CommitReplacement installs a complete staged object. Incompatible types
 // make room by rename, retaining the old object until installation succeeds.
 func CommitReplacement(dst replica.Target, tmp, abs string, expected *scan.Info) error {
-	if err := Verify(dst, abs, expected); err != nil {
+	if _, err := checkNoUpdates(dst, abs, expected, nil); err != nil {
 		return err
 	}
 	staged, err := dst.Lstat(tmp)

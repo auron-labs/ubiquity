@@ -22,6 +22,7 @@ import (
 // Options are the resolved preferences propagation depends on.
 type Options struct {
 	PS        scan.PropsSync
+	Scan      *scan.Options
 	DontChmod bool
 	Rsync     bool   // use rsync executable for file data (local<->local only)
 	RsyncCmd  string // base rsync command ("rsync" or copyprog value)
@@ -52,7 +53,7 @@ func propOpts(o *Options) *replica.PropOpts {
 // delete (files.ml checkNoUpdates). want is what the destination was
 // expected to look like from the scan (nil = expected absent).
 // Returns the destination's *current* props on success.
-func checkNoUpdates(dst replica.Target, abs string, want *scan.Info) (*scan.Info, error) {
+func checkNoUpdates(dst replica.Target, abs string, want *scan.Info, scanOpt *scan.Options) (*scan.Info, error) {
 	curInfo, err := dst.Lstat(abs)
 	if want == nil {
 		if os.IsNotExist(err) {
@@ -89,6 +90,9 @@ func checkNoUpdates(dst replica.Target, abs string, want *scan.Info) (*scan.Info
 		var follow []string
 		for p, inf := range expected {
 			if p != "" && inf.ResolvedPath != "" {
+				if scanOpt != nil && scanOpt.PathPrefix != "" {
+					p = scanOpt.PathPrefix + "/" + p
+				}
 				follow = append(follow, "Regex "+regexp.QuoteMeta(p))
 			}
 		}
@@ -96,7 +100,12 @@ func checkNoUpdates(dst replica.Target, abs string, want *scan.Info) (*scan.Info
 		if err != nil {
 			return nil, err
 		}
-		current, errs, err := dst.TreeAt(abs, &scan.Options{SyncOwner: true, SyncGroup: true, Follow: matcher, FollowSpecs: follow})
+		approved := &scan.Options{SyncOwner: true, SyncGroup: true, Follow: matcher, FollowSpecs: follow}
+		if scanOpt != nil {
+			*approved = *scanOpt
+			approved.Follow, approved.FollowSpecs = matcher, follow
+		}
+		current, errs, err := dst.TreeAt(abs, approved)
 		if err != nil {
 			return nil, err
 		}
@@ -254,15 +263,21 @@ func MkSymlink(dst replica.Target, dstAbs, target string, o *Options, dstExpecte
 // Delete removes dstAbs (files/symlinks unlink; dirs recursively),
 // mirroring Os.delete incl. unwritable-directory chmod handling.
 func Delete(dst replica.Target, dstAbs string, o *Options, dstExpected *scan.Info) error {
-	if _, err := checkNoUpdates(dst, dstAbs, dstExpected); err != nil {
+	if _, err := checkNoUpdates(dst, dstAbs, dstExpected, nil); err != nil {
 		return err
 	}
 	return dst.RemoveAll(dstAbs)
 }
 
 // SetProps applies synced props on an unchanged-content path.
-func SetProps(dst replica.Target, dstAbs string, src core.Props, o *Options, expected *scan.Info) (*scan.Info, error) {
-	if _, err := checkNoUpdates(dst, dstAbs, expected); err != nil {
+func SetProps(dst replica.Target, dstAbs, path string, src core.Props, o *Options, expected *scan.Info) (*scan.Info, error) {
+	var scanOpt *scan.Options
+	if o != nil && o.Scan != nil {
+		approved := *o.Scan
+		approved.PathPrefix = path
+		scanOpt = &approved
+	}
+	if _, err := checkNoUpdates(dst, dstAbs, expected, scanOpt); err != nil {
 		return nil, err
 	}
 	options := propOpts(o)
