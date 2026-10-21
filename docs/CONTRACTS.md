@@ -247,7 +247,7 @@ remote command is not renamed.
 | D-11 | remote copy via rsync algorithm over marshalled protocol | chunked base64 file transfer (256KiB frames); `rsync` pref applies only local↔local |
 | D-6 | `-repeat` loops in-process | foreground daemon loop (plan §6): immediate sync, then serialized runs triggered by watcher notifications (debounced), `repeat` poll, `watchScanInterval` rescan; events schedule scans only |
 | D-7 | — | new prefs: `daemon`, `watchBackend` ("fsnotify"\|"watchman"\|"none"), `watchScanInterval` (camelCase signals "new"; CLI also accepts lowercase spellings) |
-| D-8 | Unison temp-file name `.unison.<n>.unison.tmp` | same convention + FNV hash suffix for long names |
+| D-8 | Unison temp-file name `.unison.<n>.unison.tmp` | same convention with an unpredictable random suffix; exclusively created |
 
 ## 9. `.prf` → Pkl mapping
 
@@ -273,3 +273,59 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 **R02** — C-DET-12/C-REC-21: root scan errors cover the entire replica, preserve unknown descendants and archive rows, and never count as evidence of an emptied root.
 
 **R03** — C-PROP-1/4: verify temporary content and the surviving source against the detected fingerprint before rename; archive subtree copies using that same verified version.
+
+**R04** — C-PROP-1/5: destructive operations compare file fingerprints and every scanned descendant, so preserved size/mtime/inode and unchanged directory metadata cannot conceal concurrent edits.
+
+**R05** — C-PROP-4: metadata-only actions verify the expected destination before changing properties and verify its content again before advancing archive state.
+
+**R06** — C-PROP-1/6: local and server streams exclusively create random-suffixed temps; rsync reserves one first; symlink creation does not unlink a pre-existing temp; failed transfers clean up reserved temps.
+
+**R07** — C-DET-1/C-PROP-5: archive subtree deletion matches literal path components, including SQL wildcard characters, Unicode and case, and affects only the selected replica.
+
+**R08** — C-DET-10: path preferences must be root-relative and contain no parent components; validate both profile loading and direct local/remote scan requests before filesystem access.
+
+**R09** — C-REC-17/18/19: all global and partial direction/cancellation values must uniquely identify a root, with keyword and time requirements validated before scanning, even for unmatched patterns.
+
+**R10** — C-XFER-2: early stream close kills the incomplete protocol session and releases its mutex, allowing failed requests and connection cleanup to finish.
+
+**R11** — C-DET-1: root-pair archive identity is order-independent; legacy ordered archives are reused and replica rows map to the current argument order without changing display directions.
+
+**R12** — C-REC-17/C-PROP-2/4: force can select an absent or unchanged source; choose deletion by source type and archive its actual detected digest and metadata rather than an absent update item.
+
+**R13** — C-DET-9: archive scope excludes every descendant of an ignored ancestor, including explicit subpath scans; ignorenot cannot rescue a child of an unvisited parent.
+
+**R14** — C-PROP-1/3/4/5: build directory replacements completely before changing the destination, verify both snapshots, retain incompatible old types through rename, and advance subtree archives only after installation.
+
+**R15** — C-DET-2/10: an absent requested file/directory is eligible for creation/deletion; missing roots and present dangling followed links remain scan failures.
+
+**R16** — C-DET-9/10/C-REC-1/13: ignorecase pairs logical names across replicas while preserving physical path spelling, case-only rename history and scoped scans; local name collisions cover their complete subtrees.
+
+**R17** — C-META-1: replacement-file permissions merge synced source bits with the previous destination's unsynced bits, independently of the temporary file creation mode and umask.
+
+**R18** — C-META-1/3: translate Unix sticky/setuid/setgid bits into Go FileMode flags, and apply chmod after ownership so chown cannot clear requested set-id bits.
+
+**R19** — C-PROP-3/5/C-META-2: build children before making directories read-only, finalize deepest-first, keep modification-time synchronization file-only, and temporarily permit removal of read-only directory contents.
+
+**R20** — C-DET-7/C-PROP-1: carry explicitly followed physical targets across the wire, propagate into those targets, and verify complete followed subtrees without changing user path-containment rules.
+
+**R21** — C-CLI-7/C-DET-2: retain the empty-path node for file-root pairs, allow file-root creation/deletion, preserve missing-directory-root protection and apply confirmbigdel only to directories.
+
+**R22** — C-PROP-6/C-DET-9: transfer temps and their descendants never authorize user-file reconciliation, regardless of age or archive scope; scanning and watchers share the naming convention.
+
+**R23** — Plan section 6: removing or renaming a watched directory invalidates its cached subtree and descriptors; a later directory at the same path must register fresh recursive watches.
+
+**R24** — Plan section 6: Watchman startup waits for watch-project and subscribe acknowledgement, reports actionable errors synchronously, bounds startup/reconnect attempts and preserves buffered notifications using one decoder.
+
+**R25** — Plan section 6: fresh-instance/recrawl warnings emit Stale even with no files; protocol errors terminate the stream and reconnect; stderr diagnostics never contaminate JSON responses.
+
+**R26** — Plan section 6/C-DET-7/8: Watchman events cover regular files, directories and symbolic links, retain returned watch/relative roots, and exclude transfer temp basenames at every depth.
+
+**R27** — C-XFER-2: subprocess stderr writes and transport-error snapshots share a mutex, while diagnostics retain only the configured trailing byte count.
+
+**R28** — C-CLI-2/3: flags and profile overrides share integer parsing for decimal/leading-zero decimal, explicit octal/hex/binary, signs and OCaml-style underscores; malformed literals fail during argument parsing.
+
+**R29** — C-XFER-2: ENOENT/EACCES remote responses support both standard filesystem predicates and errors.Is while preserving diagnostics.
+
+**R30** — C-REC-17/18/19: valid raw root spellings, including symlink aliases, identify the same replica for direction validation and global/partial cancellation as their canonical paths.
+
+**R31** — C-DET-1/C-PROP-4: if older builds created independent archives for both root orders, preserve both and fail before modifying replicas instead of silently selecting a potentially stale history.

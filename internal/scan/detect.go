@@ -18,7 +18,8 @@ type Result struct {
 	Updates map[string]*core.UpdateItem
 	// ArchFix holds archive rows to write without propagation
 	// (mtime/ctime refresh for unchanged files; update.ml optArch).
-	ArchFix map[string]*state.Entry
+	ArchFix    map[string]*state.Entry
+	ArchDelete []string
 	// Snap is the raw scan snapshot (needed by propagation to know
 	// destination-side state and by archive writes for copied paths).
 	Snap map[string]*Info
@@ -77,8 +78,8 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 		// ignored paths, are preserved untouched (update.ml:1947:
 		// ignored paths keep their archive entries).
 		for _, sp := range subpaths {
-			if core.Under(p, sp) {
-				if ignored(opt, p) {
+			if core.UnderFold(p, sp, opt.IgnoreCase) {
+				if ignoredPath(opt, p) {
 					return false
 				}
 				// links=false skips symlinks without removing their
@@ -90,6 +91,39 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 			}
 		}
 		return false
+	}
+	// Case-only renames retain identity under ignorecase. Migrate the
+	// replica's archive spelling without losing its common content version.
+	archiveCollisions := map[string]bool{}
+	if opt.IgnoreCase {
+		snapNames, counts := map[string]string{}, map[string]int{}
+		for p := range snap {
+			k := strings.ToLower(p)
+			snapNames[k] = p
+			counts[k]++
+		}
+		archCounts := map[string]int{}
+		for p := range arch {
+			archCounts[strings.ToLower(p)]++
+		}
+		copyArch := make(map[string]*state.Entry, len(arch))
+		for old, e := range arch {
+			key := strings.ToLower(old)
+			p, found := snapNames[key]
+			if archCounts[key] > 1 {
+				archiveCollisions[key] = true
+			}
+			if found && counts[key] == 1 && archCounts[key] == 1 && p != old && inScope(p) {
+				entry := *e
+				entry.Path = p
+				copyArch[p] = &entry
+				r.ArchFix[p] = &entry
+				r.ArchDelete = append(r.ArchDelete, old)
+			} else {
+				copyArch[old] = e
+			}
+		}
+		arch = copyArch
 	}
 	// Paths under a directory that errored during the scan are out of
 	// scope: their state is unknown, so archive rows are preserved and
@@ -133,10 +167,14 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 	})
 
 	for _, p := range sorted {
-		if p == "" && scanErrs[p] == nil {
+		if p == "" && !opt.TrackRoot && scanErrs[p] == nil {
 			// The root itself: props changes at the root are not
 			// propagated (it exists on both sides by definition);
 			// its archive entry is still maintained.
+			continue
+		}
+		if archiveCollisions[strings.ToLower(p)] {
+			r.Updates[p] = &core.UpdateItem{Kind: core.UIError, Err: "case-insensitive archive path collision"}
 			continue
 		}
 		inf, ok := snap[p]
@@ -182,6 +220,19 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 				inf.Fp = ui.New.Fp
 			} else if archE != nil {
 				inf.Fp = archE.Fp
+			}
+		}
+	}
+	// Keep a tree view of the approved snapshot for recursive verification.
+	for _, inf := range snap {
+		if inf.Typ == core.Dir {
+			inf.Children = make(map[string]*Info)
+		}
+	}
+	for p, inf := range snap {
+		if p != "" {
+			if parent := snap[core.Parent(p)]; parent != nil && parent.Typ == core.Dir {
+				parent.Children[filepath.Base(p)] = inf
 			}
 		}
 	}
@@ -279,7 +330,7 @@ func detectChange(root, p string, inf *Info, archE *state.Entry, fastCheck, time
 	case core.File:
 		return detectFile(root, p, inf, archE, fastCheck, timesSynced, scanStart, opt, ps)
 	case core.Dir:
-		same := ps.Similar(inf.Desc, archE.Desc)
+		same := ps.SimilarDir(inf.Desc, archE.Desc)
 		pc := core.PropsSame
 		if !same {
 			pc = core.PropsUpdated
@@ -363,3 +414,6 @@ func detectFile(root, p string, inf *Info, archE *state.Entry, fastCheck, timesS
 		Prev: core.PrevFile, PrevDesc: archE.Desc, PrevFp: archE.Fp, PrevStamp: archE.StampKind, PrevStampVal: archE.StampVal,
 	}, nil
 }
+
+// SimilarDir compares directory properties; modification times are file-only.
+func (ps PropsSync) SimilarDir(a, b core.Props) bool { ps.Times = false; return ps.Similar(a, b) }

@@ -20,28 +20,30 @@ import (
 
 // Roots supplies root matching for force/prefer specs.
 type Roots struct {
+	Raw1, Raw2   string // exact user-facing root spellings
 	Root1, Root2 string // canonical root strings
 	Host1, Host2 string // remote hostnames ("" for local)
 }
 
 // Options are the resolved preferences reconciliation depends on.
 type Options struct {
-	PS                scan.PropsSync
-	Atomic            *pred.Matcher
-	Merge             *pred.Matcher // PATHSPEC -> merge cmd
-	Force             string
-	Prefer            string
-	ForcePartial      *pred.Matcher // PATHSPEC -> root spec
-	PreferPartial     *pred.Matcher
-	NoDeletion        []string
-	NoUpdate          []string
-	NoCreation        []string
-	NoDeletionPartial *pred.Matcher // PATHSPEC -> root spec
-	NoUpdatePartial   *pred.Matcher
-	NoCreationPartial *pred.Matcher
-	MaxSizeThreshold  int64 // KiB; <0 = unlimited
-	IgnoreCase        bool
-	Root              Roots
+	Snapshot1, Snapshot2 map[string]*scan.Info
+	PS                   scan.PropsSync
+	Atomic               *pred.Matcher
+	Merge                *pred.Matcher // PATHSPEC -> merge cmd
+	Force                string
+	Prefer               string
+	ForcePartial         *pred.Matcher // PATHSPEC -> root spec
+	PreferPartial        *pred.Matcher
+	NoDeletion           []string
+	NoUpdate             []string
+	NoCreation           []string
+	NoDeletionPartial    *pred.Matcher // PATHSPEC -> root spec
+	NoUpdatePartial      *pred.Matcher
+	NoCreationPartial    *pred.Matcher
+	MaxSizeThreshold     int64 // KiB; <0 = unlimited
+	IgnoreCase           bool
+	Root                 Roots
 	// EmptiedBy reports whether path p is now empty-or-absent on the
 	// given side (recon.ml dangerousPath / emptied).
 	NowEmpty1, NowEmpty2 map[string]bool
@@ -49,8 +51,9 @@ type Options struct {
 
 // Out is the reconcile output.
 type Out struct {
-	Items []core.ReconItem
-	Equal []string // paths marked equal on both sides (archive update)
+	Paths1, Paths2 map[string]string
+	Items          []core.ReconItem
+	Equal          []string // paths marked equal on both sides (archive update)
 }
 
 func isDirUpdateWithPrevDir(ui *core.UpdateItem) bool {
@@ -153,6 +156,9 @@ func oneSided(path string, ui *core.UpdateItem, dir core.Direction) core.ReconIt
 // snap1/snap2: the scans (for Empty flags on dirs).
 func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Out {
 	out := &Out{}
+	if opt.IgnoreCase {
+		updates1, updates2, out.Paths1, out.Paths2 = pairCaseInsensitive(updates1, updates2, opt)
+	}
 	paths := map[string]bool{}
 	for p := range updates1 {
 		paths[p] = true
@@ -171,7 +177,7 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 	var covered []string // ancestor prefixes emitting covering items
 	isCovered := func(p string) bool {
 		for _, c := range covered {
-			if c == "" || strings.HasPrefix(p, c+"/") {
+			if c == "" || p != c && core.UnderFold(p, c, opt.IgnoreCase) {
 				return true
 			}
 		}
@@ -250,7 +256,7 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 			if c1.PermChg == core.PropsSame && c2.PermChg == core.PropsSame {
 				continue // children handled independently
 			}
-			if opt.PS.Similar(c1.Desc, c2.Desc) {
+			if opt.PS.SimilarDir(c1.Desc, c2.Desc) {
 				out.Equal = append(out.Equal, p)
 				continue
 			}
@@ -309,6 +315,10 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 		cover(p)
 	}
 
+	for i := range out.Items {
+		out.Items[i].Path1 = out.Path(1, out.Items[i].Path)
+		out.Items[i].Path2 = out.Path(2, out.Items[i].Path)
+	}
 	// Direction overrides: force/prefer then partials, then cancels.
 	applyOverrides(out.Items, opt)
 	return out
@@ -424,15 +434,17 @@ func root2direction(spec string, r Roots) int {
 	case "":
 		return dNone
 	}
-	if spec == r.Root1 {
+	if spec == r.Root1 || spec == r.Raw1 {
 		return dR1toR2
 	}
-	if spec == r.Root2 {
+	if spec == r.Root2 || spec == r.Raw2 {
 		return dR2toR1
 	}
 	m1 := strings.HasPrefix(r.Root1, spec) || strings.HasSuffix(r.Root1, spec) ||
+		(r.Raw1 != "" && (strings.HasPrefix(r.Raw1, spec) || strings.HasSuffix(r.Raw1, spec))) ||
 		(r.Host1 != "" && strings.HasPrefix(r.Host1, spec))
 	m2 := strings.HasPrefix(r.Root2, spec) || strings.HasSuffix(r.Root2, spec) ||
+		(r.Raw2 != "" && (strings.HasPrefix(r.Raw2, spec) || strings.HasSuffix(r.Raw2, spec))) ||
 		(r.Host2 != "" && strings.HasPrefix(r.Host2, spec))
 	switch {
 	case m1 && !m2:
@@ -470,7 +482,7 @@ func shouldCancel(ri *core.ReconItem, opt *Options) string {
 			if s == "true" {
 				return true
 			}
-			if s == root || strings.HasPrefix(root, s) || strings.HasSuffix(root, s) {
+			if matchesRoot(s, root, opt) {
 				return true
 			}
 		}
@@ -513,8 +525,7 @@ func partialMatch(m *pred.Matcher, path, dstRoot string, opt *Options) bool {
 	if !ok {
 		return false
 	}
-	return v == "true" || v == dstRoot ||
-		strings.HasPrefix(dstRoot, v) || strings.HasSuffix(dstRoot, v)
+	return v == "true" || matchesRoot(v, dstRoot, opt)
 }
 
 // DangerousPaths implements recon.ml dangerousPath at sync-path
@@ -530,4 +541,69 @@ func DangerousPaths(subpaths []string, has1, has2 func(string) bool) []string {
 		}
 	}
 	return res
+}
+
+// ValidateOptions rejects preferences before scanning or propagating any path.
+func ValidateOptions(opt *Options) error {
+	check := func(name, value string, explicit bool) error {
+		if value == "" {
+			return nil
+		}
+		if explicit && value == "true" {
+			return nil
+		}
+		direction := root2direction(value, opt.Root)
+		if direction == 0 {
+			return fmt.Errorf("argument to preference %q: %q does not uniquely identify a root", name, value)
+		}
+		if value == "older" || value == "newer" {
+			if explicit {
+				return fmt.Errorf("preference %q requires an explicit root, not %q", name, value)
+			}
+			if !opt.PS.Times {
+				return fmt.Errorf("%s=%s requires times=true", name, value)
+			}
+		}
+		return nil
+	}
+	for _, pref := range []struct{ name, value string }{{"force", opt.Force}, {"prefer", opt.Prefer}} {
+		if err := check(pref.name, pref.value, false); err != nil {
+			return err
+		}
+	}
+	for _, pref := range []struct {
+		name     string
+		matcher  *pred.Matcher
+		explicit bool
+	}{
+		{"forcepartial", opt.ForcePartial, false}, {"preferpartial", opt.PreferPartial, false},
+		{"nodeletionpartial", opt.NoDeletionPartial, true}, {"noupdatepartial", opt.NoUpdatePartial, true}, {"nocreationpartial", opt.NoCreationPartial, true},
+	} {
+		for _, value := range pref.matcher.Values() {
+			if err := check(pref.name, value, pref.explicit); err != nil {
+				return err
+			}
+		}
+	}
+	for _, pref := range []struct {
+		name   string
+		values []string
+	}{{"nodeletion", opt.NoDeletion}, {"noupdate", opt.NoUpdate}, {"nocreation", opt.NoCreation}} {
+		for _, value := range pref.values {
+			if err := check(pref.name, value, true); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func matchesRoot(spec, root string, opt *Options) bool {
+	switch root2direction(spec, opt.Root) {
+	case 1:
+		return root == opt.Root.Root1
+	case 2:
+		return root == opt.Root.Root2
+	}
+	return false
 }

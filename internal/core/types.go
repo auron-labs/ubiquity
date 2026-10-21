@@ -10,10 +10,10 @@ package core
 type Type int
 
 const (
-	Absent   Type = iota // path refers to nothing
-	File                 // ordinary file
-	Dir                  // directory
-	Symlink              // symbolic link
+	Absent  Type = iota // path refers to nothing
+	File                // ordinary file
+	Dir                 // directory
+	Symlink             // symbolic link
 )
 
 func (t Type) String() string {
@@ -34,9 +34,9 @@ func (t Type) String() string {
 type StampKind int
 
 const (
-	StampNoStamp  StampKind = iota // no inode info available
-	StampInode                     // inode number
-	StampRescan                    // previous transfer failed: always rescan
+	StampNoStamp StampKind = iota // no inode info available
+	StampInode                    // inode number
+	StampRescan                   // previous transfer failed: always rescan
 )
 
 // Fingerprint is the content digest stored in the archive.
@@ -65,7 +65,7 @@ type PermChange int
 
 const (
 	PropsSame    PermChange = iota
-	PropsUpdated             // directory/file props changed
+	PropsUpdated            // directory/file props changed
 )
 
 // ChangeKind records how file contents changed relative to the archive
@@ -81,14 +81,14 @@ const (
 // (Common.updateContent).
 type Content struct {
 	Typ      Type
-	Desc     Props        // current props (File/Dir); dummy for Symlink/Absent
-	Change   ChangeKind   // files only
-	Fp       Fingerprint  // files only
-	Stamp    StampKind    // files only
-	StampVal int64        // inode when Stamp==StampInode
-	PermChg  PermChange   // dirs only
-	Empty    bool         // dirs only: directory is now empty
-	LinkText string       // symlinks only
+	Desc     Props       // current props (File/Dir); dummy for Symlink/Absent
+	Change   ChangeKind  // files only
+	Fp       Fingerprint // files only
+	Stamp    StampKind   // files only
+	StampVal int64       // inode when Stamp==StampInode
+	PermChg  PermChange  // dirs only
+	Empty    bool        // dirs only: directory is now empty
+	LinkText string      // symlinks only
 }
 
 // PrevKind summarizes the archive state a change was computed against
@@ -96,7 +96,7 @@ type Content struct {
 type PrevKind int
 
 const (
-	PrevNew     PrevKind = iota // no archive entry
+	PrevNew PrevKind = iota // no archive entry
 	PrevFile
 	PrevDir
 	PrevSymlink
@@ -105,13 +105,13 @@ const (
 // UpdateItem is one replica's detected update at a path
 // (Common.updateItem). Kind=Error carries Err.
 type UpdateItem struct {
-	Kind     UIKind
-	Err      string
-	New      Content
-	Prev     PrevKind
-	PrevDesc Props       // previous props for UI/archive use
-	PrevFp   Fingerprint // previous fingerprint (PrevFile)
-	PrevStamp StampKind
+	Kind         UIKind
+	Err          string
+	New          Content
+	Prev         PrevKind
+	PrevDesc     Props       // previous props for UI/archive use
+	PrevFp       Fingerprint // previous fingerprint (PrevFile)
+	PrevStamp    StampKind
 	PrevStampVal int64
 }
 
@@ -157,6 +157,7 @@ type ReplicaContent struct {
 // ReconItem is one reconcile result (Common.reconItem).
 // Problem is set when update detection hit an error on one side.
 type ReconItem struct {
+	Path1, Path2     string // physical root-relative names; Path is the display name
 	Path             string
 	Problem          string // non-empty => Problem
 	Rc1, Rc2         ReplicaContent
@@ -174,10 +175,10 @@ func (r *ReconItem) IsDifferent() bool { return r.Problem == "" }
 type ActionKind int
 
 const (
-	ActNothing    ActionKind = iota
-	ActCopy                  // file/dir/symlink content copy (incl. props)
-	ActDelete                // delete on destination
-	ActSetProps              // only metadata differs: set props on destination
+	ActNothing  ActionKind = iota
+	ActCopy                // file/dir/symlink content copy (incl. props)
+	ActDelete              // delete on destination
+	ActSetProps            // only metadata differs: set props on destination
 )
 
 type Action struct {
@@ -192,9 +193,20 @@ type Action struct {
 
 // Exit codes (uicommon.ml: perfectExit/skippyExit/failedExit/fatalExit).
 const (
-	ExitPerfect = 0 // everything's okay
-	ExitSkippy  = 1 // some items skipped, no failure
-	ExitFailed  = 2 // non-fatal failure
-	ExitFatal   = 3 // fatal failure
+	ExitPerfect  = 0 // everything's okay
+	ExitSkippy   = 1 // some items skipped, no failure
+	ExitFailed   = 2 // non-fatal failure
+	ExitFatal    = 3 // fatal failure
 	ExitNoStdout = 37
 )
+
+func (r ReconItem) PathFor(side int) string {
+	p := r.Path1
+	if side == 2 {
+		p = r.Path2
+	}
+	if p == "" && r.Path != "" {
+		return r.Path
+	}
+	return p
+}

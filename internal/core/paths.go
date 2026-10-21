@@ -1,6 +1,10 @@
 package core
 
-import "strings"
+import (
+	"fmt"
+	"path"
+	"strings"
+)
 
 // Paths are root-relative, '/'-separated; the root itself is "".
 // (Equivalent to Unison's Path.t / Path.local, flattened to a string.)
@@ -44,4 +48,36 @@ func Parent(p string) string {
 // Under reports whether p is at-or-below dir (dir="" means everywhere).
 func Under(p, dir string) bool {
 	return dir == "" || p == dir || strings.HasPrefix(p, dir+"/")
+}
+
+// NormalizePath accepts only root-relative paths without parent references.
+// Reject before cleaning so d/../f cannot hide an invalid component.
+func NormalizePath(p string) (string, error) {
+	if path.IsAbs(p) || strings.ContainsRune(p, 0) {
+		return "", fmt.Errorf("invalid root-relative path %q", p)
+	}
+	for _, part := range strings.Split(p, "/") {
+		if part == ".." {
+			return "", fmt.Errorf("reference to parent directory '..' not allowed in path %q", p)
+		}
+	}
+	p = path.Clean(p)
+	if p == "." {
+		p = ""
+	}
+	return p, nil
+}
+
+// UnderFold is Under using the configured filename comparison.
+func UnderFold(p, dir string, fold bool) bool {
+	if fold {
+		p, dir = strings.ToLower(p), strings.ToLower(dir)
+	}
+	return Under(p, dir)
+}
+
+// IsTempName recognizes transfer files and staged/retained directories.
+func IsTempName(name string) bool {
+	base := path.Base(name)
+	return strings.HasPrefix(base, ".unison.") && strings.HasSuffix(base, ".unison.tmp")
 }

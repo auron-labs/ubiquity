@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -19,11 +20,14 @@ import (
 
 // Options controls scanning (resolved preferences).
 type Options struct {
+	TrackRoot          bool   // regular-file root pairs retain the empty-path node
+	AllowMissingRoot   bool   // only established file-root pairs may be absent
 	IgnoreInodeNumbers bool   // ignoreinodenumbers
 	Perms              uint32 // perms mask
 	SyncOwner          bool
 	SyncGroup          bool
 	IgnoreCase         bool
+	PathPrefix         string        // root-relative path when scanning a subtree for verification
 	Ignore             *pred.Matcher // ignore set (compiled)
 	IgnoreNot          *pred.Matcher // ignorenot set (compiled)
 	// IgnoreSpecs/IgnoreNotSpecs carry the raw PATHSPEC strings so a
@@ -53,6 +57,9 @@ func fingerprintFor(opt *Options, abs string) (core.Fingerprint, error) {
 
 // Info is the scanned state of one path (Fileinfo.t subset).
 type Info struct {
+	ResolvedPath string // physical target when this entry was explicitly followed
+	// Children retains the complete scanned subtree for destructive-operation checks.
+	Children map[string]*Info
 	// Fp is the content version established by detection, never a fresh post-copy digest.
 	Fp   core.Fingerprint
 	Typ  core.Type
@@ -74,13 +81,19 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 	}
 	// fileinfo.ml: `follow` turns the lstat into a stat of the target
 	// (dangling/looping targets surface as per-path errors).
+	resolved := ""
 	if st.Mode&syscall.S_IFMT == syscall.S_IFLNK && opt != nil &&
 		opt.Follow != nil && opt.Follow.Test(rel) {
 		if err := syscall.Stat(abs, &st); err != nil {
 			return nil, err
 		}
+		var err error
+		resolved, err = filepath.EvalSymlinks(abs)
+		if err != nil {
+			return nil, err
+		}
 	}
-	inf := &Info{Desc: core.Props{
+	inf := &Info{ResolvedPath: resolved, Desc: core.Props{
 		Mtime: st.Mtim.Sec*1e9 + st.Mtim.Nsec,
 		Ctime: st.Ctim.Sec*1e9 + st.Ctim.Nsec,
 		// Inode masked to 30 bits as in fileinfo.ml:163
@@ -143,6 +156,25 @@ func ignored(opt *Options, path string) bool {
 	return pred.Ignored(opt.Ignore, opt.IgnoreNot, path)
 }
 
+func prefixedPath(opt *Options, path string) string {
+	if opt != nil && opt.PathPrefix != "" && path != "" {
+		return opt.PathPrefix + "/" + path
+	}
+	return path
+}
+
+// ignoredPath includes ancestors: ignorenot cannot rescue a child beneath
+// a directory the traversal never entered.
+func ignoredPath(opt *Options, p string) bool {
+	for p != "" {
+		if core.IsTempName(p) || ignored(opt, p) {
+			return true
+		}
+		p = core.Parent(p)
+	}
+	return false
+}
+
 // Tree scans root (a local absolute path) restricted to the given
 // subpaths (empty or [""] means the whole root). Returns per-path Info
 // for every visited path including "" (the root itself), and per-path
@@ -154,8 +186,23 @@ func Tree(root string, subpaths []string, opt *Options) (map[string]*Info, map[s
 		subpaths = []string{""}
 	}
 	for _, sp := range subpaths {
+		var err error
+		sp, err = core.NormalizePath(sp)
+		if err != nil {
+			return nil, nil, err
+		}
+		if opt.IgnoreCase {
+			sp, err = caseSubpath(root, sp)
+			if err != nil {
+				errs[sp] = err
+				continue
+			}
+		}
+		if ignoredPath(opt, prefixedPath(opt, sp)) {
+			continue
+		}
 		abs := filepath.Join(root, filepath.FromSlash(sp))
-		err := treeInto(res, errs, abs, sp, opt)
+		err = treeInto(res, errs, abs, sp, opt)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -164,10 +211,21 @@ func Tree(root string, subpaths []string, opt *Options) (map[string]*Info, map[s
 }
 
 func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt *Options) error {
-	inf, err := lstatInfo(abs, rel, opt)
+	inf, err := lstatInfo(abs, prefixedPath(opt, rel), opt)
 	if err != nil {
 		if os.IsNotExist(err) && rel == "" {
+			if opt.AllowMissingRoot {
+				return nil
+			}
 			return fmt.Errorf("root %s does not exist", abs)
+		}
+		if os.IsNotExist(err) && rel != "" {
+			// A genuinely absent subpath is a creation/deletion input, not
+			// a scan failure. A present dangling followed link stays an error.
+			var st syscall.Stat_t
+			if statErr := syscall.Lstat(abs, &st); os.IsNotExist(statErr) {
+				return nil
+			}
 		}
 		if inf != nil {
 			res[rel] = inf
@@ -195,7 +253,7 @@ func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt 
 		if rel != "" {
 			child = rel + "/" + name
 		}
-		if ignored(opt, child) {
+		if core.IsTempName(child) || ignored(opt, prefixedPath(opt, child)) {
 			continue
 		}
 		if err := treeInto(res, errs, filepath.Join(abs, name), child, opt); err != nil {
@@ -276,4 +334,37 @@ func DataClearlyUnchanged(fastCheck bool, timesSynced bool, scanStart time.Time,
 	default:
 		return true
 	}
+}
+
+// caseSubpath resolves user-requested path spelling on case-sensitive hosts.
+func caseSubpath(root, subpath string) (string, error) {
+	if subpath == "" {
+		return "", nil
+	}
+	parts := strings.Split(subpath, "/")
+	actual := []string{}
+	for i, part := range parts {
+		entries, err := os.ReadDir(filepath.Join(append([]string{root}, actual...)...))
+		if err != nil {
+			p := strings.Join(append(actual, parts[i:]...), "/")
+			if os.IsNotExist(err) {
+				return p, nil
+			}
+			return p, err
+		}
+		match := ""
+		for _, entry := range entries {
+			if strings.ToLower(entry.Name()) == strings.ToLower(part) {
+				if match != "" {
+					return subpath, fmt.Errorf("case-insensitive filename collision at %s", part)
+				}
+				match = entry.Name()
+			}
+		}
+		if match == "" {
+			return strings.Join(append(actual, parts[i:]...), "/"), nil
+		}
+		actual = append(actual, match)
+	}
+	return strings.Join(actual, "/"), nil
 }

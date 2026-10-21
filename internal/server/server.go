@@ -49,9 +49,9 @@ func Run(r io.Reader, w io.Writer, errw io.Writer) int {
 
 // srv holds the per-connection serving state.
 type srv struct {
-	dec  *json.Decoder
-	enc  *json.Encoder
-	errw io.Writer
+	dec   *json.Decoder
+	enc   *json.Encoder
+	errw  io.Writer
 	local *replica.Local
 }
 
@@ -215,7 +215,7 @@ func (s *srv) serveReadFile(req *replica.WireRequest) {
 // frame that started the op is req; following frames are read here.
 func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 	tmp := replica.TempName(first.Scope, first.Dst)
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if err != nil {
 		// Drain remaining frames best-effort, then report.
 		s.drainWriteTemp(first)
