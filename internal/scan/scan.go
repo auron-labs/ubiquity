@@ -27,6 +27,7 @@ type Options struct {
 	SyncOwner          bool
 	SyncGroup          bool
 	IgnoreCase         bool
+	PathPrefix         string        // root-relative path when scanning a subtree for verification
 	Ignore             *pred.Matcher // ignore set (compiled)
 	IgnoreNot          *pred.Matcher // ignorenot set (compiled)
 	// IgnoreSpecs/IgnoreNotSpecs carry the raw PATHSPEC strings so a
@@ -155,6 +156,13 @@ func ignored(opt *Options, path string) bool {
 	return pred.Ignored(opt.Ignore, opt.IgnoreNot, path)
 }
 
+func prefixedPath(opt *Options, path string) string {
+	if opt != nil && opt.PathPrefix != "" && path != "" {
+		return opt.PathPrefix + "/" + path
+	}
+	return path
+}
+
 // ignoredPath includes ancestors: ignorenot cannot rescue a child beneath
 // a directory the traversal never entered.
 func ignoredPath(opt *Options, p string) bool {
@@ -190,7 +198,7 @@ func Tree(root string, subpaths []string, opt *Options) (map[string]*Info, map[s
 				continue
 			}
 		}
-		if ignoredPath(opt, sp) {
+		if ignoredPath(opt, prefixedPath(opt, sp)) {
 			continue
 		}
 		abs := filepath.Join(root, filepath.FromSlash(sp))
@@ -203,7 +211,7 @@ func Tree(root string, subpaths []string, opt *Options) (map[string]*Info, map[s
 }
 
 func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt *Options) error {
-	inf, err := lstatInfo(abs, rel, opt)
+	inf, err := lstatInfo(abs, prefixedPath(opt, rel), opt)
 	if err != nil {
 		if os.IsNotExist(err) && rel == "" {
 			if opt.AllowMissingRoot {
@@ -245,7 +253,7 @@ func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt 
 		if rel != "" {
 			child = rel + "/" + name
 		}
-		if core.IsTempName(child) || ignored(opt, child) {
+		if core.IsTempName(child) || ignored(opt, prefixedPath(opt, child)) {
 			continue
 		}
 		if err := treeInto(res, errs, filepath.Join(abs, name), child, opt); err != nil {
