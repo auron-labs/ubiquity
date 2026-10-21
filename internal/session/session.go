@@ -105,6 +105,12 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	if err != nil {
 		return nil, err
 	}
+	for i, p := range prof.Path {
+		prof.Path[i], err = core.NormalizePath(p)
+		if err != nil {
+			return nil, err
+		}
+	}
 	// roots from profile when positionals named only a profile
 	if r1 == "" && len(prof.Roots) >= 2 {
 		r1, r2 = prof.Roots[0], prof.Roots[1]
@@ -190,7 +196,10 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		NoCreationPartial: mk(prof.Nocreationpartial),
 		MaxSizeThreshold:  int64(prof.Maxsizethreshold),
 		IgnoreCase:        ic,
-		Root:              recon.Roots{Root1: r1, Root2: r2, Host1: R1.Host, Host2: R2.Host},
+		Root:              recon.Roots{Root1: r1, Root2: r2, Raw1: R1.Raw, Raw2: R2.Raw, Host1: R1.Host, Host2: R2.Host},
+	}
+	if err := recon.ValidateOptions(s.Recon); err != nil {
+		return nil, err
 	}
 	s.Prop = &prop.Options{
 		PS: s.PS, DontChmod: prof.Dontchmod,
@@ -204,6 +213,23 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 // ArchivePath derives the per-root-pair DB name (replaces Unison's
 // ar<hash> files; keyed by canonical root pair).
 func ArchivePath(stateDir, r1, r2 string) string {
+	if r2 < r1 {
+		r1, r2 = r2, r1
+	}
+	canonical := orderedArchivePath(stateDir, r1, r2)
+	// Reuse an existing pre-fix archive in either ordering, without moving
+	// SQLite's database/WAL files underneath another process.
+	if _, err := os.Stat(canonical); err == nil {
+		return canonical
+	}
+	legacy := orderedArchivePath(stateDir, r2, r1)
+	if _, err := os.Stat(legacy); err == nil {
+		return legacy
+	}
+	return canonical
+}
+
+func orderedArchivePath(stateDir, r1, r2 string) string {
 	h := sha256.Sum256([]byte(r1 + "\x00" + r2))
 	return filepath.Join(stateDir, "db", "ar"+hex.EncodeToString(h[:8])+".db")
 }
@@ -248,6 +274,17 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		}
 	}
 
+	// Older builds could create independent histories for opposite root
+	// orders. Neither database is safe to prefer silently when both exist.
+	forward, reverse := orderedArchivePath(s.StateDir, s.Root1, s.Root2), orderedArchivePath(s.StateDir, s.Root2, s.Root1)
+	if forward != reverse {
+		_, firstErr := os.Stat(forward)
+		_, secondErr := os.Stat(reverse)
+		if firstErr == nil && secondErr == nil {
+			fmt.Fprintf(errw, "two archives exist for this root pair: %s and %s; refusing to choose synchronization history; preserve both and resolve the duplicate archives before retrying\n", forward, reverse)
+			return core.ExitFatal
+		}
+	}
 	archPath := ArchivePath(s.StateDir, s.Root1, s.Root2)
 	if err := os.MkdirAll(filepath.Dir(archPath), 0o755); err != nil {
 		fmt.Fprintln(errw, err)
@@ -259,14 +296,8 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		return core.ExitFatal
 	}
 	defer arch.Close()
-	// Verify the DB belongs to this root pair.
-	stored1, _ := arch.Meta("root1")
-	if stored1 == "" {
-		arch.SetMeta("root1", s.Root1)
-		arch.SetMeta("root2", s.Root2)
-		arch.SetMeta("created", time.Now().Format(time.RFC3339))
-	} else if stored1 != s.Root1 {
-		fmt.Fprintf(errw, "archive %s belongs to different roots\n", archPath)
+	if err := arch.BindRoots(s.Root1, s.Root2); err != nil {
+		fmt.Fprintln(errw, err)
 		return core.ExitFatal
 	}
 
@@ -292,17 +323,10 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	opt.IgnoreSpecs = s.Prof.Ignore
 	opt.IgnoreNotSpecs = s.Prof.Ignorenot
 	opt.FollowSpecs = s.Prof.Follow
-
-	snap1, errs1, err := t1.Tree(s.Subpaths, opt)
-	if err != nil {
-		fmt.Fprintln(errw, err)
-		return core.ExitFatal
-	}
-	snap2, errs2, err := t2.Tree(s.Subpaths, opt)
-	if err != nil {
-		fmt.Fprintln(errw, err)
-		return core.ExitFatal
-	}
+	propOpts := *s.Prop
+	propOpts.Scan = opt
+	propSettings := *s
+	propSettings.Prop = &propOpts
 
 	arch1, err := arch.Load(1)
 	if err != nil {
@@ -318,6 +342,34 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		arch1, arch2 = map[string]*state.Entry{}, map[string]*state.Entry{}
 	}
 
+	filePair := false
+	for _, entries := range []map[string]*state.Entry{arch1, arch2} {
+		if root := entries[""]; root != nil {
+			opt.TrackRoot = true
+			if root.Typ != core.Dir {
+				filePair = true
+			}
+		}
+	}
+	for _, target := range []replica.Target{t1, t2} {
+		if root, err := target.Lstat(target.Abs("")); err == nil && root.Typ != core.Dir {
+			filePair = true
+		}
+	}
+	opt.TrackRoot = opt.TrackRoot || filePair
+	opt.AllowMissingRoot = filePair
+
+	snap1, errs1, err := t1.Tree(s.Subpaths, opt)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
+	}
+	snap2, errs2, err := t2.Tree(s.Subpaths, opt)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
+	}
+
 	// Per-side options: content fingerprinting goes through the side's
 	// Target (remote files hash server-side). The root argument becomes
 	// the absolute base used to join paths for fingerprinting.
@@ -328,7 +380,9 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	det1 := scan.Detect(t1.Abs(""), s.Subpaths, snap1, errs1, arch1, s.Fastcheck, scanStart, &o1, s.PS)
 	det2 := scan.Detect(t2.Abs(""), s.Subpaths, snap2, errs2, arch2, s.Fastcheck, scanStart, &o2, s.PS)
 
-	out_ := recon.Reconcile(det1.Updates, det2.Updates, s.Recon)
+	reconOptions := *s.Recon
+	reconOptions.Snapshot1, reconOptions.Snapshot2 = snap1, snap2
+	out_ := recon.Reconcile(det1.Updates, det2.Updates, &reconOptions)
 	items := out_.Items
 
 	// confirmbigdel (uitext.ml dangerousPath check at sync-path level):
@@ -336,12 +390,17 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	// on one side but not the other.
 	emptied := func(snap map[string]*scan.Info, arch map[string]*state.Entry) func(string) bool {
 		return func(sp string) bool {
+			// Removing one file is not an emptied directory, including a
+			// regular-file root or an explicitly requested file subpath.
+			if old := arch[sp]; old != nil && old.Typ != core.Dir {
+				return false
+			}
 			// "emptied" = the sync path's contents were wiped out on
 			// this side: archive had entries at/below sp, snapshot has
 			// none (or sp is an empty dir).
 			had := false
 			for p := range arch {
-				if core.Under(p, sp) {
+				if core.UnderFold(p, sp, s.IgnoreCase) {
 					had = true
 					break
 				}
@@ -353,7 +412,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 				return false
 			}
 			for p := range snap {
-				if p != sp && core.Under(p, sp) {
+				if p != sp && core.UnderFold(p, sp, s.IgnoreCase) {
 					return false
 				}
 			}
@@ -367,7 +426,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		known := true
 		for _, errs := range []map[string]error{errs1, errs2} {
 			for p := range errs {
-				if core.Under(sp, p) {
+				if core.UnderFold(sp, p, s.IgnoreCase) {
 					known = false
 				}
 			}
@@ -411,17 +470,27 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	// propagated gets its post-sync row written per-action and must
 	// not be clobbered by the pre-scan state here (C-PROP-4).
 	if saveErr := arch.Tx(ctx, func(tx *sql.Tx) error {
+		for _, p := range det1.ArchDelete {
+			if err := arch.DeleteEntry(tx, 1, p); err != nil {
+				return err
+			}
+		}
+		for _, p := range det2.ArchDelete {
+			if err := arch.DeleteEntry(tx, 2, p); err != nil {
+				return err
+			}
+		}
 		for _, e := range det1.ArchFix {
 			e2 := *e
 			e2.Replica = 1
-			if err := state.PutEntry(tx, &e2); err != nil {
+			if err := arch.PutEntry(tx, &e2); err != nil {
 				return err
 			}
 		}
 		for _, e := range det2.ArchFix {
 			e2 := *e
 			e2.Replica = 2
-			if err := state.PutEntry(tx, &e2); err != nil {
+			if err := arch.PutEntry(tx, &e2); err != nil {
 				return err
 			}
 		}
@@ -438,7 +507,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	var skipped, failed, transferred int
 	var totalBytes int64
 	for _, it := range items {
-		res := propagateItem(ctx, s, t1, t2, it, snap1, snap2, arch)
+		res := propagateItem(ctx, &propSettings, t1, t2, it, snap1, snap2, arch)
 		switch {
 		case res.Skipped:
 			skipped++
@@ -459,25 +528,26 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		// equals: write each side's current scanned state. The shared
 		// fingerprint comes from the update items (identical contents).
 		for _, p := range out_.Equal {
+			p1, p2 := out_.Path(1, p), out_.Path(2, p)
 			var fp core.Fingerprint
-			if u := det1.Updates[p]; u != nil && u.New.Fp != core.ZeroFp {
-				fp = u.New.Fp
-			} else if u := det2.Updates[p]; u != nil {
-				fp = u.New.Fp
+			if inf := snap1[p1]; inf != nil {
+				fp = inf.Fp
+			} else if inf := snap2[p2]; inf != nil {
+				fp = inf.Fp
 			}
-			if i1 := snap1[p]; i1 != nil {
-				if err := state.PutEntry(tx, entryFor(1, p, i1, fp)); err != nil {
-					return err
+			for side, item := range map[int]struct {
+				p   string
+				inf *scan.Info
+			}{1: {p1, snap1[p1]}, 2: {p2, snap2[p2]}} {
+				if item.inf != nil {
+					if err := arch.PutEntry(tx, entryFor(side, item.p, item.inf, fp)); err != nil {
+						return err
+					}
+				} else {
+					if err := arch.DeleteEntry(tx, side, item.p); err != nil {
+						return err
+					}
 				}
-			} else {
-				state.DeleteEntry(tx, 1, p)
-			}
-			if i2 := snap2[p]; i2 != nil {
-				if err := state.PutEntry(tx, entryFor(2, p, i2, fp)); err != nil {
-					return err
-				}
-			} else {
-				state.DeleteEntry(tx, 2, p)
 			}
 		}
 		return nil
@@ -547,7 +617,7 @@ func logOp(arch *state.Archive, it core.ReconItem, r *prop.Result) {
 	}
 	if action == "copy" {
 		switch {
-		case src.Status == core.Deleted:
+		case src.Status == core.Deleted || src.Typ == core.Absent:
 			action = "delete"
 		case (src.Status == core.Unchanged || src.Status == core.PropsChanged) &&
 			(dst.Status == core.Unchanged || dst.Status == core.PropsChanged):
@@ -591,11 +661,18 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 		srcT, dstT = t2, t1
 		srcSnap, dstSnap = snap2, snap1
 	}
-	srcInfo := srcSnap[it.Path]
-	dstInfo := dstSnap[it.Path]
+	srcPath, dstPath := it.PathFor(srcSide), it.PathFor(dstSide)
+	srcInfo := srcSnap[srcPath]
+	dstInfo := dstSnap[dstPath]
 
-	srcAbs := srcT.Abs(it.Path)
-	dstAbs := dstT.Abs(it.Path)
+	srcAbs := srcT.Abs(srcPath)
+	dstAbs := dstT.Abs(dstPath)
+	if srcInfo != nil && srcInfo.ResolvedPath != "" {
+		srcAbs = srcInfo.ResolvedPath
+	}
+	if dstInfo != nil && dstInfo.ResolvedPath != "" {
+		dstAbs = dstInfo.ResolvedPath
+	}
 
 	// files.ml finishCopy: when a conflicted item was resolved by
 	// force/prefer, preserve the loser's content before overwriting.
@@ -611,8 +688,13 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 	// SetProps; else Copy (common.ml riAction).
 	srcStatus := map[bool]core.ReplicaContent{true: it.Rc1, false: it.Rc2}[srcSide == 1]
 	dstStatus := map[bool]core.ReplicaContent{true: it.Rc1, false: it.Rc2}[dstSide == 1]
+	// An override can choose the unchanged side. Its actual snapshot owns
+	// the metadata and digest; the changed side's previous props do not.
+	if srcInfo != nil {
+		srcStatus.Desc = srcInfo.Desc
+	}
 	action := core.ActCopy
-	if srcStatus.Status == core.Deleted {
+	if srcStatus.Status == core.Deleted || srcStatus.Typ == core.Absent {
 		action = core.ActDelete
 	} else if (srcStatus.Status == core.Unchanged || srcStatus.Status == core.PropsChanged) &&
 		(dstStatus.Status == core.Unchanged || dstStatus.Status == core.PropsChanged) {
@@ -621,18 +703,18 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 
 	// fingerprint of the synced content (from the src update item)
 	fp := core.ZeroFp
-	if srcStatus.UI != nil {
-		fp = srcStatus.UI.New.Fp
+	if srcInfo != nil && srcInfo.Typ == core.File {
+		fp = srcInfo.Fp
 	}
 	writeEntries := func(dstInfoRes *scan.Info) error {
 		return arch.Tx(ctx, func(tx *sql.Tx) error {
 			if srcInfo != nil {
-				if err := state.PutEntry(tx, entryFor(srcSide, it.Path, srcInfo, fp)); err != nil {
+				if err := arch.PutEntry(tx, entryFor(srcSide, srcPath, srcInfo, fp)); err != nil {
 					return err
 				}
 			}
 			if dstInfoRes != nil {
-				if err := state.PutEntry(tx, entryFor(dstSide, it.Path, dstInfoRes, fp)); err != nil {
+				if err := arch.PutEntry(tx, entryFor(dstSide, dstPath, dstInfoRes, fp)); err != nil {
 					return err
 				}
 			}
@@ -647,10 +729,10 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 			return r
 		}
 		err := arch.Tx(ctx, func(tx *sql.Tx) error {
-			if err := state.DeleteUnder(tx, dstSide, it.Path); err != nil {
+			if err := arch.DeleteUnder(tx, dstSide, dstPath); err != nil {
 				return err
 			}
-			return state.DeleteUnder(tx, srcSide, it.Path)
+			return arch.DeleteUnder(tx, srcSide, srcPath)
 		})
 		if err != nil {
 			r.Err = err
@@ -660,7 +742,7 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 		return r
 
 	case core.ActSetProps:
-		post, err := prop.SetProps(dstT, dstAbs, srcStatus.Desc, s.Prop)
+		post, err := prop.SetProps(dstT, dstAbs, dstPath, srcStatus.Desc, s.Prop, dstInfo)
 		if err != nil {
 			r.Err = err
 			return r
@@ -685,18 +767,7 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 				return r
 			}
 		case core.Dir:
-			if _, err := prop.MkDir(dstT, dstAbs, srcInfo, s.Prop); err != nil {
-				r.Err = err
-				return r
-			}
-			// Copy the whole subtree (covering item): children may or
-			// may not have their own items depending on prev state.
-			err := copySubtree(s, it.Path, srcT, dstT, srcSnap, dstSnap, srcSide, dstSide, arch, ctx)
-			if err != nil {
-				r.Err = err
-				return r
-			}
-			if err := writeEntries(mustStat(dstT, dstAbs)); err != nil {
+			if err := copySubtree(s, srcPath, dstPath, srcT, dstT, srcSnap, dstSnap, srcSide, dstSide, arch, ctx); err != nil {
 				r.Err = err
 				return r
 			}
@@ -777,48 +848,103 @@ func mustStat(t replica.Target, abs string) *scan.Info {
 
 // copySubtree copies all descendants of a directory creation/update
 // (flat equivalent of Unison's recursive dir copy under a covering item).
-func copySubtree(s *Settings, dir string, srcT, dstT replica.Target,
+func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 	srcSnap, dstSnap map[string]*scan.Info,
 	srcSide, dstSide int, arch *state.Archive, ctx context.Context) error {
-	prefix := dir + "/"
-	var kids []string
+	srcRoot, dstRoot := srcT.Abs(dir), dstT.Abs(dstDir)
+	if inf := srcSnap[dir]; inf != nil && inf.ResolvedPath != "" {
+		srcRoot = inf.ResolvedPath
+	}
+	if inf := dstSnap[dstDir]; inf != nil && inf.ResolvedPath != "" {
+		dstRoot = inf.ResolvedPath
+	}
+	stage := replica.TempName(dstT.Canon(), dstRoot)
+	committed := false
+	defer func() {
+		if !committed {
+			dstT.RemoveAll(stage)
+		}
+	}()
+	var paths []string
 	for p := range srcSnap {
-		if strings.HasPrefix(p, prefix) {
-			kids = append(kids, p)
+		if core.Under(p, dir) {
+			paths = append(paths, p)
 		}
 	}
-	sort.Strings(kids)
-	for _, p := range kids {
+	sort.Slice(paths, func(i, j int) bool { return core.Compare(paths[i], paths[j], false) < 0 })
+	stagedPath := func(p string) string {
+		if p == dir {
+			return stage
+		}
+		rel := p
+		if dir != "" {
+			rel = strings.TrimPrefix(p, dir+"/")
+		}
+		return filepath.Join(stage, filepath.FromSlash(rel))
+	}
+	for _, p := range paths {
 		inf := srcSnap[p]
-		sa := srcT.Abs(p)
-		da := dstT.Abs(p)
-		var post *scan.Info
+		sa, da := srcT.Abs(p), stagedPath(p)
 		var err error
 		switch inf.Typ {
 		case core.Dir:
-			post, err = prop.MkDir(dstT, da, inf, s.Prop)
+			_, err = dstT.Mkdir(da, 0o777)
 		case core.File:
-			post, err = prop.CopyFile(srcT, dstT, sa, da, inf, s.Prop, dstSnap[p])
+			_, err = prop.CopyFile(srcT, dstT, sa, da, inf, s.Prop, nil)
 		case core.Symlink:
-			post, err = prop.MkSymlink(dstT, da, inf.Link, s.Prop, dstSnap[p])
+			_, err = prop.MkSymlink(dstT, da, inf.Link, s.Prop, nil)
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", p, err)
 		}
-		// CopyFile verified this detected version; do not replace it with a
-		// digest of a source that may have changed since the copy.
-		fp := inf.Fp
-		err = arch.Tx(ctx, func(tx *sql.Tx) error {
-			if err := state.PutEntry(tx, entryFor(srcSide, p, inf, fp)); err != nil {
-				return err
-			}
-			return state.PutEntry(tx, entryFor(dstSide, p, post, fp))
-		})
-		if err != nil {
+	}
+	// Apply directory properties deepest-first after all data is present.
+	// A read-only source directory must not prevent staging its children.
+	for i := len(paths) - 1; i >= 0; i-- {
+		p := paths[i]
+		if srcSnap[p].Typ != core.Dir {
+			continue
+		}
+		options := *s.Prop
+		options.PS.Times = false
+		if _, err := prop.MkDir(dstT, stagedPath(p), srcSnap[p], &options); err != nil {
 			return err
 		}
 	}
-	return nil
+	if err := prop.Verify(srcT, srcRoot, dir, srcSnap[dir], s.Prop.Scan); err != nil {
+		return err
+	}
+	if err := prop.CommitReplacement(dstT, stage, dstRoot, dstSnap[dstDir]); err != nil {
+		return err
+	}
+	committed = true
+	// The complete directory is now installed. Replace stale descendant
+	// history and save actual post-rename metadata in one transaction.
+	return arch.Tx(ctx, func(tx *sql.Tx) error {
+		if err := arch.DeleteUnder(tx, srcSide, dir); err != nil {
+			return err
+		}
+		if err := arch.DeleteUnder(tx, dstSide, dstDir); err != nil {
+			return err
+		}
+		for _, p := range paths {
+			inf := srcSnap[p]
+			rel := strings.TrimPrefix(p, dir)
+			dp := dstDir + rel
+			postAbs := filepath.Join(dstRoot, filepath.FromSlash(strings.TrimPrefix(rel, "/")))
+			post, err := dstT.Lstat(postAbs)
+			if err != nil {
+				return err
+			}
+			if err := arch.PutEntry(tx, entryFor(srcSide, p, inf, inf.Fp)); err != nil {
+				return err
+			}
+			if err := arch.PutEntry(tx, entryFor(dstSide, dp, post, inf.Fp)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // report prints the reconcile listing (Unison text-UI format).
