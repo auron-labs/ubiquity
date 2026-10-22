@@ -1,0 +1,132 @@
+# Upstream test coverage
+
+Run `python3 scripts/parity.py` from the repository root. Docker supplies the
+pinned upstream engine, Go, Pkl, tui-test, rsync, ACL tools, and loopback SSH.
+The `parity` and `replica` users have different UIDs for ownership tests.
+Pkl's schema package is cached during the build; execution needs no network.
+The runner saves failures as well as passing results under `parity-results/`.
+A failed parity check is evidence of a difference, not permission to remove
+the check or change its expected result.
+
+## What upstream runs
+
+Upstream v2.53.8's [Makefile](https://github.com/bcpierce00/unison/blob/v2.53.8/Makefile#L31)
+runs `unison -ui text -selftest`. The implementation is
+[src/test.ml](https://github.com/bcpierce00/unison/blob/v2.53.8/src/test.ml).
+It builds filesystem fixtures, synchronizes them, and checks replicas and
+backups against explicit expected trees. Preferences reset between test cases.
+The suite includes conditional tests for local roots, remote roots, symlinks,
+and experimental move detection.
+
+Upstream's [CI workflow](https://github.com/bcpierce00/unison/blob/v2.53.8/.github/workflows/CI.yml)
+runs local and remote tests across operating systems and OCaml versions.
+It exercises socket RPC, including Unix sockets, and tests old/new executable
+combinations. Its compiler matrix belongs to the OCaml implementation.
+
+## Tests in this port
+
+| Upstream case or method | Test here | Observable checks |
+| --- | --- | --- |
+| `make test` / built-in suite | `TestReferenceSelftest`, `TestReferenceSSHSelftest` | Upstream's real suite passes locally and over SSH |
+| Propagation 1.1–1.5 | `TestUpstreamScenarios/propagation-threads-*` | Bidirectional tree union at thread limits 0, 1, 5, 6, 7 |
+| Atomic directories 1 and 2 | `atomic-directories-*` | Whole-directory selection using deterministic directory times; conflicting children remain separate |
+| Backups 1–4, 2a | `backups-1-*` through `backups-4-*`, `backups-2a-*` | Delete/recreate, remote backup location, current-version backup, exclusion of backup files from sync |
+| Backup limits | `backup-retention-*` | Six distinct versions, retained content and pruning for local/central limits 1 and 3 |
+| Backups 5, links 1 | `backups-5-directories`, `links-1-directories-and-links` | Directory edits, deletion, type replacement, and backup content |
+| Backups 6 | `backups-6-prefix-suffix` | Explicit backup paths and contents with `$VERSION` substitution |
+| Links 2 | `links-2-dangling-follow` | A dangling followed link does not create a target |
+| Unsafe fast check 1 | `TestUpstreamUnsafeFastcheck` | Same-size first-sync files remain distinct; size-changing and same-size edits and unilateral creation propagate |
+| Moves/renames 1–5 | `TestUpstreamMoves`, `TestUpstreamSSHMoves` | Rename, move, multi-rename, overwrite, forced reversion, file/directory conflicts, non-renames; exact decision/move counts and selected file identities |
+| RPC update props, replace archive, mkdir/setDirProp, merge | `TestUpstreamSSHScenarios/rpc-*` | Remote metadata changes, deletion, directory permissions, explicit merged contents |
+| RPC transfer append | `rpc-transfer-append`, `TestBuiltinCopyResume` | Large transfer and reuse of a verified 1 MiB + 1 prefix after a failed copy program |
+| Copy program options | `TestExternalCopyResume` | Injected partial-copy failure, `copyprogrest` invocation and correct final content; local transfers bypass external programs |
+| Local/remote execution | Local and SSH versions of the adapted cases | Each executable speaks its own protocol with its own server |
+| CI | `.github/workflows/test.yml` | Go race tests on Linux/macOS; Docker parity on Linux; retained reports on failure |
+
+Adapted cases restart each executable at every synchronization. This also checks
+archive persistence. Unlike upstream's in-process test API, the harness compares
+exit codes, normalized decisions, and both replicas after each step. Independent
+file assertions prevent two implementations with the same mistake from passing
+those expectations. Central backup trees are compared separately. SSH servers
+receive isolated state and backup directories through a temporary wrapper.
+Move counts use completed move records in upstream's log and successful `move`
+operations in the port's SQLite audit. A per-run watermark excludes older
+operations, even when runs happen within the same timestamp second. Positive
+move checks also require preserved file identity. All move fixtures remain on
+one filesystem, so cross-device copy fallbacks do not enter these counts.
+
+The adapted upstream test files carry their original GPL-3.0-or-later attribution.
+The license text is in [LICENSE.upstream](LICENSE.upstream).
+
+## Config coverage
+
+`TestConfigInventory` checks the generated `prefs.Profile` fields against explicit
+test inputs. It currently accounts for 98 options: 95 shared preferences and
+three port extensions. Adding or removing a profile field without updating the
+inputs fails this guard.
+
+`TestConfigParity` applies each shared option during archive creation, updates,
+creation, deletion, permission changes, conflicting edits, and restart. Boolean
+options receive both values; tri-state options receive true, false, and default.
+List and direction preferences have explicit patterns and root selections.
+`TestConfigSSHParity` also runs transport and copy options with a remote root.
+Selected cases compare timestamps, xattrs, ACL attributes, decision order, and logs.
+Output assertions also exercise debug modules and timestamps, timers, contact
+messages, canonical root aliases and host names, and archive-name display.
+Custom SSH and server commands write invocation evidence; versioned-command
+tests check that the version-suffixed executable was actually selected.
+An explicit backup directory differs from the environment's default location.
+The harness unsets `UNISONBACKUPDIR` for that test because upstream gives the
+environment priority over the `backupdir` preference.
+Group and numeric-ID probes change a file to a supplementary group and compare
+the resulting UID/GID metadata. The Docker user belongs to `nogroup` for this
+fixture; local execution needs a supplementary group distinct from its primary group.
+`TestOwnershipSSH` creates destination files as a second unprivileged user.
+It checks distinct UIDs with ownership synchronization disabled and permission
+failures when enabling ownership would require an unauthorized `chown`.
+Both numeric and name-based identity modes are exercised.
+
+`TestConfigBehavior` and its SSH counterpart check Unicode case folding, ignore
+pattern case handling, archive-dependent deletion semantics, FAT defaults and
+explicit overrides. `TestProfileParity` and `TestProfileSSHParity` load native
+`.prf` and Pkl files. They verify list append behavior and CLI overrides for
+direction and deletion protection.
+
+`TestRepeatParity` verifies a second sync in a running process.
+`TestPortDaemonConfig` exercises the executable with the port's `daemon`,
+`watchBackend`, and `watchScanInterval` settings. These extensions have no upstream
+equivalents and are reported separately from differential parity.
+The safety-rescan case changes a file through a shared memory mapping while
+keeping its file descriptor open. Linux inotify does not report mmap writes,
+so the test requires both copied content and an explicit periodic-rescan audit
+event. This limitation is documented in [inotify(7)](https://man7.org/linux/man-pages/man7/inotify.7.html#NOTES).
+
+The reference-health selftest also sets an unwanted backup environment value
+and checks that its sentinel survives, protecting the harness's temporary-directory
+boundary against upstream's environment-over-preference precedence.
+
+`TestTerminalColors`, `TestTerminalDiff`, `TestTerminalProfileKeyAndLabel` and
+`TestTerminalMergeConfirmation` drive real PTYs with pinned tui-test 0.1.0.
+They assert rendered colors, default color suppression in dumb-TTY mode,
+single-key versus line input, custom diff invocation and file arguments,
+profile labels and numeric shortcuts, and accepting or rejecting merged output.
+The `height` preference has no consumer in upstream's text UI; its CLI probe
+checks acceptance rather than inventing a terminal-layout effect.
+
+An inventory entry is a lifecycle probe, supplemented by the context-specific
+checks above. It does not establish every combination or possible effect of a
+preference. A passing reference-only check is not evidence of port parity.
+
+## Scope and platform differences
+
+The translated suite follows upstream's fixture/sync/assert method and regression
+groups through executable interfaces. It uses native logs and audit records in
+place of OCaml transport callbacks, and SSH in place of the upstream socket RPC.
+It does not claim exhaustive operation sequences, every possible filesystem
+failure, or equivalence of implementation internals.
+The Watchman backend has its own optional integration tests under `internal/`.
+
+The port supports SSH with a different wire protocol and SQLite archives.
+Upstream's socket transport and cross-version wire/archive compatibility tests
+cannot run against it directly. Windows parity and platform-specific resource
+fork behavior also remain unverified. The workflow does not claim those checks.
