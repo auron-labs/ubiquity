@@ -23,6 +23,24 @@ func upstreamBackupScenarios(remote bool) []Scenario {
 		}})
 	}
 	local := append(append([]string{}, flags...), "-backuploc", "local")
+	for _, legacy := range []bool{false, true} {
+		selected := []string{"-backup", "Name *", "-backupnot", "Name skip", "-backuploc", "local"}
+		name := "backup-selection-and-exclusion"
+		if legacy {
+			selected, name = []string{"-backups"}, "backup-legacy-translation"
+		}
+		step := Step{Name: "overwrite", Flags: selected, Ops: []FileOp{{Op: "write", Path: "keep", Data: "new contents", Side: 1}, {Op: "write", Path: "skip", Data: "new contents", Side: 1}}, Expect: Expect{Code: 0}, Checks: []FileCheck{{Side: 2, Path: ".bak.0.keep", Kind: "file", Data: "old"}}}
+		if !legacy {
+			step.Checks = append(step.Checks, FileCheck{Side: 2, Path: ".bak.0.skip", Kind: "absent"})
+		}
+		seed := Step{Name: "seed", Flags: selected, Expect: Expect{Code: 0}}
+		if legacy && !remote {
+			// initBackupsRoot runs twice in the same process for local roots.
+			seed.Expect.Code, step.Expect.Code = 3, 3
+			step.Checks = []FileCheck{{Side: 2, Path: "keep", Kind: "file", Data: "old"}, {Side: 2, Path: ".bak.0.keep", Kind: "absent"}}
+		}
+		scenarios = append(scenarios, Scenario{Name: name, Init: []FileOp{{Op: "write", Path: "keep", Data: "old"}, {Op: "write", Path: "skip", Data: "old"}}, Steps: []Step{seed, step}})
+	}
 	scenarios = append(scenarios, Scenario{Name: "backups-2-delete-file-and-directory", Steps: []Step{
 		{Name: "create", Flags: local, Ops: []FileOp{{Op: "write", Path: "x", Data: "foo", Side: 1}, {Op: "write", Path: "d/a", Data: "barr", Side: 1}}, Expect: Expect{Code: 0}},
 		{Name: "delete", Flags: local, Ops: []FileOp{{Op: "rm", Path: "x", Side: 1}, {Op: "rm", Path: "d", Side: 1}}, Expect: Expect{Code: 0}, Checks: []FileCheck{{Side: 2, Path: ".bak.0.x", Kind: "file", Data: "foo"}, {Side: 2, Path: ".bak.0.d/a", Kind: "file", Data: "barr"}, {Side: 2, Path: "x", Kind: "absent"}, {Side: 2, Path: "d", Kind: "absent"}}},

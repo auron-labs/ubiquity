@@ -34,6 +34,11 @@ type SSH struct {
 	closed bool
 }
 
+func (s *SSH) Backup(root, path, abs string, o BackupOptions) error {
+	_, err := s.rpc("backup", func(r *WireRequest) { r.Root, r.Path, r.Src, r.Backup = root, path, abs, &o })
+	return err
+}
+
 // capBuf keeps the last N bytes of remote stderr for diagnostics.
 type capBuf struct {
 	mu  sync.Mutex
