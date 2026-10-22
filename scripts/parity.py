@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Run the Go differential corpus locally or in Docker and retain its evidence."""
+
+import argparse
+import datetime
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+IMAGE = "unison-parity:2.53.8"
+
+
+def summarize(events, returncode):
+    tests, packages = {}, {}
+    for event in events:
+        package = event.get("Package", "")
+        if "Test" not in event:
+            if event.get("Action") in ("pass", "fail", "skip"):
+                packages[package] = event["Action"]
+            continue
+        name = event["Test"]
+        key = (package, name)
+        test = tests.setdefault(key, {"name": name, "package": package, "status": "incomplete", "output": []})
+        if event.get("Output"):
+            test["output"].append(event["Output"])
+        if event.get("Action") in ("pass", "fail", "skip"):
+            test["status"] = event["Action"]
+    # Parents aggregate their children; counting them would inflate coverage.
+    leaves = [test for (package, name), test in tests.items()
+              if not any(p == package and n.startswith(name + "/") for p, n in tests)]
+    counts = {status: sum(t["status"] == status for t in leaves)
+              for status in ("pass", "fail", "skip", "incomplete")}
+    complete = bool(leaves) and bool(packages) and not counts["skip"] and not counts["incomplete"]
+    passed = complete and returncode == 0 and not counts["fail"] and all(s == "pass" for s in packages.values())
+    return {"passed": passed, "complete": complete, "exit_code": returncode,
+            "counts": counts, "packages": packages, "tests": leaves}
+
+
+def write_report(output, result):
+    (output / "report.json").write_text(json.dumps(result, indent=2) + "\n")
+    counts = result["counts"]
+    lines = ["# Unison parity report", "", "Result: " + ("PASS" if result["passed"] else "FAIL / INCOMPLETE"), "",
+             f"{counts['pass']} passed; {counts['fail']} failed; {counts['skip']} skipped; {counts['incomplete']} incomplete.", "",
+             "Differential scenarios compare exit codes, normalized decisions and both replica trees after every step.",
+             "Counts also include comparator self-checks, reference-health tests, per-engine fault probes and port-only scheduler checks; they are not a count of passing differential scenarios.", "",
+             "```json", json.dumps(result["environment"], indent=2), "```", "",
+             "## Checks", "", "| Check | Result |", "| --- | --- |"]
+    for test in result["tests"]:
+        lines.append(f"| {test['name'].replace('|', '&#124;')} | {test['status'].upper()} |")
+    if result.get("error"):
+        lines += ["", "## Runner error", "", "```text", result["error"], "```"]
+    for test in result["tests"]:
+        if test["status"] != "pass":
+            lines += ["", "## " + test["name"], "", "````text", "".join(test["output"]), "````"]
+    lines += ["", "## Scope", "",
+              "This run covers the checked-in local and SSH corpus, config behavior and lifecycle probes, native profile precedence, real PTY interactions, distinct-UID ownership, upstream-derived regressions, copy-program interruption/resumption, repeat/daemon checks, comparator self-checks, and all 36 pairs in the bounded one-path model.",
+              "TestConfigInventory requires an explicit input for every generated profile field. It measures option inventory, not complete behavioral coverage of each preference.",
+              "TestReferenceSelftest runs upstream's own internal suite as a reference-health check; it does not test the Go implementation.",
+              "The bounded model starts with a synced file, independently chooses unchanged/absent/two file contents/directory/symlink on each side, then syncs and restarts.",
+              "Snapshots compare content, types, permission and special bits, symlink targets, central backups, and explicitly selected timestamps (nanoseconds), UID/GID metadata, xattrs and ACL attributes. Move checks also verify explicit decision counts and preserved file identity.",
+              "Unselected metadata, privileged successful chown, graphical interfaces, all possible backup histories and option combinations, cross-implementation wire/archive compatibility, socket transport, other fault scenarios, and other platforms are not established by this run.",
+              "See test/parity/UPSTREAM.md for the source inventory, adaptations and remaining coverage limits.",
+              "See docs/CONTRACTS.md for intentional differences and test/parity/MISMATCHES.md for historical findings.",
+              "Raw Go test events are in events.jsonl; runner/build diagnostics are in runner.log.", ""]
+    (output / "report.md").write_text("\n".join(lines))
+
+
+def checked(command, log, **kwargs):
+    subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, **kwargs)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--local", action="store_true", help="use installed Go, upstream Unison, rsync and optional loopback SSH instead of Docker")
+    parser.add_argument("--ref-bin", default=os.environ.get("UNISON_REF_BIN"), help="upstream executable for --local (default: UNISON_REF_BIN or .ref/unison-src/src/unison)")
+    parser.add_argument("--output", type=Path, help="new report directory (default: unique directory under parity-results/)")
+    args = parser.parse_args()
+    if args.ref_bin and not args.local:
+        parser.error("--ref-bin / UNISON_REF_BIN requires --local; Docker builds upstream 2.53.8")
+    if args.output:
+        output = args.output.resolve()
+        output.mkdir(parents=True, exist_ok=False)
+    else:
+        parent = ROOT / "parity-results"
+        parent.mkdir(exist_ok=True)
+        output = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
+    environment = {"mode": "local" if args.local else "docker", "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    events, code, error = [], 2, None
+    with (output / "runner.log").open("w") as log, (output / "events.jsonl").open("w") as raw, tempfile.TemporaryDirectory(prefix="unison-parity-") as scratch:
+        try:
+            environment["revision"] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+            environment["working_tree"] = subprocess.check_output(["git", "status", "--short"], cwd=ROOT, text=True)
+            if args.local:
+                ref = Path(args.ref_bin or ROOT / ".ref/unison-src/src/unison").resolve()
+                environment["reference"] = subprocess.check_output([str(ref), "-version"], text=True, stderr=subprocess.STDOUT, timeout=10).strip()
+                environment["go"] = subprocess.check_output(["go", "version"], text=True).strip()
+                port = str(Path(scratch) / "unison-go")
+                print(f"Building project; diagnostics: {output / 'runner.log'}", flush=True)
+                checked(["go", "build", "-o", port, "./cmd/unison"], log, cwd=ROOT)
+                env = dict(os.environ, UNISON_REF_BIN=str(ref), UNISON_GO_BIN=port)
+                command = ["go", "test", "-json", "-count=1", "-timeout=15m", "./test/parity"]
+            else:
+                print(f"Building parity image; diagnostics: {output / 'runner.log'}", flush=True)
+                checked(["docker", "build", "-t", IMAGE, "-f", "test/parity/Dockerfile", "."], log, cwd=ROOT)
+                environment["reference"] = "Unison 2.53.8 (36bdb88f96477d121d5d7b49a93fc5e316b6534c)"
+                environment["image"] = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}", IMAGE], text=True).strip()
+                command = ["docker", "run", "--rm", "--init", "--network=none",
+                           "--cidfile", str(Path(scratch) / "container.id"), IMAGE]
+                env = os.environ.copy()
+            print(f"Running parity checks; evidence: {output}", flush=True)
+            # Stream directly to disk so a crash or test timeout retains evidence.
+            try:
+                with subprocess.Popen(command, cwd=ROOT, env=env, stdout=raw, stderr=log) as process:
+                    try:
+                        code = process.wait()
+                    except KeyboardInterrupt:
+                        process.terminate()
+                        try:
+                            process.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                        raise
+            finally:
+                cidfile = Path(scratch) / "container.id"
+                if cidfile.exists():
+                    subprocess.run(["docker", "rm", "-f", cidfile.read_text().strip()],
+                                   stdout=log, stderr=subprocess.STDOUT, timeout=15)
+        except (OSError, subprocess.SubprocessError) as exc:
+            error = str(exc)
+        except KeyboardInterrupt:
+            error = "Runner interrupted; results are incomplete."
+            code = 130
+    for line in (output / "events.jsonl").read_text().splitlines():
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            error = "Non-JSON test output; inspect events.jsonl and runner.log."
+    result = summarize(events, code)
+    result["environment"] = environment
+    if error:
+        result.update(error=error, passed=False, complete=False)
+    write_report(output, result)
+    print(f"{'PASS' if result['passed'] else 'FAIL / INCOMPLETE'}: {result['counts']}")
+    print(output / "report.md")
+    return 0 if result["passed"] else (1 if result["counts"]["fail"] else 2)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

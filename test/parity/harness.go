@@ -7,26 +7,33 @@
 package parity
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // ---- Scenario DSL ---------------------------------------------------------
 
 type FileOp struct {
-	Op    string // write | mkdir | symlink | rm | chmod | append
+	Op    string // write | mkdir | symlink | rm | chmod | append | touch | rename
 	Path  string
 	Data  string // write/append content or symlink target
 	Mode  int    // chmod target (octal via int, e.g. 0o600)
 	Side  int    // 0 = both roots, 1/2 = only that replica
 	Mtime int64  // if != 0, set mtime (unix seconds)
+	Attr  string // xattr name
 }
 
 type RunSpec struct {
@@ -34,8 +41,9 @@ type RunSpec struct {
 }
 
 type Expect struct {
-	Code  int // expected exit code; -1 = don't check
-	Items int // reconcile decision count we can parse; -1 = skip check
+	Code  int  // expected exit code; -1 = don't check
+	Items *int // expected reconcile decision count; nil = don't check
+	Moves *int // expected successful native move operations; nil = don't check
 }
 
 type Step struct {
@@ -43,16 +51,74 @@ type Step struct {
 	Ops    []FileOp // edits applied between runs
 	Flags  []string
 	Expect Expect
-	// SnapMtime lists tree paths whose mtime (unix seconds) is also
+	// SnapMtime lists tree paths whose mtime (nanoseconds) is also
 	// recorded in the snapshot comparison. Needed for -times checks:
 	// pair it with FileOp.Mtime so both sides start deterministic.
-	SnapMtime []string
+	SnapMtime     []string
+	Checks        []FileCheck
+	Moves         []MoveCheck
+	SnapXattrs    []string
+	SnapOwnership []string
+	CompareOrder  bool
+	OutputChecks  []OutputCheck
+}
+
+type OutputCheck struct {
+	Pattern string
+	Absent  bool
+}
+
+func checkOutput(t *testing.T, checks []OutputCheck, output, engine string) {
+	t.Helper()
+	for _, check := range checks {
+		pattern, err := regexp.Compile(check.Pattern)
+		must(t, err)
+		if pattern.MatchString(ansiRe.ReplaceAllString(output, "")) == check.Absent {
+			t.Errorf("%s output pattern %q: expected absent=%v\n%s", engine, check.Pattern, check.Absent, output)
+		}
+	}
+}
+
+type MoveCheck struct {
+	Side int
+	From string
+	To   string
+}
+
+// FileCheck supplies an independent expected result, in addition to differential comparison.
+type FileCheck struct {
+	Side int // 1/2 = replica; 3 = central backup; 4 = state; 5 = SSH server backup
+	Path string
+	Kind string // file | match | directory | absent
+	Data string // expected file content (or regexp for match); empty file data checks existence only
 }
 
 type Scenario struct {
-	Name  string
-	Init  []FileOp // ops applied to both roots before first run
-	Steps []Step
+	Name     string
+	Init     []FileOp // ops applied to both roots before first run
+	Steps    []Step
+	Profiles *ProfileFixture
+}
+
+// Profiles express equivalent native configuration files for the two engines.
+type ProfileFixture struct {
+	Reference string
+	Port      string
+}
+
+func prepareProfiles(t *testing.T, fixture *ProfileFixture, ra, rb, state string) {
+	t.Helper()
+	if fixture == nil {
+		return
+	}
+	_, source, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("cannot locate profile schema")
+	}
+	schema := filepath.Join(filepath.Dir(source), "..", "..", "pkl", "Unison.pkl")
+	expand := strings.NewReplacer("@A", ra, "@B", rb)
+	must(t, os.WriteFile(filepath.Join(state, "default.prf"), []byte(expand.Replace(fixture.Reference)), 0o600))
+	must(t, os.WriteFile(filepath.Join(state, "default.pkl"), []byte("amends "+strconv.Quote(filepath.Clean(schema))+"\n"+expand.Replace(fixture.Port)), 0o600))
 }
 
 // ---- Runner ---------------------------------------------------------------
@@ -96,44 +162,83 @@ func applyOp(t *testing.T, root string, op FileOp) {
 	p := filepath.Join(root, filepath.FromSlash(op.Path))
 	switch op.Op {
 	case "write":
-		os.MkdirAll(filepath.Dir(p), 0o755)
+		must(t, os.MkdirAll(filepath.Dir(p), 0o755))
 		if err := os.WriteFile(p, []byte(op.Data), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	case "append":
-		os.MkdirAll(filepath.Dir(p), 0o755)
+		must(t, os.MkdirAll(filepath.Dir(p), 0o755))
 		f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.WriteString(op.Data)
-		f.Close()
+		_, err = f.WriteString(op.Data)
+		closeErr := f.Close()
+		must(t, err)
+		must(t, closeErr)
 	case "mkdir":
 		if err := os.MkdirAll(p, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	case "symlink":
-		os.MkdirAll(filepath.Dir(p), 0o755)
+		must(t, os.MkdirAll(filepath.Dir(p), 0o755))
 		if err := os.Symlink(op.Data, p); err != nil {
 			t.Fatal(err)
 		}
 	case "rm":
-		os.RemoveAll(p)
+		must(t, os.RemoveAll(p))
+	case "rename":
+		dst := filepath.Join(root, filepath.FromSlash(op.Data))
+		must(t, os.MkdirAll(filepath.Dir(dst), 0o755))
+		must(t, os.Rename(p, dst))
+	case "xattr":
+		must(t, unix.Setxattr(p, op.Attr, []byte(op.Data), 0))
+	case "acl":
+		if out, err := exec.Command("setfacl", "-m", op.Data, p).CombinedOutput(); err != nil {
+			t.Fatalf("setfacl: %v\n%s", err, out)
+		}
 	case "chmod":
 		if err := os.Chmod(p, os.FileMode(op.Mode)); err != nil {
 			t.Fatal(err)
 		}
+	case "chgrp":
+		groups, err := os.Getgroups()
+		must(t, err)
+		gid := -1
+		for _, group := range groups {
+			if group != os.Getgid() {
+				gid = group
+				break
+			}
+		}
+		if gid < 0 {
+			t.Fatal("group fixture needs a supplementary group (the Docker runner supplies nogroup)")
+		}
+		must(t, os.Chown(p, -1, gid))
 	case "touch":
 		now := time.Unix(op.Mtime, 0)
-		os.Chtimes(p, now, now)
+		must(t, os.Chtimes(p, now, now))
+	default:
+		t.Fatalf("unknown fixture operation %q", op.Op)
 	}
 	if op.Mtime != 0 {
-		os.Chtimes(p, time.Unix(op.Mtime, 0), time.Unix(op.Mtime, 0))
+		must(t, os.Chtimes(p, time.Unix(op.Mtime, 0), time.Unix(op.Mtime, 0)))
 	}
 }
 
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func snapshotMode(mode os.FileMode) os.FileMode {
+	return mode & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)
+}
+
 // snapshot records the resulting tree: rel path -> type|mode|content,
-// with an extra |<mtime-unix> field for paths in mtimes (nil = none).
+// with an extra |<mtime-unix-nano> field for paths in mtimes (nil = none).
 func snapshot(t *testing.T, root string, mtimes map[string]bool) map[string]string {
 	t.Helper()
 	res := map[string]string{}
@@ -148,19 +253,25 @@ func snapshot(t *testing.T, root string, mtimes map[string]bool) map[string]stri
 		rel = filepath.ToSlash(rel)
 		mt := ""
 		if mtimes[rel] {
-			mt = fmt.Sprintf("|%d", info.ModTime().Unix())
+			mt = fmt.Sprintf("|%d", info.ModTime().UnixNano())
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			tgt, _ := os.Readlink(p)
-			res[rel] = fmt.Sprintf("L|%o%s|%s", info.Mode().Perm(), mt, tgt)
+			tgt, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			res[rel] = fmt.Sprintf("L|%o%s|%s", snapshotMode(info.Mode()), mt, tgt)
 			return nil
 		}
 		if info.IsDir() {
-			res[rel] = fmt.Sprintf("D|%o%s|", info.Mode().Perm(), mt)
+			res[rel] = fmt.Sprintf("D|%o%s|", snapshotMode(info.Mode()), mt)
 			return nil
 		}
-		b, _ := os.ReadFile(p)
-		res[rel] = fmt.Sprintf("F|%o%s|%s", info.Mode().Perm(), mt, string(b))
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		res[rel] = fmt.Sprintf("F|%o%s|%s", snapshotMode(info.Mode()), mt, string(b))
 		return nil
 	})
 	if err != nil {
@@ -177,13 +288,14 @@ func snapshot(t *testing.T, root string, mtimes map[string]bool) map[string]stri
 // <-M-> <=M=> (merge). Statuses may be multi-word on either side
 // ("new file", "unchanged file"), so the left side is a lazy token
 // run (or empty when that replica is unchanged — the column is left
-// blank) and the right side collapses to the last token (the path).
-// Corpus paths must not contain spaces.
-var decisionRe = regexp.MustCompile(`^[ \t]*(?:\S+[ \t]+)*?(<[-=M?]+>?|[-=M?]+>)[ \t]+(.+?)[ \t]*$`)
+// blank). The right status is a fixed-width column, separated from
+// the path by at least two spaces in both text UIs.
+var decisionRe = regexp.MustCompile(`^[ \t]*(?:\S+[ \t]+)*?(<[-=M?]+>?|[-=M?]+>)[ \t]+?(?:\S+(?: \S+)*?)?[ \t]{2,}(.+?)\s*$`)
+var ansiRe = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
 
-func decisions(out string) []string {
+func decisionLines(out string) []string {
 	var res []string
-	for _, ln := range strings.Split(out, "\n") {
+	for _, ln := range strings.Split(ansiRe.ReplaceAllString(out, ""), "\n") {
 		// "Connected [rootA -> rootB]" is not a decision line.
 		if strings.HasPrefix(strings.TrimSpace(ln), "Connected") {
 			continue
@@ -194,15 +306,39 @@ func decisions(out string) []string {
 		}
 		arrow := strings.ReplaceAll(m[1], "=", "-")
 		tail := strings.TrimSpace(m[2])
-		// Drop a right-side status word the reference prints before the
-		// path; the path is the final token either way.
-		if i := strings.LastIndexAny(tail, " \t"); i >= 0 {
-			tail = tail[i+1:]
-		}
 		res = append(res, arrow+" "+tail)
 	}
+	return res
+}
+
+func decisions(out string) []string {
+	res := decisionLines(out)
 	sort.Strings(res)
 	return res
+}
+
+func hasBackupDir(flags []string) bool {
+	for _, flag := range flags {
+		if flag == "-backupdir" || strings.HasPrefix(flag, "-backupdir=") {
+			return true
+		}
+	}
+	return false
+}
+
+func runEnvironment(state string, flags []string) []string {
+	var env []string
+	for _, value := range os.Environ() {
+		if !strings.HasPrefix(value, "UNISONBACKUPDIR=") {
+			env = append(env, value)
+		}
+	}
+	// Upstream gives the environment priority over backupdir; leave it unset
+	// when exercising an explicit directory, and isolate the default otherwise.
+	if !hasBackupDir(flags) {
+		env = append(env, "UNISONBACKUPDIR="+filepath.Join(state, "backup"))
+	}
+	return append(env, "UNISON="+state, "UNISONLOCALHOSTNAME=parity")
 }
 
 // runOne executes binary on roots, returns stdout+stderr and exit code.
@@ -211,24 +347,28 @@ func runOne(t *testing.T, bin, ra, rb, st string, flags []string) (string, int) 
 	t.Helper()
 	exp := make([]string, len(flags))
 	for i, f := range flags {
-		switch f {
-		case "@A":
-			exp[i] = ra
-		case "@B":
-			exp[i] = rb
-		default:
-			exp[i] = f
-		}
+		exp[i] = strings.NewReplacer("@A", ra, "@B", rb, "@STATE", st, "@BACKUP", filepath.Join(st, "backup")).Replace(f)
 	}
 	args := append([]string{ra, rb, "-batch", "-ui", "text", "-dumbtty"}, exp...)
-	cmd := exec.Command(bin, args...)
-	cmd.Env = append(os.Environ(),
-		"UNISON="+st,
-		"UNISONLOCALHOSTNAME=parity")
+	for _, flag := range flags {
+		if flag == "-root" {
+			args = append([]string{"-batch", "-ui", "text", "-dumbtty"}, exp...)
+			break
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Dir = st
+	cmd.WaitDelay = time.Second
+	cmd.Env = runEnvironment(st, flags)
 	var sb strings.Builder
 	cmd.Stdout = &sb
 	cmd.Stderr = &sb
 	err := cmd.Run()
+	if ctx.Err() != nil {
+		t.Fatalf("run %s timed out: %v\n%s", bin, ctx.Err(), sb.String())
+	}
 	code := 0
 	if ee, ok := err.(*exec.ExitError); ok {
 		code = ee.ExitCode()
@@ -252,7 +392,7 @@ func Run(t *testing.T, s Scenario) {
 	st1 := filepath.Join(base, "ref", "state")
 	st2 := filepath.Join(base, "go", "state")
 	for _, d := range []string{ra1, rb1, ra2, rb2, st1, st2} {
-		os.MkdirAll(d, 0o755)
+		must(t, os.MkdirAll(d, 0o755))
 	}
 	applyOps := func(ra, rb string, ops []FileOp) {
 		for _, op := range ops {
@@ -269,12 +409,29 @@ func Run(t *testing.T, s Scenario) {
 	}
 	applyOps(ra1, rb1, s.Init)
 	applyOps(ra2, rb2, s.Init)
+	prepareProfiles(t, s.Profiles, ra1, rb1, st1)
+	prepareProfiles(t, s.Profiles, ra2, rb2, st2)
 
 	for i, step := range s.Steps {
+		refAudit := captureMoveAudit(t, step.Expect.Moves, st1, true)
+		goAudit := captureMoveAudit(t, step.Expect.Moves, st2, false)
+		movesRef := captureMoves(t, step.Moves, ra1, rb1)
+		movesGo := captureMoves(t, step.Moves, ra2, rb2)
 		applyOps(ra1, rb1, step.Ops)
 		applyOps(ra2, rb2, step.Ops)
 		outRef, codeRef := runOne(t, ref, ra1, rb1, st1, step.Flags)
 		outGo, codeGo := runOne(t, gob, ra2, rb2, st2, step.Flags)
+		checkOutput(t, step.OutputChecks, outRef, "ref")
+		checkOutput(t, step.OutputChecks, outGo, "go")
+		refAudit()
+		goAudit()
+		movesRef()
+		movesGo()
+		compareXattrs(t, step.SnapXattrs, ra1, rb1, ra2, rb2)
+		compareOwnership(t, step.SnapOwnership, ra1, rb1, ra2, rb2)
+		checkFiles(t, step.Checks, ra1, rb1, st1)
+		checkFiles(t, step.Checks, ra2, rb2, st2)
+		compareBackups(t, st1, st2, "backup")
 
 		if step.Expect.Code >= 0 {
 			if codeRef != step.Expect.Code {
@@ -291,6 +448,10 @@ func Run(t *testing.T, s Scenario) {
 		}
 		// decision lines must agree
 		dr, dg := decisions(outRef), decisions(outGo)
+		if step.CompareOrder {
+			dr, dg = decisionLines(outRef), decisionLines(outGo)
+		}
+		checkDecisionCount(t, step.Expect.Items, dr, dg)
 		if strings.Join(dr, "|") != strings.Join(dg, "|") {
 			t.Errorf("step %d %s: decisions differ\nref: %v\ngo:  %v\n-- ref out --\n%s\n-- go out --\n%s",
 				i, step.Name, dr, dg, outRef, outGo)
@@ -302,9 +463,171 @@ func Run(t *testing.T, s Scenario) {
 		}
 		sr, sg := snapshot(t, rb1, mset), snapshot(t, rb2, mset)
 		sa1, sa2 := snapshot(t, ra1, mset), snapshot(t, ra2, mset)
-		if fmt.Sprint(sr) != fmt.Sprint(sg) || fmt.Sprint(sa1) != fmt.Sprint(sa2) {
+		if !reflect.DeepEqual(sr, sg) || !reflect.DeepEqual(sa1, sa2) {
 			t.Errorf("step %d %s: trees differ\nref a=%v b=%v\ngo a=%v b=%v",
 				i, step.Name, sa1, sr, sa2, sg)
+		}
+	}
+}
+
+func compareOwnership(t *testing.T, paths []string, ra1, rb1, ra2, rb2 string) {
+	t.Helper()
+	for _, roots := range [][2]string{{ra1, ra2}, {rb1, rb2}} {
+		for _, rel := range paths {
+			var reference, port unix.Stat_t
+			must(t, unix.Stat(filepath.Join(roots[0], rel), &reference))
+			must(t, unix.Stat(filepath.Join(roots[1], rel), &port))
+			if reference.Uid != port.Uid || reference.Gid != port.Gid {
+				t.Errorf("%s ownership differs: ref=%d:%d go=%d:%d", rel, reference.Uid, reference.Gid, port.Uid, port.Gid)
+			}
+		}
+	}
+}
+
+func decisionCount(n int) *int { return &n }
+
+func checkDecisionCount(t *testing.T, want *int, reference, port []string) {
+	t.Helper()
+	if want == nil {
+		return
+	}
+	if len(reference) != *want {
+		t.Errorf("ref decision count=%d want=%d: %v", len(reference), *want, reference)
+	}
+	if len(port) != *want {
+		t.Errorf("go decision count=%d want=%d: %v", len(port), *want, port)
+	}
+}
+
+func compareXattrs(t *testing.T, paths []string, ra1, rb1, ra2, rb2 string) {
+	t.Helper()
+	read := func(root string) map[string]string {
+		attrs := map[string]string{}
+		for _, rel := range paths {
+			p := filepath.Join(root, rel)
+			n, err := unix.Listxattr(p, nil)
+			must(t, err)
+			names := make([]byte, n)
+			n, err = unix.Listxattr(p, names)
+			must(t, err)
+			for _, name := range strings.Split(string(names[:n]), "\x00") {
+				if name == "" {
+					continue
+				}
+				size, err := unix.Getxattr(p, name, nil)
+				must(t, err)
+				value := make([]byte, size)
+				size, err = unix.Getxattr(p, name, value)
+				must(t, err)
+				attrs[rel+":"+name] = fmt.Sprintf("%x", value[:size])
+			}
+		}
+		return attrs
+	}
+	for _, roots := range [][2]string{{ra1, ra2}, {rb1, rb2}} {
+		a, b := read(roots[0]), read(roots[1])
+		if !reflect.DeepEqual(a, b) {
+			t.Errorf("extended attributes differ\nref=%v\ngo=%v", a, b)
+		}
+	}
+}
+
+// A propagated move preserves file identity, which a copy/delete would lose.
+func captureMoves(t *testing.T, checks []MoveCheck, ra, rb string) func() {
+	t.Helper()
+	type captured struct {
+		before      os.FileInfo
+		destination string
+	}
+	var saved []captured
+	for _, check := range checks {
+		root := ra
+		if check.Side == 2 {
+			root = rb
+		} else if check.Side != 1 {
+			t.Fatalf("invalid move side %d", check.Side)
+		}
+		before, err := os.Lstat(filepath.Join(root, check.From))
+		must(t, err)
+		saved = append(saved, captured{before, filepath.Join(root, check.To)})
+	}
+	return func() {
+		for _, item := range saved {
+			after, err := os.Lstat(item.destination)
+			if err != nil {
+				t.Errorf("propagated move %s: %v", item.destination, err)
+				continue
+			}
+			if !os.SameFile(item.before, after) {
+				t.Errorf("%s was copied instead of moved", item.destination)
+			}
+		}
+	}
+}
+
+func compareBackups(t *testing.T, st1, st2, name string) {
+	t.Helper()
+	read := func(st string) map[string]string {
+		p := filepath.Join(st, name)
+		if _, err := os.Stat(p); os.IsNotExist(err) {
+			return map[string]string{}
+		}
+		return snapshot(t, p, nil)
+	}
+	a, b := read(st1), read(st2)
+	if !reflect.DeepEqual(a, b) {
+		t.Errorf("%s trees differ\nref=%v\ngo=%v", name, a, b)
+	}
+}
+
+func checkFiles(t *testing.T, checks []FileCheck, ra, rb, st string) {
+	t.Helper()
+	for _, check := range checks {
+		roots := map[int]string{1: ra, 2: rb, 3: filepath.Join(st, "backup"), 4: st, 5: filepath.Join(st, "remote-backup")}
+		root, ok := roots[check.Side]
+		if !ok {
+			t.Fatalf("invalid check side %d", check.Side)
+		}
+		p := filepath.Join(root, filepath.FromSlash(check.Path))
+		info, err := os.Lstat(p)
+		if check.Kind == "absent" {
+			if !os.IsNotExist(err) {
+				t.Errorf("%s: expected absence, got %v", p, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", p, err)
+			continue
+		}
+		switch check.Kind {
+		case "directory":
+			if !info.IsDir() {
+				t.Errorf("%s: expected directory", p)
+			}
+		case "file", "match":
+			if !info.Mode().IsRegular() {
+				t.Errorf("%s: expected regular file", p)
+				continue
+			}
+			if check.Data != "" || check.Kind == "match" {
+				data, err := os.ReadFile(p)
+				if err != nil {
+					t.Errorf("%s: %v", p, err)
+					continue
+				}
+				matches := string(data) == check.Data
+				if check.Kind == "match" {
+					pattern, err := regexp.Compile(check.Data)
+					must(t, err)
+					matches = pattern.Match(data)
+				}
+				if !matches {
+					t.Errorf("%s: content=%q err=%v, want %q", p, data, err, check.Data)
+				}
+			}
+		default:
+			t.Fatalf("unknown check kind %q", check.Kind)
 		}
 	}
 }
