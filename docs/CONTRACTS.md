@@ -231,6 +231,39 @@ no-op — the protocol handshake ("ping" op) carries the version; the
 remote command is not renamed.
 **C-XFER-3** (P2) Backups (`backups`, `backuploc`, `backupdir`,
 `backupprefix`, `backupsuffix`, `maxbackups`, `copyonconflict`).
+
+Backup subcontracts (v2.53.8 `src/stasher.ml`; required checks live in
+`test/parity/upstream_backups_test.go` and `upstream_test.go`):
+
+- **C-XFER-3.1**: `backup` selects overwritten/deleted objects and
+  `backupnot` excludes them. Creation alone needs no old-version backup.
+  Preserve files, directories and symlink targets on the overwritten host.
+  (`shouldBackup`, `backup`, lines 66–68, 397–448.)
+- **C-XFER-3.2**: `backupcurr`/`backupcurrnot` stash successful synchronized
+  contents, not unresolved conflicts; identical file/link backups do not
+  rotate. (`backupPath`, `stashCurrentVersion`, lines 360–390, 452–475;
+  `files.ml:423,561`; `update.ml:3006`.)
+- **C-XFER-3.3**: version zero is the original relative name centrally and
+  prefix/name/suffix locally; rotation retains indices zero through
+  `maxbackups` inclusively. Central parent type changes rotate the obstructing
+  object. Local backup names/directories and legacy `*.unison.bak` are ignored
+  by subsequent scans. (`makeBackupName`, `backupPath`, lines 273–390;
+  `addBackupFilesToIgnorePref`, lines 220–245.)
+- **C-XFER-3.4**: central directory precedence is `UNISONBACKUPDIR`, then
+  `UNISONMIRRORDIR`, then `backupdir`, then the host's Unison state directory.
+  `$VERSION` must occur in the naming preferences. Deprecated `backups`
+  translates to local `backup = Name *`, conflicts with explicit backup
+  predicates, and fails for two local roots in this baseline because
+  initialization translates twice in the same process.
+  (`backupDirectory`, `translateOldPrefs`, `backup_rx`, `initBackups`,
+  lines 109–119, 146–156, 198–218, 523–537.)
+
+Target: `internal/session/backup.go`, backup settings and action integration
+in `internal/session/session.go`, `internal/replica/backup.go`, and the
+`backup` SSH request in `internal/replica/{ssh,wire}.go`/`internal/server`.
+Failure safety is additionally checked by `TestBackupFailurePreventsOverwrite`
+and `TestBackupCopyFailureCleansPartial`. These do not establish every possible
+backup history, metadata combination, or filesystem fault.
 **C-XFER-4** (P2) `merge` command integration (deferred — P3).
 
 ## 8. Intentional differences (approved by plan, pending user sign-off)

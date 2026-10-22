@@ -207,8 +207,8 @@ diff: String = "diff -u OLDER NEWER"
 /// Where backups go: "central" (backupdir) or "local" (in replica).
 backuploc: String = "central"
 
-/// Prefix for backup names ("" = Unison default ".bak.<version>.").
-backupprefix: String = ""
+/// Prefix for backup names; $VERSION is replaced by the generation number.
+backupprefix: String = ".bak.$VERSION."
 
 /// Suffix for backup names.
 backupsuffix: String = ""
