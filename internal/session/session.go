@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -31,32 +32,34 @@ import (
 
 // Settings are fully-resolved preferences for one run.
 type Settings struct {
-	Prof          *prefs.Profile
-	ProfileName   string
-	StateDir      string
-	Root1, Root2  string       // canonical strings (abs path or ssh:// URI)
-	R1, R2        replica.Root // parsed roots (transport + host/path)
-	Subpaths      []string
-	Batch         bool
-	Auto          bool
-	Silent        bool
-	Terse         bool
-	DumbTTY       bool
-	Fastcheck     bool
-	IgnoreCase    bool
-	Times         bool
-	Owner         bool
-	Group         bool
-	PS            scan.PropsSync
-	Matcher       *pred.Matcher // ignore/ignorenot combined
-	IgnoreNot     *pred.Matcher
-	Follow        *pred.Matcher
-	Atomic        *pred.Matcher
-	Merge         *pred.Matcher
-	LinksOff      bool
-	ConfirmBigDel bool
-	Recon         *recon.Options
-	Prop          *prop.Options
+	Prof                                               *prefs.Profile
+	ProfileName                                        string
+	StateDir                                           string
+	Root1, Root2                                       string       // canonical strings (abs path or ssh:// URI)
+	R1, R2                                             replica.Root // parsed roots (transport + host/path)
+	Subpaths                                           []string
+	Batch                                              bool
+	Auto                                               bool
+	Silent                                             bool
+	Terse                                              bool
+	DumbTTY                                            bool
+	Fastcheck                                          bool
+	IgnoreCase                                         bool
+	Times                                              bool
+	Owner                                              bool
+	Group                                              bool
+	PS                                                 scan.PropsSync
+	Matcher                                            *pred.Matcher // ignore/ignorenot combined
+	IgnoreNot                                          *pred.Matcher
+	Follow                                             *pred.Matcher
+	Atomic                                             *pred.Matcher
+	Merge                                              *pred.Matcher
+	Backup, BackupNot, BackupCurrent, BackupCurrentNot *pred.Matcher
+	BackupOptions                                      replica.BackupOptions
+	LinksOff                                           bool
+	ConfirmBigDel                                      bool
+	Recon                                              *recon.Options
+	Prop                                               *prop.Options
 }
 
 // ResolveRoots picks the final root pair and profile name from
@@ -147,6 +150,36 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	if (prof.Prefer == "older" || prof.Prefer == "newer") && !prof.Times {
 		return nil, fmt.Errorf("prefer=older/newer requires times=true")
 	}
+	if prof.Backups {
+		if len(prof.Backup) != 0 || len(prof.Backupnot) != 0 {
+			return nil, fmt.Errorf("both old 'backups' preference and new 'backup' preference are set")
+		}
+		// v2.53.8 initializes both local roots in one process, translating twice.
+		if R1.Kind == replica.LocalKind && R2.Kind == replica.LocalKind {
+			return nil, fmt.Errorf("both old 'backups' preference and new 'backup' preference are set")
+		}
+		prof.Backup, prof.Backuploc = []string{"Name *"}, "local"
+	}
+	if prof.Backuploc != "central" && prof.Backuploc != "local" {
+		return nil, fmt.Errorf("backuploc must be central or local")
+	}
+	prefix := prof.Backupprefix
+	if !strings.Contains(filepath.Base(prefix)+prof.Backupsuffix, "$VERSION") {
+		return nil, fmt.Errorf("either backupprefix or backupsuffix must contain '$VERSION'")
+	}
+	if strings.Count(prefix, "$VERSION") > 1 || strings.Count(prof.Backupsuffix, "$VERSION") > 1 {
+		return nil, fmt.Errorf("$VERSION should only appear once in each backup naming preference")
+	}
+	// Backup files are excluded on every run, not just after their creation.
+	prof.Ignore = append(prof.Ignore, "Name *.unison.bak")
+	if prof.Backuploc == "local" {
+		pattern := func(s string) string { return strings.ReplaceAll(regexp.QuoteMeta(s), `\$VERSION`, "[0-9]+") }
+		rx := "(.*/)?" + pattern(filepath.Base(prefix)) + ".*" + pattern(prof.Backupsuffix)
+		if dir := filepath.Dir(prefix); dir != "." {
+			rx = "(.*/)?" + regexp.QuoteMeta(filepath.ToSlash(dir))
+		}
+		prof.Ignore = append(prof.Ignore, "Regex "+rx)
+	}
 
 	mk := func(specs []string) *pred.Matcher {
 		if len(specs) == 0 {
@@ -183,6 +216,18 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		Merge:     mk(prof.Merge),
 	}
 	s.Matcher = ig // pred.Ignored(s.Matcher, s.IgnoreNot, p) at use sites
+	for _, entry := range []struct {
+		specs []string
+		dst   **pred.Matcher
+	}{
+		{prof.Backup, &s.Backup}, {prof.Backupnot, &s.BackupNot},
+		{prof.Backupcurr, &s.BackupCurrent}, {prof.Backupcurrnot, &s.BackupCurrentNot},
+	} {
+		if *entry.dst, err = pred.NewMatcher(entry.specs, ic); err != nil {
+			return nil, err
+		}
+	}
+	s.BackupOptions = replica.BackupOptions{Location: prof.Backuploc, Directory: prof.Backupdir, Prefix: prefix, Suffix: prof.Backupsuffix, Max: int(prof.Maxbackups)}
 	s.Recon = &recon.Options{
 		PS: s.PS, Atomic: s.Atomic, Merge: s.Merge,
 		Force: prof.Force, Prefer: prof.Prefer,
@@ -384,6 +429,15 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	reconOptions.Snapshot1, reconOptions.Snapshot2 = snap1, snap2
 	out_ := recon.Reconcile(det1.Updates, det2.Updates, &reconOptions)
 	items := out_.Items
+	for _, path := range out_.Equal {
+		for side, target := range []replica.Target{t1, t2} {
+			p := out_.Path(side+1, path)
+			if err := stashCurrent(s, target, target.Abs(p), p); err != nil {
+				fmt.Fprintln(errw, "backup current:", err)
+				return core.ExitFailed
+			}
+		}
+	}
 
 	// confirmbigdel (uitext.ml dangerousPath check at sync-path level):
 	// a requested subpath whose contents were emptied since the archive
@@ -702,11 +756,27 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 	}
 
 	// fingerprint of the synced content (from the src update item)
+	if action != core.ActSetProps && dstInfo != nil && pred.Ignored(s.Backup, s.BackupNot, dstPath) {
+		if err := prop.Verify(dstT, dstAbs, dstPath, dstInfo, s.Prop.Scan); err != nil {
+			r.Err = err
+			return r
+		}
+		if err := dstT.Backup(dstT.Abs(""), dstPath, dstAbs, s.BackupOptions); err != nil {
+			r.Err = err
+			return r
+		}
+	}
 	fp := core.ZeroFp
 	if srcInfo != nil && srcInfo.Typ == core.File {
 		fp = srcInfo.Fp
 	}
 	writeEntries := func(dstInfoRes *scan.Info) error {
+		if err := stashCurrent(s, dstT, dstAbs, dstPath); err != nil {
+			return err
+		}
+		if err := stashCurrent(s, srcT, srcAbs, srcPath); err != nil {
+			return err
+		}
 		return arch.Tx(ctx, func(tx *sql.Tx) error {
 			if srcInfo != nil {
 				if err := arch.PutEntry(tx, entryFor(srcSide, srcPath, srcInfo, fp)); err != nil {
@@ -918,6 +988,12 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 		return err
 	}
 	committed = true
+	if err := stashCurrent(s, dstT, dstRoot, dstDir); err != nil {
+		return err
+	}
+	if err := stashCurrent(s, srcT, srcRoot, dir); err != nil {
+		return err
+	}
 	// The complete directory is now installed. Replace stale descendant
 	// history and save actual post-rename metadata in one transaction.
 	return arch.Tx(ctx, func(tx *sql.Tx) error {
