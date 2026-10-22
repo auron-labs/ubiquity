@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "intent": {
+    "request": "",
+    "authorization": "",
+    "scope_kind": "",
+    "in_scope": [],
+    "out_of_scope": [],
+    "target_root": "",
+    "target_stack": "",
+    "supported_targets": [],
+    "required_verification_environments": [],
+    "permitted_services": [],
+    "consumers": []
+  },
+  "baseline": {
+    "source": "",
+    "revision": "",
+    "snapshot": ""
+  },
+  "discovery": {
+    "state": "open",
+    "reviewed": [],
+    "unresolved": [],
+    "inventory_audit_evidence": null
+  },
+  "items": [],
+  "decisions": [],
+  "verification": {
+    "command": null,
+    "normalizations": [],
+    "latest_result": null
+  },
+  "checkpoint": {
+    "next_ids": [],
+    "next_action": "",
+    "blockers": []
+  }
+}
