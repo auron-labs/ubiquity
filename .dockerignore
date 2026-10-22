@@ -1,0 +1,7 @@
+.git
+.ref
+parity-results
+codex-session-*.md
+**/__pycache__
+unison
+unison-*

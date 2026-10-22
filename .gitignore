@@ -11,6 +11,8 @@
 /tmp-scratch/
 *.out
 coverage.*
+/parity-results/
+__pycache__/
 
 # Editor
 .idea/

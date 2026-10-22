@@ -1,12 +1,15 @@
 package parity
 
 import (
-	"fmt"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // SSH parity scenarios: root B is remote (ssh://localhost<abs path>).
@@ -24,8 +27,8 @@ var sshCorpus = []Scenario{
 	{
 		Name: "ssh-create-one-file",
 		Steps: []Step{{
-			Name: "initial push a->ssh-b",
-			Ops:  []FileOp{{Op: "write", Path: "f", Data: "hello\n", Side: 1}},
+			Name:   "initial push a->ssh-b",
+			Ops:    []FileOp{{Op: "write", Path: "f", Data: "hello\n", Side: 1}},
 			Expect: Expect{Code: 0},
 		}, {
 			Name:   "noop second run",
@@ -73,25 +76,56 @@ func sshAvail() bool {
 // path (each binary appends its server flag itself).
 func runOneSSH(t *testing.T, bin, ra, remoteURI, st, serverCmd string, flags []string) (string, int) {
 	t.Helper()
-	exp := make([]string, 0, len(flags)+4)
-	for _, f := range flags {
-		switch f {
-		case "@A":
-			exp = append(exp, ra)
-		case "@B":
-			exp = append(exp, remoteURI)
-		default:
-			exp = append(exp, f)
+	// Loopback servers need their own state and backup paths; SSH does not
+	// forward the client's UNISON environment by default.
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
+	remoteState := filepath.Join(st, "remote-state")
+	must(t, os.MkdirAll(remoteState, 0o700))
+	wrapper := filepath.Join(st, "remote-server")
+	backupEnv := "export UNISONBACKUPDIR=" + quote(filepath.Join(st, "remote-backup"))
+	if hasBackupDir(flags) {
+		backupEnv = "unset UNISONBACKUPDIR"
+	}
+	must(t, os.WriteFile(wrapper, []byte("#!/bin/sh\nexport UNISON="+quote(remoteState)+"\n"+backupEnv+"\nprintf '%s\\n' \"$0\" > \"$UNISON/server-command\"\nexec "+quote(serverCmd)+" \"$@\"\n"), 0o700))
+	sshClient := filepath.Join(st, "ssh-client")
+	for _, flag := range flags {
+		if flag == "@SSH" {
+			must(t, os.WriteFile(sshClient, []byte("#!/bin/sh\nprintf started > \"$0.started\"\nexec ssh \"$@\"\n"), 0o700))
+			break
 		}
 	}
-	exp = append(exp, "-servercmd", serverCmd, "-sshargs", "-o BatchMode=yes -o ConnectTimeout=5")
+	for _, flag := range flags {
+		if flag == "-addversionno" || flag == "-addversionno=true" {
+			version, err := exec.Command(bin, "-version").Output()
+			must(t, err)
+			match := regexp.MustCompile(`version ([0-9]+\.[0-9]+)`).FindSubmatch(version)
+			if match == nil {
+				t.Fatalf("cannot parse server version: %s", version)
+			}
+			if err := os.Symlink(wrapper, wrapper+"-"+string(match[1])); err != nil && !os.IsExist(err) {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
+	exp := []string{"-servercmd", wrapper, "-sshargs", "-o BatchMode=yes -o ConnectTimeout=5"}
+	for _, f := range flags {
+		exp = append(exp, strings.NewReplacer("@A", ra, "@B", remoteURI, "@STATE", st, "@BACKUP", filepath.Join(st, "backup"), "@SERVER", wrapper, "@SSH", sshClient).Replace(f))
+	}
 	args := append([]string{ra, remoteURI, "-batch", "-ui", "text", "-dumbtty"}, exp...)
-	cmd := exec.Command(bin, args...)
-	cmd.Env = append(os.Environ(), "UNISON="+st, "UNISONLOCALHOSTNAME=parity")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Dir = st
+	cmd.WaitDelay = time.Second
+	cmd.Env = runEnvironment(st, flags)
 	var sb strings.Builder
 	cmd.Stdout = &sb
 	cmd.Stderr = &sb
 	err := cmd.Run()
+	if ctx.Err() != nil {
+		t.Fatalf("run %s timed out: %v\n%s", bin, ctx.Err(), sb.String())
+	}
 	code := 0
 	if ee, ok := err.(*exec.ExitError); ok {
 		code = ee.ExitCode()
@@ -119,7 +153,7 @@ func RunSSH(t *testing.T, s Scenario) {
 	st1 := filepath.Join(base, "ref", "state")
 	st2 := filepath.Join(base, "go", "state")
 	for _, d := range []string{ra1, rb1, ra2, rb2, st1, st2} {
-		os.MkdirAll(d, 0o755)
+		must(t, os.MkdirAll(d, 0o755))
 	}
 	// ssh://host//abs is upstream's absolute form; ssh://host/abs is
 	// this port's absolute form. Both address rb on localhost.
@@ -141,12 +175,30 @@ func RunSSH(t *testing.T, s Scenario) {
 	}
 	applyOps(ra1, rb1, s.Init)
 	applyOps(ra2, rb2, s.Init)
+	prepareProfiles(t, s.Profiles, ra1, refURI, st1)
+	prepareProfiles(t, s.Profiles, ra2, goURI, st2)
 
 	for i, step := range s.Steps {
+		refAudit := captureMoveAudit(t, step.Expect.Moves, st1, true)
+		goAudit := captureMoveAudit(t, step.Expect.Moves, st2, false)
+		movesRef := captureMoves(t, step.Moves, ra1, rb1)
+		movesGo := captureMoves(t, step.Moves, ra2, rb2)
 		applyOps(ra1, rb1, step.Ops)
 		applyOps(ra2, rb2, step.Ops)
 		outRef, codeRef := runOneSSH(t, ref, ra1, refURI, st1, ref, step.Flags)
 		outGo, codeGo := runOneSSH(t, gob, ra2, goURI, st2, gob, step.Flags)
+		checkOutput(t, step.OutputChecks, outRef, "ref")
+		checkOutput(t, step.OutputChecks, outGo, "go")
+		refAudit()
+		goAudit()
+		movesRef()
+		movesGo()
+		compareXattrs(t, step.SnapXattrs, ra1, rb1, ra2, rb2)
+		compareOwnership(t, step.SnapOwnership, ra1, rb1, ra2, rb2)
+		checkFiles(t, step.Checks, ra1, rb1, st1)
+		checkFiles(t, step.Checks, ra2, rb2, st2)
+		compareBackups(t, st1, st2, "backup")
+		compareBackups(t, st1, st2, "remote-backup")
 
 		if step.Expect.Code >= 0 {
 			if codeRef != step.Expect.Code {
@@ -161,6 +213,10 @@ func RunSSH(t *testing.T, s Scenario) {
 				i, step.Name, codeRef, codeGo, outRef, outGo)
 		}
 		dr, dg := decisions(outRef), decisions(outGo)
+		if step.CompareOrder {
+			dr, dg = decisionLines(outRef), decisionLines(outGo)
+		}
+		checkDecisionCount(t, step.Expect.Items, dr, dg)
 		if strings.Join(dr, "|") != strings.Join(dg, "|") {
 			t.Errorf("step %d %s: decisions differ\nref: %v\ngo:  %v\n-- ref out --\n%s\n-- go out --\n%s",
 				i, step.Name, dr, dg, outRef, outGo)
@@ -171,7 +227,7 @@ func RunSSH(t *testing.T, s Scenario) {
 		}
 		sr, sg := snapshot(t, rb1, mset), snapshot(t, rb2, mset)
 		sa1, sa2 := snapshot(t, ra1, mset), snapshot(t, ra2, mset)
-		if fmt.Sprint(sr) != fmt.Sprint(sg) || fmt.Sprint(sa1) != fmt.Sprint(sa2) {
+		if !reflect.DeepEqual(sr, sg) || !reflect.DeepEqual(sa1, sa2) {
 			t.Errorf("step %d %s: trees differ\nref a=%v b=%v\ngo a=%v b=%v",
 				i, step.Name, sa1, sr, sa2, sg)
 		}

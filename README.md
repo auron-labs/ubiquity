@@ -9,15 +9,63 @@ status, and parity evidence.
 
 ```sh
 go build ./cmd/unison          # produces ./unison
-go test ./...                  # unit + session tests
+go test ./internal/... ./cmd/... # unit + session tests
 go test ./test/parity/         # dual-binary parity vs reference Unison
 ```
 
 The parity suite requires the reference binary; build it once:
 
 ```sh
-cd .ref/unison-src && make     # needs ocaml; produces src/unison
+git clone --depth 1 --branch v2.53.8 https://github.com/bcpierce00/unison.git .ref/unison-src
+make -C .ref/unison-src tui    # needs ocaml; produces .ref/unison-src/src/unison
 ```
+
+To build both engines and run the comparison in a disposable Linux container:
+
+```sh
+python3 scripts/parity.py      # requires Python 3, Git and Docker
+```
+
+The image builds [upstream v2.53.8](https://github.com/bcpierce00/unison/tree/v2.53.8)
+and this checkout, and runs as an unprivileged user with real loopback SSH.
+The first build needs network access; test execution has networking disabled
+except for loopback. No host replicas or SSH configuration are mounted.
+The cached image layers speed up later runs.
+
+Each run saves `report.md`, `report.json`, raw `events.jsonl`, and `runner.log`
+under a new `parity-results/run-*` directory. The report lists passing, failing,
+and skipped checks, with exact exit, decision, and tree differences for failures.
+Exit status is 0 only when every check passes, 1 for failed checks, and 2 for
+incomplete execution (including skipped SSH checks). Build/setup failures also
+produce a report; see `runner.log` for their diagnostics.
+
+The suite includes the local/SSH corpus, explicit inputs for all 98 config fields,
+upstream-derived regression cases, repeat/daemon checks, and all 36 pairs of six
+post-sync states for one path, followed by another sync to check archive history.
+The inventory guard fails when a profile field has no test input. See
+[upstream testing and coverage limits](test/parity/UPSTREAM.md) for the source
+mapping and the difference between an option probe and full behavioral coverage.
+This establishes parity within that corpus and bounded model. It does not
+establish universal equivalence, wire/archive compatibility, fault recovery,
+or parity on other filesystems/platforms. Timestamps are compared only for
+explicitly selected paths. Intentional differences remain in
+`docs/CONTRACTS.md`.
+
+For a Linux sandbox or an existing local toolchain, install Go from `go.mod`,
+Pkl, tui-test, rsync, ACL tools (`setfacl`), and upstream Unison, then use:
+
+```sh
+python3 scripts/parity.py --local --ref-bin /absolute/path/to/upstream/unison
+python3 -m unittest discover -s scripts -p 'test_*.py'  # report self-checks
+```
+
+The local runner records the actual reference version, so a distribution's
+different Unison version is visible. SSH checks need passwordless
+`ssh -o BatchMode=yes localhost true`; otherwise the run is incomplete.
+Group fixtures require a supplementary group distinct from your primary group.
+Ownership checks also require passwordless SSH to a distinct user named
+`replica` on localhost. The Docker runner supplies both users and all tools.
+Use `--output /path/to/new-directory` to choose where reports are saved.
 
 ## Configuration
 
