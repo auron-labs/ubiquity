@@ -1,6 +1,7 @@
 package replica
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"golang.org/x/sys/unix"
 )
 
 // BackupOptions carries naming and retention settings to the filesystem's host.
@@ -135,7 +137,11 @@ func (l *Local) Backup(root, path, abs string, o BackupOptions) error {
 	if err := rotate(path, 0); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o777); err != nil {
+	base, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), base.Mode().Perm()); err != nil {
 		return err
 	}
 	return copyBackup(abs, dst)
@@ -157,7 +163,11 @@ func copyBackup(src, dst string) (err error) {
 		if err != nil {
 			return err
 		}
-		return os.Symlink(target, dst)
+		if err := os.Symlink(target, dst); err != nil {
+			return err
+		}
+		created = true
+		return copyBackupXattrs(src, dst)
 	}
 	if st.IsDir() {
 		if err := os.Mkdir(dst, 0o700); err != nil {
@@ -202,5 +212,47 @@ func copyBackup(src, dst string) (err error) {
 	if err := os.Chmod(dst, st.Mode()); err != nil {
 		return err
 	}
+	if err := copyBackupXattrs(src, dst); err != nil {
+		return err
+	}
 	return os.Chtimes(dst, st.ModTime(), st.ModTime())
+}
+
+func copyBackupXattrs(src, dst string) error {
+	size, err := unix.Llistxattr(src, nil)
+	if errors.Is(err, unix.ENOTSUP) {
+		return nil // Filesystems without xattrs have no attributes to preserve.
+	}
+	if err != nil {
+		return errWithPath("listxattr", src, err)
+	}
+	if size == 0 {
+		return nil
+	}
+	names := make([]byte, size)
+	n, err := unix.Llistxattr(src, names)
+	if err != nil {
+		return errWithPath("listxattr", src, err)
+	}
+	for _, name := range strings.Split(string(names[:n]), "\x00") {
+		if name == "" {
+			continue
+		}
+		size, err := unix.Lgetxattr(src, name, nil)
+		if err != nil {
+			return errWithPath("getxattr", src, err)
+		}
+		value := make([]byte, size)
+		if size > 0 {
+			n, err := unix.Lgetxattr(src, name, value)
+			if err != nil {
+				return errWithPath("getxattr", src, err)
+			}
+			value = value[:n]
+		}
+		if err := unix.Lsetxattr(dst, name, value, 0); err != nil {
+			return errWithPath("setxattr", dst, err)
+		}
+	}
+	return nil
 }
