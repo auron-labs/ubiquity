@@ -78,6 +78,16 @@ func orEmpty(r *replica.WireResult) replica.WireResult {
 
 func (s *srv) handle(req *replica.WireRequest) {
 	switch req.Op {
+	case "backup":
+		if req.Backup == nil {
+			s.replyErr(req.ID, fmt.Errorf("missing backup settings"))
+			return
+		}
+		if err := s.local.Backup(req.Root, req.Path, req.Src, *req.Backup); err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		s.replyOK(req.ID, nil)
 	case "ping":
 		s.replyOK(req.ID, &replica.WireResult{Version: version})
 

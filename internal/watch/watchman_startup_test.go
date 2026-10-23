@@ -9,6 +9,7 @@ import (
 
 func fakeWatchman(t *testing.T, script string) {
 	t.Helper()
+	t.Setenv("WATCHMAN_SOCK", "")
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "watchman"), []byte("#!/bin/sh\n"+script), 0700); err != nil {
 		t.Fatal(err)

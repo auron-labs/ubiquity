@@ -135,6 +135,7 @@ type PropOpts struct {
 // replica root, so the same orchestration drives a local directory or
 // a remote replica over SSH.
 type Target interface {
+	Backup(root, path, abs string, o BackupOptions) error
 	// Canon returns the canonical root string (display/archives).
 	Canon() string
 	// Abs joins a root-relative '/'-separated path to the absolute

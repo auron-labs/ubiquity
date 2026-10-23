@@ -36,22 +36,23 @@ const wireChunk = 256 * 1024
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.
 type WireRequest struct {
-	ID       int           `json:"id"`
-	Op       string        `json:"op"`
-	Root     string        `json:"root,omitempty"`     // scan/tempCleanup
-	Subpaths []string      `json:"subpaths,omitempty"` // scan
-	Opts     *WireScanOpts `json:"opts,omitempty"`     // scan
-	Path     string        `json:"path,omitempty"`     // lstat/fingerprint/readFile/removeTmp/removeAll/symlink
-	Src      string        `json:"src,omitempty"`      // rename
-	Dst      string        `json:"dst,omitempty"`      // writeTemp (dir anchor) / rename (destination)
-	Target   string        `json:"target,omitempty"`   // symlink target text
-	Mode     uint32        `json:"mode,omitempty"`     // mkdir
-	Props    *WireProps    `json:"props,omitempty"`    // setprops
-	POpts    *WirePropOpts `json:"popts,omitempty"`    // setprops
-	Data     string        `json:"data,omitempty"`     // writeTemp chunk (base64)
-	More     bool          `json:"more,omitempty"`     // writeTemp: more frames follow
-	Abort    bool          `json:"abort,omitempty"`    // writeTemp: abort transfer
-	Scope    string        `json:"scope,omitempty"`    // writeTemp/tempCleanup: canonical root for temp infix
+	Backup   *BackupOptions `json:"backup,omitempty"`
+	ID       int            `json:"id"`
+	Op       string         `json:"op"`
+	Root     string         `json:"root,omitempty"`     // scan/tempCleanup
+	Subpaths []string       `json:"subpaths,omitempty"` // scan
+	Opts     *WireScanOpts  `json:"opts,omitempty"`     // scan
+	Path     string         `json:"path,omitempty"`     // lstat/fingerprint/readFile/removeTmp/removeAll/symlink
+	Src      string         `json:"src,omitempty"`      // rename
+	Dst      string         `json:"dst,omitempty"`      // writeTemp (dir anchor) / rename (destination)
+	Target   string         `json:"target,omitempty"`   // symlink target text
+	Mode     uint32         `json:"mode,omitempty"`     // mkdir
+	Props    *WireProps     `json:"props,omitempty"`    // setprops
+	POpts    *WirePropOpts  `json:"popts,omitempty"`    // setprops
+	Data     string         `json:"data,omitempty"`     // writeTemp chunk (base64)
+	More     bool           `json:"more,omitempty"`     // writeTemp: more frames follow
+	Abort    bool           `json:"abort,omitempty"`    // writeTemp: abort transfer
+	Scope    string         `json:"scope,omitempty"`    // writeTemp/tempCleanup: canonical root for temp infix
 }
 
 // WireResponse is a reply frame; Result is decoded per op.

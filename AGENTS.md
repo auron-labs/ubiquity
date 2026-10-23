@@ -53,3 +53,16 @@ compatibility limits; link relevant issues. Update contracts when behavior chang
 
 Plans and tasks must not depend on GitHub Actions or human intervention to proceed.
 Run required validation locally and record any unavailable prerequisites.
+
+For authorized tickets, use focused local tests and reproducible parity checks.
+Do not ask for routine confirmation to continue; merge when authorized and the
+relevant local checks pass. Report unrelated failures without hiding or weakening
+them. If development or required verification needs a separate sandbox, stop and
+explain what the user needs to provision before continuing that work.
+
+## CodeGraph
+
+When a `.codegraph/` directory exists at the repository root, use
+`codegraph_explore` or `codegraph explore` before grep/find or reading files to
+understand or locate code. Otherwise, skip CodeGraph; indexing is the user's
+decision.
