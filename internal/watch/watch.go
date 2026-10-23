@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -196,12 +197,29 @@ func (b *fsBackend) Close() error {
 //
 // On stream EOF/error it emits a Stale event and reconnects.
 type watchmanBackend struct {
-	root string
-	out  chan Event
-	done chan struct{}
-	wg   sync.WaitGroup
+	root   string
+	out    chan Event
+	done   chan struct{}
+	wg     sync.WaitGroup
+	stream *watchmanStream
+	mu     sync.Mutex
+}
+
+type watchmanStream struct {
 	cmd  *exec.Cmd
-	mu   sync.Mutex
+	in   io.WriteCloser
+	dec  *json.Decoder
+	once sync.Once
+}
+
+func (s *watchmanStream) close() {
+	s.once.Do(func() {
+		s.in.Close()
+		if s.cmd != nil {
+			s.cmd.Process.Kill()
+			s.cmd.Wait()
+		}
+	})
 }
 
 func newWatchman(root string) (*watchmanBackend, error) {
@@ -210,13 +228,13 @@ func newWatchman(root string) (*watchmanBackend, error) {
 	}
 	b := &watchmanBackend{root: root, out: make(chan Event, 256),
 		done: make(chan struct{})}
-	cmd, in, dec, err := b.subscribe()
+	stream, err := b.subscribe()
 	if err != nil {
 		return nil, fmt.Errorf("watchman startup: %w", err)
 	}
-	b.cmd = cmd
+	b.stream = stream
 	b.wg.Add(1)
-	go b.loop(cmd, in, dec)
+	go b.loop(stream)
 	return b, nil
 }
 
@@ -244,8 +262,8 @@ func watchProject(ctx context.Context, root string) (*watchProjectReply, error) 
 	return &r, nil
 }
 
-// subscribe opens `watchman -j -p` and issues a subscription.
-func (b *watchmanBackend) subscribe() (*exec.Cmd, io.WriteCloser, *json.Decoder, error) {
+// subscribe uses WATCHMAN_SOCK directly, or falls back to `watchman -j -p`.
+func (b *watchmanBackend) subscribe() (*watchmanStream, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	go func() {
@@ -257,20 +275,34 @@ func (b *watchmanBackend) subscribe() (*exec.Cmd, io.WriteCloser, *json.Decoder,
 	}()
 	wp, err := watchProject(ctx, b.root)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
-	cmd := exec.Command("watchman", "-j", "-p")
-	in, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	po, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	cmd.Stderr = io.Discard
-	if err := cmd.Start(); err != nil {
-		return nil, nil, nil, err
+	stream := &watchmanStream{}
+	if socket := os.Getenv("WATCHMAN_SOCK"); socket != "" {
+		// A selected daemon can stream JSON directly even when its CLI buffers stdin/output.
+		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
+		if err != nil {
+			return nil, err
+		}
+		stream.in, stream.dec = conn, json.NewDecoder(conn)
+	} else {
+		cmd := exec.Command("watchman", "-j", "-p")
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			return nil, err
+		}
+		po, err := cmd.StdoutPipe()
+		if err != nil {
+			in.Close()
+			return nil, err
+		}
+		cmd.Stderr = io.Discard
+		if err := cmd.Start(); err != nil {
+			in.Close()
+			po.Close()
+			return nil, err
+		}
+		stream.cmd, stream.in, stream.dec = cmd, in, json.NewDecoder(bufio.NewReader(po))
 	}
 	sub := map[string]interface{}{
 		// All synchronizable types matter: empty directories and symlinks
@@ -282,11 +314,10 @@ func (b *watchmanBackend) subscribe() (*exec.Cmd, io.WriteCloser, *json.Decoder,
 		sub["relative_root"] = wp.RelativePath
 	}
 	line, _ := json.Marshal([]interface{}{"subscribe", wp.Watch, "unison-rs", sub})
-	if _, err := in.Write(append(line, '\n')); err != nil {
-		cmd.Process.Kill()
-		return nil, nil, nil, err
+	if _, err := stream.in.Write(append(line, '\n')); err != nil {
+		stream.close()
+		return nil, err
 	}
-	dec := json.NewDecoder(bufio.NewReader(po))
 	ack := make(chan error, 1)
 	go func() {
 		for {
@@ -294,7 +325,7 @@ func (b *watchmanBackend) subscribe() (*exec.Cmd, io.WriteCloser, *json.Decoder,
 				Subscribe string `json:"subscribe"`
 				Error     string `json:"error"`
 			}
-			if err := dec.Decode(&reply); err != nil {
+			if err := stream.dec.Decode(&reply); err != nil {
 				ack <- err
 				return
 			}
@@ -311,18 +342,14 @@ func (b *watchmanBackend) subscribe() (*exec.Cmd, io.WriteCloser, *json.Decoder,
 	select {
 	case err := <-ack:
 		if err == nil {
-			return cmd, in, dec, nil
+			return stream, nil
 		}
-		in.Close()
-		cmd.Process.Kill()
-		cmd.Wait()
-		return nil, nil, nil, err
+		stream.close()
+		return nil, err
 	case <-ctx.Done():
-		in.Close()
-		cmd.Process.Kill()
-		cmd.Wait()
+		stream.close()
 		<-ack
-		return nil, nil, nil, fmt.Errorf("waiting for subscription acknowledgement: %w", ctx.Err())
+		return nil, fmt.Errorf("waiting for subscription acknowledgement: %w", ctx.Err())
 	}
 }
 
@@ -337,18 +364,18 @@ func (b *watchmanBackend) emit(e Event) {
 	}
 }
 
-func (b *watchmanBackend) loop(cmd *exec.Cmd, in io.WriteCloser, dec *json.Decoder) {
+func (b *watchmanBackend) loop(stream *watchmanStream) {
 	defer b.wg.Done()
 	backoff := 100 * time.Millisecond
 	for {
-		if cmd == nil {
+		if stream == nil {
 			select {
 			case <-b.done:
 				return
 			default:
 			}
 			var err error
-			cmd, in, dec, err = b.subscribe()
+			stream, err = b.subscribe()
 			if err != nil {
 				b.emit(Event{Stale: true})
 				if !sleepOrDone(b.done, backoff) {
@@ -359,26 +386,22 @@ func (b *watchmanBackend) loop(cmd *exec.Cmd, in io.WriteCloser, dec *json.Decod
 			}
 		}
 		b.mu.Lock()
-		b.cmd = cmd
+		b.stream = stream
 		select {
 		case <-b.done:
 			b.mu.Unlock()
-			in.Close()
-			cmd.Process.Kill()
-			cmd.Wait()
+			stream.close()
 			return
 		default:
 		}
 		b.mu.Unlock()
 		backoff = 100 * time.Millisecond
-		dead := b.readStream(dec)
-		in.Close()
-		cmd.Process.Kill()
-		cmd.Wait()
+		dead := b.readStream(stream.dec)
+		stream.close()
 		b.mu.Lock()
-		b.cmd = nil
+		b.stream = nil
 		b.mu.Unlock()
-		cmd, in, dec = nil, nil, nil
+		stream = nil
 		if !dead {
 			return
 		}
@@ -456,8 +479,8 @@ func (b *watchmanBackend) Events() <-chan Event { return b.out }
 func (b *watchmanBackend) Close() error {
 	close(b.done)
 	b.mu.Lock()
-	if b.cmd != nil && b.cmd.Process != nil {
-		b.cmd.Process.Kill()
+	if b.stream != nil {
+		b.stream.close()
 	}
 	b.mu.Unlock()
 	b.wg.Wait()

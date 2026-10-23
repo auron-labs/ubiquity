@@ -19,7 +19,163 @@ the per-binary root path. Missing reference binary FAILS (no skips).
 seconds) is appended to their snapshot entry — for `-times` checks.
 Always pair with `FileOp.Mtime` so compared mtimes are deterministic.
 
-## Latest review validation — 2026-10-17
+## PR #33 backup review fixes — 2026-10-23
+
+Both review regressions were reproduced before the fix. Backup copies now
+preserve extended attributes on files, directories and links without following
+links. Attribute-copy errors fail the backup and clean up its incomplete copy;
+a filesystem that does not support attributes can still back up plain files.
+Backup naming subdirectories use the backup location's permissions instead of
+`0777`, matching the reference with a `0755` replica root and umask `002`.
+
+Local validation used Go 1.26.6 on Linux and the pinned upstream 2.53.8
+executable. The replica/session/server race suites passed, all 16 selected
+upstream backup/link scenarios passed under umask `002`, and direct CLI probes
+confirmed that the backup retains an existing `user.test` attribute and creates
+backup naming directories as `0755`. New regression tests cover local/central
+directory and file attributes (including empty and binary values), plus nested
+backup directory permissions and rotation in a subprocess with umask `002`.
+`TestBackupXattrParity` also passed through both real CLIs, comparing existing
+attributes on the old-version backups after overwrites in both directions.
+This focused validation does not resolve or re-run the full port's recorded
+92 failures. GitHub Actions is supplementary evidence, not a prerequisite for
+advancing authorized tickets; see the repository's `AGENTS.md`.
+
+## Watchman-rs qualification — 2026-10-23
+
+Built the supplied clean `/home/user/watchman-rs` checkout at
+`7205acf8b1292222be719673d8a09800437d8ffb` with
+`mise exec -- cargo build --locked --workspace`. The optional parity lane
+also builds `watchman` with locked dependencies inside Rust 1.99.0/Bookworm
+and runs it unprivileged in a derived parity image; host binaries and their
+newer glibc requirements are not mounted into Bookworm.
+
+Real integration initially failed: watchman-rs's `-j -p` request CLI waits
+for stdin EOF and buffers persistent responses, so the previous backend
+timed out waiting for its subscription acknowledgement. With an explicit
+`WATCHMAN_SOCK`, the backend now subscribes over the Unix socket directly.
+`watch-project` still uses the selected CLI. The old streaming-CLI path is
+retained when no socket is selected. Socket reconnection, stale notices,
+buffered events, process/connection cleanup and CLI startup errors are covered
+by race-enabled regressions.
+
+Qualification commands:
+
+```sh
+python3 scripts/parity.py --watchman-src /home/user/watchman-rs
+PATH=/home/user/watchman-rs/target/debug:$PATH WATCHMAN_SOCK=<isolated-socket> \
+  go test -race -count=3 -json ./internal/watch ./internal/daemon
+python3 -m unittest discover -s scripts -p 'test_*.py'
+go vet ./internal/watch ./internal/daemon ./test/parity
+```
+
+The native race run completed with **54 passing test events, no failures or
+skips**, across three repetitions. This includes real Rust-daemon file,
+directory/link and daemon synchronization tests, not only protocol mocks.
+All four Python report self-checks passed, including rejection of missing,
+failed and skipped required Watchman cases. Vet and `git diff --check` passed.
+
+The parity lane requires these actual executable cases when `--watchman-src`
+is supplied (the default run explicitly makes no Watchman-rs coverage claim):
+
+- `TestPortDaemonConfig/watchman-rs/events`: directory/link creation and
+  deletion must produce notifications through the real backend.
+- `TestPortDaemonConfig/watchman-rs/event-driven-sync`: a running Go CLI with
+  polling and periodic scans disabled must synchronize an edit, with final
+  file contents/mode matching the live original's polling run.
+- `TestPortDaemonConfig/watchman-rs/safety-rescan`: an mmap change must be
+  recovered by the periodic scan and report `trigger=rescan`.
+
+Evidence is retained locally under `parity-results/run-d6nsni8c/`: runner
+reports, raw parity events, `watchman-build.log`,
+`watchman-unit-events.jsonl`, and the pre-fix failing integration events.
+The final full run completed with **362 passing / 92 failing leaf checks**,
+zero skips/incomplete checks; all three requested Watchman-rs cases passed.
+The command correctly exited 1 because the 92 existing failures remain.
+Their exact names match `run-stb793wm/report.json`: no new or resolved
+non-Watchman failures. The pre-fix Watchman lane (`run-he8zfmax`) failed all
+three new cases (359 passing / 95 failing), demonstrating that the new
+checks reject the incompatible CLI path rather than passing vacuously.
+These gitignored artifacts are not uploaded by this change. Linux x86_64
+only was exercised; the Rust project's own full test suite, macOS, Windows,
+and a live upstream Watchman CLI fallback were not qualified in this run.
+This lane tests the Go port's Watchman backend, not the separate
+`unison-fsmonitor` helper in the Rust workspace.
+
+## Earlier resumption — 2026-10-22
+
+**Result: in progress, not a finished port.** The checkout was already current
+with GitHub at `c496412ae5968d5279a5f1a787aa409db8417bb7`; work below is
+uncommitted. Baseline remains upstream v2.53.8,
+`36bdb88f96477d121d5d7b49a93fc5e316b6534c`.
+
+Ran `python3 scripts/parity.py` against the live original and built Go CLI
+in disposable Linux Docker containers, unprivileged with real loopback SSH.
+Before changes: **315 passed / 132 failed**, no skips or incomplete checks
+(`parity-results/run-ttograch/report.json`). After the final production change:
+**359 passed / 92 failed**, no skips or incomplete checks. The command exited
+1 as required; a complete run is not a passing run.
+
+Final machine-produced report and all 92 failing leaf-check names/diagnostics:
+[`../parity-results/run-stb793wm/report.md`](../parity-results/run-stb793wm/report.md)
+and `parity-results/run-stb793wm/report.json`. Raw events and build diagnostics
+are alongside them. These counts are runner leaf checks, not a claim that
+359 independently inventoried contracts or all preference combinations passed.
+
+C-XFER-3.1–3.4 implementation now reaches `Local.Backup` or the new SSH
+`backup` operation through normal synchronization. All **32** source-derived
+backup/link scenarios under `TestUpstreamScenarios` and
+`TestUpstreamSSHScenarios` passed, including local/central retention limits,
+delete/recreate, current versions, duplicates, directory/type changes,
+symlinks, prefix subdirectories, backup exclusion and legacy translation.
+Added selection/`backupnot` and deprecated `backups` cases. Live execution
+revealed upstream's two-local-root legacy-translation failure; its assertion
+now explicitly preserves that source behavior instead of assuming success.
+Current-version copies are made after successful synchronization and before
+the associated archive writes. Backup failure prevents destructive propagation;
+incomplete newly created copies are cleaned up.
+
+Additional validation:
+
+- Current `internal/` tree, mounted read-only into the toolchain image:
+  `go test -count=1 -race -json ./internal/...`: **169 passing test events**,
+  zero failures, four explicitly skipped tests (OpenSSH service unavailable
+  in this separate unit container; three optional Watchman integrations).
+  Counts include parent events. Actual OpenSSH synchronization was exercised
+  by the full parity container, not inferred from these skipped unit checks.
+  `unit-events.jsonl` and `unit-errors.log` are saved beside the final report.
+- New `TestBackupFailurePreventsOverwrite`,
+  `TestBackupCurrentDoesNotStashUnresolvedConflict`, and replica backup
+  retention, duplicate, symlink, parent-type-change and copy-failure cleanup
+  tests executed successfully. `go test -count=1 ./internal/replica
+  ./internal/server ./internal/session -run Backup` exited 0.
+- `python3 -m unittest discover -s scripts -p 'test_*.py'`: 3 passed.
+  `TestComparatorSensitivity` and `TestReferenceSelftest` passed in the
+  final differential run. The original failing backup scenarios provide
+  observed evidence that missing backup behavior is detected.
+- `go vet ./internal/replica ./internal/server ./internal/session` and
+  `git diff --check` exited 0. Host-side race tests also reproduced the
+  existing unreadable-root regression failures; they are not relabeled
+  passes. See `host-unit-events.jsonl`; the unprivileged container's
+  complete session package passed.
+
+`verification-snapshot.json` records production, harness and unit-test content
+fingerprints and the immutable tested image ID. Reports are gitignored local
+artifacts, not committed CI evidence. This was a separate verification pass
+by the same agent, not independent-agent verification.
+
+Outstanding failing groups: configuration semantics/output (36 checks),
+external/builtin interrupted-copy recovery (2), terminal colors/diff/profile/
+merge interactions (8), local/SSH move optimization (42), other upstream
+scenarios including merges (3), and unsafe fast-check behavior (1).
+The exact cases remain in the report without weakened assertions. GUI,
+socket transport and cross-implementation archives/wire formats were not
+tested; Watchman and other platforms remain unverified in this session.
+CONTRACTS §8 deviations still await user approval, and source-surface inventory
+closure remains open. Next: C-XFER-4 merge-command integration, using the
+existing failing local/SSH/text-UI checks.
+
+## Earlier review validation — 2026-10-17
 
 The final reviewed source at `5f82220be4b8dbf83cfb7bb805b5539e09ae3dd8` passed `go test -count=1 -race -json ./...` and `go vet ./...`: 207 passing test events (including parents), no failures, and four explicitly skipped OpenSSH service tests. All 41 local reference scenarios passed. Both fsnotify and real Watchman 4.9.0 integration tests executed. The actual remote client/server subprocess protocol regression passed; this does not establish authentication through OpenSSH.
 
