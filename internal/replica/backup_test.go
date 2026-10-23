@@ -3,9 +3,91 @@ package replica
 import (
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
+
+func TestBackupPreservesXattrs(t *testing.T) {
+	for _, location := range []string{"local", "central"} {
+		t.Run(location, func(t *testing.T) {
+			root, central := t.TempDir(), t.TempDir()
+			t.Setenv("UNISONBACKUPDIR", central)
+			src := filepath.Join(root, "tree")
+			if err := os.Mkdir(src, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(src, "file"), []byte("saved"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range []string{src, filepath.Join(src, "file")} {
+				for name, value := range map[string][]byte{"user.backup": {0, 1, 255}, "user.empty": {}} {
+					if err := unix.Setxattr(path, name, value, 0); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if err := (&Local{}).Backup(root, "tree", src, BackupOptions{Location: location, Prefix: ".bak.$VERSION.", Max: 2}); err != nil {
+				t.Fatal(err)
+			}
+			dst := filepath.Join(root, ".bak.0.tree")
+			if location == "central" {
+				dst = filepath.Join(central, "tree")
+			}
+			for _, path := range []string{dst, filepath.Join(dst, "file")} {
+				for name, want := range map[string]string{"user.backup": "\x00\x01\xff", "user.empty": ""} {
+					buf := make([]byte, 32)
+					n, err := unix.Getxattr(path, name, buf)
+					if err != nil {
+						t.Fatalf("%s %s: %v", path, name, err)
+					}
+					if string(buf[:n]) != want {
+						t.Fatalf("%s %s: got %q; want %q", path, name, buf[:n], want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestBackupDirectoryPermissions(t *testing.T) {
+	if os.Getenv("UNISON_TEST_BACKUP_UMASK") == "" {
+		// Umask is process-wide; change it only in an isolated test process.
+		cmd := exec.Command(os.Args[0], "-test.run=^TestBackupDirectoryPermissions$")
+		cmd.Env = append(os.Environ(), "UNISON_TEST_BACKUP_UMASK=1")
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, output)
+		}
+		return
+	}
+	previous := unix.Umask(0o002)
+	defer unix.Umask(previous)
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(root, "file")
+	o := BackupOptions{Location: "local", Prefix: "back/deep/$VERSION-", Max: 2}
+	for _, data := range []string{"saved", "changed"} {
+		if err := os.WriteFile(src, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := (&Local{}).Backup(root, "file", src, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dir := range []string{"back", "back/deep"} {
+		st, err := os.Stat(filepath.Join(root, dir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Mode().Perm() != 0o755 {
+			t.Fatalf("%s permissions = %o, want 755", dir, st.Mode().Perm())
+		}
+	}
+}
 
 func TestBackupCopyFailureCleansPartial(t *testing.T) {
 	src, dst := t.TempDir(), filepath.Join(t.TempDir(), "backup")
