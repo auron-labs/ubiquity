@@ -1,11 +1,64 @@
-# Working agreement
+# Repository Guidelines
 
-- Advance authorized tickets using focused local tests and reproducible parity
-  checks. Do not wait for GitHub Actions or ask for routine confirmation to
-  continue work. Merge when the user has authorized it and the relevant local
-  checks pass; report unrelated known failures without hiding or weakening them.
-- If development or required verification needs a separate sandbox, stop and
-  explain what the user needs to provision before continuing that work.
+## Project Structure & Module Organization
+
+This repository is a Go port of Unison v2.53.8 despite its `unison-rs` name.
+`cmd/unison/` contains the executable. `internal/` separates CLI parsing,
+preferences, scanning, reconciliation, propagation, replica transport, archive
+state, sessions, and watchers. Unit and regression tests sit beside source in
+`*_test.go`; `test/parity/` compares the port with upstream Unison. `pkl/Unison.pkl`
+defines profile configuration; `internal/prefs/*.pkl.go` contains generated types.
+`docs/CONTRACTS.md` records behavior and intentional differences. `scripts/parity.py`
+runs comparisons and writes evidence under `parity-results/`.
+
+## Build, Test, and Development Commands
+
+Use Go 1.26.0 as declared in `go.mod`.
+
+- `go build ./cmd/unison` builds `./unison`.
+- `go run ./cmd/unison -help` displays local CLI usage.
+- `go test ./internal/... ./cmd/...` runs unit and session tests.
+- `go test -race ./internal/... ./cmd/...` checks those tests for data races.
+- `go vet ./...` checks Go code for suspicious constructs.
+- `python3 scripts/parity.py` builds both engines and runs parity checks in
+  Docker; requires Python 3, Git, Docker, and network access for the initial build.
+- `python3 -m unittest discover -s scripts -p 'test_*.py'` tests report generation.
+
+See `README.md` for local parity prerequisites and reference-binary setup.
+
+## Coding Style & Naming Conventions
+
+Format changed Go files with `gofmt` (tab indentation). Use lowercase package
+names, exported `MixedCaps` identifiers, and descriptive test filenames such as
+`transfer_verification_test.go`. Extend the package responsible for the behavior.
+Preserve error handling and filesystem safety checks. Update the Pkl schema and
+regenerate bindings rather than hand-editing generated files.
+
+## Testing Guidelines
+
+Use Go's `testing` package with `TestXxx` functions and isolated `t.TempDir()`
+replicas/state. Add regression tests for behavior changes; add reference scenarios
+for compatibility changes. No numeric coverage threshold is defined. Report
+skipped checks and parity limits explicitly; skips do not establish compatibility.
+Use disposable replicas and an isolated `UNISON` directory for manual sync tests.
+
+## Commit & Pull Request Guidelines
+
+History uses imperative subjects, including `feat:` and `chore:` prefixes; follow
+the style appropriate to the change. Keep commits focused. PR descriptions should
+explain the problem, resulting behavior, validation commands/results, and any
+compatibility limits; link relevant issues. Update contracts when behavior changes.
+
+## Agent-Specific Instructions
+
+Plans and tasks must not depend on GitHub Actions or human intervention to proceed.
+Run required validation locally and record any unavailable prerequisites.
+
+For authorized tickets, use focused local tests and reproducible parity checks.
+Do not ask for routine confirmation to continue; merge when authorized and the
+relevant local checks pass. Report unrelated failures without hiding or weakening
+them. If development or required verification needs a separate sandbox, stop and
+explain what the user needs to provision before continuing that work.
 
 ## CodeGraph
 
