@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 IMAGE = "unison-parity:2.53.8"
 
 
-def summarize(events, returncode):
+def summarize(events, returncode, watchman=False):
     tests, packages = {}, {}
     for event in events:
         package = event.get("Package", "")
@@ -36,8 +36,15 @@ def summarize(events, returncode):
               for status in ("pass", "fail", "skip", "incomplete")}
     complete = bool(leaves) and bool(packages) and not counts["skip"] and not counts["incomplete"]
     passed = complete and returncode == 0 and not counts["fail"] and all(s == "pass" for s in packages.values())
-    return {"passed": passed, "complete": complete, "exit_code": returncode,
-            "counts": counts, "packages": packages, "tests": leaves}
+    result = {"passed": passed, "complete": complete, "exit_code": returncode,
+              "counts": counts, "packages": packages, "tests": leaves}
+    if watchman:
+        required = {"TestPortDaemonConfig/watchman-rs/" + name for name in ("events", "event-driven-sync", "safety-rescan")}
+        passed_names = {test["name"] for test in leaves if test["status"] == "pass"}
+        if not required <= passed_names:
+            result.update(passed=False, complete=False,
+                          error="Required watchman-rs checks did not all pass: " + ", ".join(sorted(required - passed_names)))
+    return result
 
 
 def write_report(output, result):
@@ -56,6 +63,8 @@ def write_report(output, result):
     for test in result["tests"]:
         if test["status"] != "pass":
             lines += ["", "## " + test["name"], "", "````text", "".join(test["output"]), "````"]
+    lines += ["", "Watchman-rs: " + ("requested; event delivery, reference-polling equivalence and mmap safety-rescan checks are required."
+              if result["environment"].get("watchman_rs", {}).get("requested") else "not requested; no Watchman-rs coverage is claimed.")]
     lines += ["", "## Scope", "",
               "This run covers the checked-in local and SSH corpus, config behavior and lifecycle probes, native profile precedence, real PTY interactions, distinct-UID ownership, upstream-derived regressions, copy-program interruption/resumption, repeat/daemon checks, comparator self-checks, and all 36 pairs in the bounded one-path model.",
               "TestConfigInventory requires an explicit input for every generated profile field. It measures option inventory, not complete behavioral coverage of each preference.",
@@ -77,6 +86,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local", action="store_true", help="use installed Go, upstream Unison, rsync and optional loopback SSH instead of Docker")
     parser.add_argument("--ref-bin", default=os.environ.get("UNISON_REF_BIN"), help="upstream executable for --local (default: UNISON_REF_BIN or .ref/unison-src/src/unison)")
+    parser.add_argument("--watchman-src", type=Path, help="build this watchman-rs checkout and require its event/daemon checks (needs Cargo for --local)")
     parser.add_argument("--output", type=Path, help="new report directory (default: unique directory under parity-results/)")
     args = parser.parse_args()
     if args.ref_bin and not args.local:
@@ -94,6 +104,12 @@ def main():
         try:
             environment["revision"] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
             environment["working_tree"] = subprocess.check_output(["git", "status", "--short"], cwd=ROOT, text=True)
+            watchman_src = args.watchman_src.resolve() if args.watchman_src else None
+            environment["watchman_rs"] = {"requested": bool(watchman_src)}
+            if watchman_src:
+                environment["watchman_rs"].update(
+                    revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=watchman_src, text=True).strip(),
+                    working_tree=subprocess.check_output(["git", "status", "--short"], cwd=watchman_src, text=True))
             if args.local:
                 ref = Path(args.ref_bin or ROOT / ".ref/unison-src/src/unison").resolve()
                 environment["reference"] = subprocess.check_output([str(ref), "-version"], text=True, stderr=subprocess.STDOUT, timeout=10).strip()
@@ -102,14 +118,22 @@ def main():
                 print(f"Building project; diagnostics: {output / 'runner.log'}", flush=True)
                 checked(["go", "build", "-o", port, "./cmd/unison"], log, cwd=ROOT)
                 env = dict(os.environ, UNISON_REF_BIN=str(ref), UNISON_GO_BIN=port)
+                env.pop("UNISON_WATCHMAN_BIN", None)
+                if watchman_src:
+                    checked(["cargo", "build", "--locked", "--bin", "watchman"], log, cwd=watchman_src)
+                    env["UNISON_WATCHMAN_BIN"] = str(watchman_src / "target/debug/watchman")
                 command = ["go", "test", "-json", "-count=1", "-timeout=15m", "./test/parity"]
             else:
                 print(f"Building parity image; diagnostics: {output / 'runner.log'}", flush=True)
                 checked(["docker", "build", "-t", IMAGE, "-f", "test/parity/Dockerfile", "."], log, cwd=ROOT)
+                image = IMAGE
+                if watchman_src:
+                    image = IMAGE + "-watchman-rs"
+                    checked(["docker", "build", "-t", image, "-f", str(ROOT / "test/parity/Watchman.Dockerfile"), str(watchman_src)], log, cwd=ROOT)
                 environment["reference"] = "Unison 2.53.8 (36bdb88f96477d121d5d7b49a93fc5e316b6534c)"
-                environment["image"] = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}", IMAGE], text=True).strip()
+                environment["image"] = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}", image], text=True).strip()
                 command = ["docker", "run", "--rm", "--init", "--network=none",
-                           "--cidfile", str(Path(scratch) / "container.id"), IMAGE]
+                           "--cidfile", str(Path(scratch) / "container.id"), image]
                 env = os.environ.copy()
             print(f"Running parity checks; evidence: {output}", flush=True)
             # Stream directly to disk so a crash or test timeout retains evidence.
@@ -139,7 +163,7 @@ def main():
             events.append(json.loads(line))
         except json.JSONDecodeError:
             error = "Non-JSON test output; inspect events.jsonl and runner.log."
-    result = summarize(events, code)
+    result = summarize(events, code, watchman=bool(args.watchman_src))
     result["environment"] = environment
     if error:
         result.update(error=error, passed=False, complete=False)
