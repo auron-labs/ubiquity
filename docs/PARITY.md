@@ -19,6 +19,26 @@ the per-binary root path. Missing reference binary FAILS (no skips).
 seconds) is appended to their snapshot entry — for `-times` checks.
 Always pair with `FileOp.Mtime` so compared mtimes are deterministic.
 
+## PR #33 backup review fixes — 2026-10-23
+
+Both review regressions were reproduced before the fix. Backup copies now
+preserve extended attributes on files, directories and links without following
+links. Attribute-copy errors fail the backup and clean up its incomplete copy;
+a filesystem that does not support attributes can still back up plain files.
+Backup naming subdirectories use the backup location's permissions instead of
+`0777`, matching the reference with a `0755` replica root and umask `002`.
+
+Local validation used Go 1.26.6 on Linux and the pinned upstream 2.53.8
+executable. The replica/session/server race suites passed, all 16 selected
+upstream backup/link scenarios passed under umask `002`, and direct CLI probes
+confirmed that the backup retains an existing `user.test` attribute and creates
+backup naming directories as `0755`. New regression tests cover local/central
+directory and file attributes (including empty and binary values), plus nested
+backup directory permissions and rotation in a subprocess with umask `002`.
+This focused validation does not resolve or re-run the full port's recorded
+92 failures. GitHub Actions is supplementary evidence, not a prerequisite for
+advancing authorized tickets; see the repository's `AGENTS.md`.
+
 ## Watchman-rs qualification — 2026-10-23
 
 Built the supplied clean `/home/user/watchman-rs` checkout at
