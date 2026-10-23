@@ -194,7 +194,7 @@ type Profile struct {
 	// Where backups go: "central" (backupdir) or "local" (in replica).
 	Backuploc string `pkl:"backuploc"`
 
-	// Prefix for backup names ("" = Unison default ".bak.<version>.").
+	// Prefix for backup names; $VERSION is replaced by the generation number.
 	Backupprefix string `pkl:"backupprefix"`
 
 	// Suffix for backup names.

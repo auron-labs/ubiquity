@@ -16,7 +16,31 @@
 
 ## In progress
 
+- **2026-10-23 Watchman-rs follow-up**: built the supplied clean checkout
+  `7205acf8b1292222be719673d8a09800437d8ffb`. `--watchman-src` now builds it
+  inside the parity environment and requires three real event/synchronization/
+  safety-rescan cases. The backend uses an explicit `WATCHMAN_SOCK` directly
+  to avoid the Rust CLI's persistent-stream buffering. Native watch/daemon
+  race tests passed three repetitions without skips; final full parity is
+  362 passing / the same 92 failing checks. See [PARITY.md](PARITY.md) for
+  evidence, the pre-fix red cases and remaining platform/coverage limits.
 - `docs/CONTRACTS.md`: full rule inventory (86 prefs extracted from source).
+- **2026-10-22 resumption**: checkout fast-forward checked against GitHub;
+  base `c496412ae5968d5279a5f1a787aa409db8417bb7` was already current.
+  Implemented C-XFER-3 backup selection/exclusion, host-local and central
+  retention, current-version stashing, naming and scan exclusions through
+  the real local/SSH entry points. New safety checks retain the live file
+  when a backup fails and remove incomplete newly created backup copies.
+  Full-port verification remains in progress: the pre-change complete
+  Docker run had **315 passing / 132 failing leaf checks**, no skipped or
+  incomplete checks (`parity-results/run-ttograch/report.json`). This is
+  executable evidence of unfinished behavior, not an environment blocker.
+  Final run: **359 passing / 92 failing leaf checks**, zero skips/incomplete;
+  all **32 backup-related local/SSH scenarios passed**. Evidence and remaining
+  failure groups: [PARITY.md](PARITY.md),
+  `parity-results/run-stb793wm/report.json`. Current internal race suite:
+  169 passing events, no failures, four explicitly documented service/backend
+  skips. No complete-port or independent-verifier claim is made.
 
 ## Completed (continued)
 
@@ -85,11 +109,17 @@
 
 ## Blockers
 
-- None.
+- Full replacement cannot be declared complete: documented differences in
+  CONTRACTS §8 still await user sign-off; source-surface inventory closure
+  and all required behavioral checks remain outstanding. No infrastructure
+  blocker prevented live Linux/SSH reference comparisons in this session.
 
 ## Next task
 
-Implement C-XFER-3 general backup/retention preferences with reference parity scenarios.
+Continue C-XFER-4 merge-command integration through local/SSH synchronization
+and the text UI, using the existing failing `rpc-merge` and terminal-merge
+checks. Preserve all other failures in the full parity report; do not label
+their preferences implemented solely because their flags parse.
 
 ## Environment notes
 
