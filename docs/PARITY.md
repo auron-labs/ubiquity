@@ -35,6 +35,8 @@ confirmed that the backup retains an existing `user.test` attribute and creates
 backup naming directories as `0755`. New regression tests cover local/central
 directory and file attributes (including empty and binary values), plus nested
 backup directory permissions and rotation in a subprocess with umask `002`.
+`TestBackupXattrParity` also passed through both real CLIs, comparing existing
+attributes on the old-version backups after overwrites in both directions.
 This focused validation does not resolve or re-run the full port's recorded
 92 failures. GitHub Actions is supplementary evidence, not a prerequisite for
 advancing authorized tickets; see the repository's `AGENTS.md`.
