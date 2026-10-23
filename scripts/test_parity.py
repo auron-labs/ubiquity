@@ -7,6 +7,18 @@ from parity import summarize, write_report
 
 
 class ReportTest(unittest.TestCase):
+    def test_watchman_checks_are_required_when_requested(self):
+        events = [dict(Package="p", Action="pass")]
+        for name in ("events", "event-driven-sync", "safety-rescan"):
+            self.assertFalse(summarize(events, 0, watchman=True)["complete"])
+            events.append(dict(Package="p", Test="TestPortDaemonConfig/watchman-rs/" + name, Action="pass"))
+        self.assertTrue(summarize(events, 0, watchman=True)["passed"])
+        for status in ("skip", "fail", "run"):
+            events[-1]["Action"] = status
+            result = summarize(events, 0, watchman=True)
+            self.assertFalse(result["passed"])
+            self.assertIn("safety-rescan", result["error"])
+
     def test_leaf_counts_and_skips(self):
         events = [dict(Package="p", Test=name, Action=status) for name, status in
                   [("TestCorpus/a", "pass"), ("TestCorpus/b", "skip"), ("TestCorpus", "pass")]]

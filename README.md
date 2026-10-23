@@ -26,6 +26,31 @@ To build both engines and run the comparison in a disposable Linux container:
 python3 scripts/parity.py      # requires Python 3, Git and Docker
 ```
 
+To also qualify the optional Watchman backend against an existing
+[`watchman-rs`](https://github.com/auron-labs/watchman-rs) checkout:
+
+```sh
+python3 scripts/parity.py --watchman-src ../watchman-rs
+```
+
+This builds the supplied source with locked Cargo dependencies (Rust 1.99.0)
+in a separate Docker build stage, then runs its daemon in isolated temporary
+runtime directories. The report records the source revision, dirty status and
+tested image ID. The three additional required checks cover directory/link
+events, event-driven CLI synchronization compared with upstream polling, and
+mmap changes recovered by periodic safety scans. Missing, failed or skipped
+Watchman checks make a requested run incomplete; the default run does not
+claim this optional coverage. Source is supplied locally so private repository
+credentials never enter the build. `--local --watchman-src ...` uses Cargo on
+the host instead, in addition to the local prerequisites below.
+
+For normal use with watchman-rs, put its built `watchman` executable on `PATH`
+and export `WATCHMAN_SOCK` to its running daemon's absolute socket path.
+The backend still invokes `watch-project` through that CLI, but streams JSON
+subscriptions directly to the selected socket: watchman-rs's persistent CLI
+currently buffers stdin/output. Without `WATCHMAN_SOCK`, the existing
+`watchman -j -p` subscription path is unchanged.
+
 The image builds [upstream v2.53.8](https://github.com/bcpierce00/unison/tree/v2.53.8)
 and this checkout, and runs as an unprivileged user with real loopback SSH.
 The first build needs network access; test execution has networking disabled

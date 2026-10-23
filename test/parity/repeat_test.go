@@ -116,6 +116,22 @@ func TestRepeatParity(t *testing.T) {
 }
 
 func TestPortDaemonConfig(t *testing.T) {
+	if bin := os.Getenv("UNISON_WATCHMAN_BIN"); bin != "" {
+		t.Run("watchman-rs", func(t *testing.T) {
+			startWatchmanRS(t, bin)
+			t.Run("events", checkWatchmanRSEvents)
+			t.Run("event-driven-sync", func(t *testing.T) {
+				reference := runRepeating(t, refBin(t), []string{"-repeat", "1"}, false)
+				port := runRepeating(t, goBin(t), []string{"-daemon", "-watchBackend", "watchman", "-watchScanInterval", "0"}, false)
+				if reference["f"] != port["f"] {
+					t.Fatalf("watchman-rs sync differs from reference polling: ref=%v port=%v", reference, port)
+				}
+			})
+			t.Run("safety-rescan", func(t *testing.T) {
+				runRepeating(t, goBin(t), []string{"-daemon", "-watchBackend", "watchman", "-watchScanInterval", "1"}, true)
+			})
+		})
+	}
 	for _, tc := range []struct {
 		flags     []string
 		mmapWrite bool

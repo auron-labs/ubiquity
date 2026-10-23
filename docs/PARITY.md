@@ -19,7 +19,68 @@ the per-binary root path. Missing reference binary FAILS (no skips).
 seconds) is appended to their snapshot entry — for `-times` checks.
 Always pair with `FileOp.Mtime` so compared mtimes are deterministic.
 
-## Current resumption — 2026-10-22
+## Watchman-rs qualification — 2026-10-23
+
+Built the supplied clean `/home/user/watchman-rs` checkout at
+`7205acf8b1292222be719673d8a09800437d8ffb` with
+`mise exec -- cargo build --locked --workspace`. The optional parity lane
+also builds `watchman` with locked dependencies inside Rust 1.99.0/Bookworm
+and runs it unprivileged in a derived parity image; host binaries and their
+newer glibc requirements are not mounted into Bookworm.
+
+Real integration initially failed: watchman-rs's `-j -p` request CLI waits
+for stdin EOF and buffers persistent responses, so the previous backend
+timed out waiting for its subscription acknowledgement. With an explicit
+`WATCHMAN_SOCK`, the backend now subscribes over the Unix socket directly.
+`watch-project` still uses the selected CLI. The old streaming-CLI path is
+retained when no socket is selected. Socket reconnection, stale notices,
+buffered events, process/connection cleanup and CLI startup errors are covered
+by race-enabled regressions.
+
+Qualification commands:
+
+```sh
+python3 scripts/parity.py --watchman-src /home/user/watchman-rs
+PATH=/home/user/watchman-rs/target/debug:$PATH WATCHMAN_SOCK=<isolated-socket> \
+  go test -race -count=3 -json ./internal/watch ./internal/daemon
+python3 -m unittest discover -s scripts -p 'test_*.py'
+go vet ./internal/watch ./internal/daemon ./test/parity
+```
+
+The native race run completed with **54 passing test events, no failures or
+skips**, across three repetitions. This includes real Rust-daemon file,
+directory/link and daemon synchronization tests, not only protocol mocks.
+All four Python report self-checks passed, including rejection of missing,
+failed and skipped required Watchman cases. Vet and `git diff --check` passed.
+
+The parity lane requires these actual executable cases when `--watchman-src`
+is supplied (the default run explicitly makes no Watchman-rs coverage claim):
+
+- `TestPortDaemonConfig/watchman-rs/events`: directory/link creation and
+  deletion must produce notifications through the real backend.
+- `TestPortDaemonConfig/watchman-rs/event-driven-sync`: a running Go CLI with
+  polling and periodic scans disabled must synchronize an edit, with final
+  file contents/mode matching the live original's polling run.
+- `TestPortDaemonConfig/watchman-rs/safety-rescan`: an mmap change must be
+  recovered by the periodic scan and report `trigger=rescan`.
+
+Evidence is retained locally under `parity-results/run-d6nsni8c/`: runner
+reports, raw parity events, `watchman-build.log`,
+`watchman-unit-events.jsonl`, and the pre-fix failing integration events.
+The final full run completed with **362 passing / 92 failing leaf checks**,
+zero skips/incomplete checks; all three requested Watchman-rs cases passed.
+The command correctly exited 1 because the 92 existing failures remain.
+Their exact names match `run-stb793wm/report.json`: no new or resolved
+non-Watchman failures. The pre-fix Watchman lane (`run-he8zfmax`) failed all
+three new cases (359 passing / 95 failing), demonstrating that the new
+checks reject the incompatible CLI path rather than passing vacuously.
+These gitignored artifacts are not uploaded by this change. Linux x86_64
+only was exercised; the Rust project's own full test suite, macOS, Windows,
+and a live upstream Watchman CLI fallback were not qualified in this run.
+This lane tests the Go port's Watchman backend, not the separate
+`unison-fsmonitor` helper in the Rust workspace.
+
+## Earlier resumption — 2026-10-22
 
 **Result: in progress, not a finished port.** The checkout was already current
 with GitHub at `c496412ae5968d5279a5f1a787aa409db8417bb7`; work below is

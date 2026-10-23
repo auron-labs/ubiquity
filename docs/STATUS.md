@@ -16,6 +16,14 @@
 
 ## In progress
 
+- **2026-10-23 Watchman-rs follow-up**: built the supplied clean checkout
+  `7205acf8b1292222be719673d8a09800437d8ffb`. `--watchman-src` now builds it
+  inside the parity environment and requires three real event/synchronization/
+  safety-rescan cases. The backend uses an explicit `WATCHMAN_SOCK` directly
+  to avoid the Rust CLI's persistent-stream buffering. Native watch/daemon
+  race tests passed three repetitions without skips; final full parity is
+  362 passing / the same 92 failing checks. See [PARITY.md](PARITY.md) for
+  evidence, the pre-fix red cases and remaining platform/coverage limits.
 - `docs/CONTRACTS.md`: full rule inventory (86 prefs extracted from source).
 - **2026-10-22 resumption**: checkout fast-forward checked against GitHub;
   base `c496412ae5968d5279a5f1a787aa409db8417bb7` was already current.
