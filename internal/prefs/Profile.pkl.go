@@ -246,8 +246,8 @@ type Profile struct {
 	// Kill the remote server when done (vs leaving it for reuse).
 	Killserver bool `pkl:"killserver"`
 
-	// Client host name sent to the server ("" = UNISONLOCALHOSTNAME env or
-	// gethostname()).
+	// Canonical client host name used for archive identity. The loader supplies
+	// UNISONLOCALHOSTNAME or gethostname(); an explicit value overrides it.
 	ClientHostName string `pkl:"clientHostName"`
 
 	// Automatically accept default (non-conflicting) actions.
