@@ -3,8 +3,8 @@
 package main
 
 import (
-	"errors"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -82,7 +82,7 @@ func run() int {
 		poll, err := daemon.ParseRepeat(s.Prof.Repeat)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "unison:", err)
-			return 2
+			return 3
 		}
 		p := daemon.Params{
 			Poll:    poll,

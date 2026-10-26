@@ -479,23 +479,28 @@ func shouldCancel(ri *core.ReconItem, opt *Options) string {
 	}
 	rootSpecMatch := func(specs []string, root string) bool {
 		for _, s := range specs {
-			if s == "true" {
-				return true
-			}
 			if matchesRoot(s, root, opt) {
 				return true
 			}
 		}
 		return false
 	}
+	// recon.ml compares property lengths: directories have length 0, links a dummy -1.
+	length := src.Desc.Size
+	if src.Typ == core.Dir {
+		length = 0
+	} else if src.Typ == core.Symlink || src.Typ == core.Absent {
+		length = -1
+	}
+	sizeLimited := opt.MaxSizeThreshold >= 0 && length >= opt.MaxSizeThreshold*1000
 	switch kind {
 	case "update":
 		if rootSpecMatch(opt.NoUpdate, dstRoot) ||
 			(opt.NoUpdatePartial != nil && partialMatch(opt.NoUpdatePartial, ri.Path, dstRoot, opt)) {
 			return fmt.Sprintf("update of %s not allowed", ri.Path)
 		}
-		if opt.MaxSizeThreshold >= 0 && src.Desc.Size >= opt.MaxSizeThreshold*1000 {
-			return fmt.Sprintf("file size (%d bytes) exceeds maxsizethreshold", src.Desc.Size)
+		if sizeLimited {
+			return fmt.Sprintf("file size (%d bytes) exceeds maxsizethreshold", length)
 		}
 	case "deletion":
 		// recon.ml:341 — noupdate is tested for deletions first.
@@ -512,8 +517,8 @@ func shouldCancel(ri *core.ReconItem, opt *Options) string {
 			(opt.NoCreationPartial != nil && partialMatch(opt.NoCreationPartial, ri.Path, dstRoot, opt)) {
 			return fmt.Sprintf("creation of %s not allowed", ri.Path)
 		}
-		if opt.MaxSizeThreshold >= 0 && src.Desc.Size >= opt.MaxSizeThreshold*1000 {
-			return fmt.Sprintf("file size (%d bytes) exceeds maxsizethreshold", src.Desc.Size)
+		if sizeLimited {
+			return fmt.Sprintf("file size (%d bytes) exceeds maxsizethreshold", length)
 		}
 	}
 	return ""
@@ -525,7 +530,7 @@ func partialMatch(m *pred.Matcher, path, dstRoot string, opt *Options) bool {
 	if !ok {
 		return false
 	}
-	return v == "true" || matchesRoot(v, dstRoot, opt)
+	return matchesRoot(v, dstRoot, opt)
 }
 
 // DangerousPaths implements recon.ml dangerousPath at sync-path
@@ -549,9 +554,6 @@ func ValidateOptions(opt *Options) error {
 		if value == "" {
 			return nil
 		}
-		if explicit && value == "true" {
-			return nil
-		}
 		direction := root2direction(value, opt.Root)
 		if direction == 0 {
 			return fmt.Errorf("argument to preference %q: %q does not uniquely identify a root", name, value)
@@ -560,8 +562,8 @@ func ValidateOptions(opt *Options) error {
 			if explicit {
 				return fmt.Errorf("preference %q requires an explicit root, not %q", name, value)
 			}
-			if !opt.PS.Times {
-				return fmt.Errorf("%s=%s requires times=true", name, value)
+			if value == "older" && !opt.PS.Times {
+				return fmt.Errorf("The '%s=older' preference can only be used with 'times=true'", name)
 			}
 		}
 		return nil

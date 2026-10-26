@@ -7,11 +7,10 @@ verification evidence remain in [CONTRACTS](docs/CONTRACTS.md),
 [upstream coverage inventory](test/parity/UPSTREAM.md).
 
 The refreshed baseline has **360 passing / 92 failing leaf checks**
-(`parity-results/run-170hbogz/`). After merge integration, the latest full run
-has **400 passing / 88 failing checks** (`parity-results/run-wk7s1g7o/`).
-After interrupted-transfer recovery, the latest full run has **402 passing /
-86 failing checks** (`parity-results/run-q050e3_h/`). All three runs have no
-skips or incomplete checks. Watchman-rs was not requested;
+(`parity-results/run-170hbogz/`). After merge, transfer recovery and initial
+preference fixes, the latest full run has **438 passing / 76 failing checks**
+(`parity-results/run-vqtjlbeg/`). These runs have no skips or incomplete
+checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
 Counts measure checks, not completed features or universal compatibility.
 
@@ -70,12 +69,12 @@ Counts measure checks, not completed features or universal compatibility.
 
 ## 4. Close configuration and text-UI gaps
 
-- [ ] Use the fresh report to enumerate remaining configuration failures.
+- [x] Use the fresh report to enumerate remaining configuration failures.
   Trace each preference from parsing and profile precedence to its actual
   consumer; accepting a flag alone does not establish implementation.
 - [ ] Fix synchronization semantics and validation before presentation-only
   differences. Keep exact exit-status, filesystem, and archive assertions.
-- [ ] Resolve the remaining upstream scenarios in the report, including any
+- [x] Resolve the remaining upstream scenarios in the report, including any
   metadata or filesystem behavior outside the merge and move groups.
 - [ ] Characterize and resolve `fastercheckUNSAFE` explicitly. The older report
   shows an unsupported option; its name is not evidence of a default scan bug.

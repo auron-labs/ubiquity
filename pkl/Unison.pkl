@@ -100,13 +100,13 @@ confirmbigdel: Boolean = true
 fastcheck: TriState = "default"
 
 /// Identify upper/lowercase filenames: "default" resolves per platform.
-ignorecase: TriState = "default"
+ignorecase: TriState = if (fat) "true" else "default"
 
 /// Unicode filename normalization handling: "default" resolves per platform.
 unicode: TriState = "default"
 
 /// Ignore inode numbers during fast update detection.
-ignoreinodenumbers: Boolean = false
+ignoreinodenumbers: Boolean = fat
 
 /// Ignore existing archives (first-sync behavior).
 ignorearchives: Boolean = false
@@ -141,10 +141,10 @@ owner: Boolean = false
 group: Boolean = false
 
 /// Mask of permission bits to synchronize (Unison default: rwx + sticky).
-perms: Int(this >= 0) = 0o1777
+perms: Int(this >= 0) = if (fat) 0 else 0o1777
 
 /// Never chmod (skip permission propagation entirely).
-dontchmod: Boolean = false
+dontchmod: Boolean = fat
 
 /// Compare/set uids/gids numerically rather than by name.
 numericids: Boolean = false
@@ -156,7 +156,7 @@ xattrs: Boolean = false
 acl: Boolean = false
 
 /// Synchronize symlinks ("default" = true on POSIX).
-links: TriState = "default"
+links: TriState = if (fat) "false" else "default"
 
 /// Synchronize macOS resource forks (no-op elsewhere).
 rsrc: TriState = "default"
