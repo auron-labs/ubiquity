@@ -55,6 +55,14 @@ func ProfilePath(stateDir, name string) string {
 // uicommon.ml getProfile.
 func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides) (*Profile, error) {
 	var prof *Profile
+	var fat *bool
+	if values := cli["fat"]; len(values) > 0 {
+		value, err := strconv.ParseBool(values[len(values)-1])
+		if err != nil {
+			return nil, fmt.Errorf("fat: %w", err)
+		}
+		fat = &value
+	}
 	path := ProfilePath(stateDir, profile)
 	if _, err := os.Stat(path); err == nil {
 		evaluator, err := pkl.NewEvaluator(ctx, pkl.PreconfiguredOptions)
@@ -62,7 +70,12 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 			return nil, fmt.Errorf("pkl evaluator: %w", err)
 		}
 		defer evaluator.Close()
-		p, err := Load(ctx, evaluator, ModuleSource(path))
+		source := ModuleSource(path)
+		if fat != nil {
+			// Evaluate derived defaults with the final FAT value; explicit profile values still win.
+			source = pkl.TextSource("amends " + strconv.Quote(pkl.FileSource(path).Uri.String()) + "\nfat = " + strconv.FormatBool(*fat) + "\n")
+		}
+		p, err := Load(ctx, evaluator, source)
 		if err != nil {
 			return nil, fmt.Errorf("loading profile %s: %w", path, err)
 		}
@@ -72,6 +85,10 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 			return nil, &ProfileNotFoundError{Profile: profile, Path: path}
 		}
 		p := DefaultProfile()
+		if fat != nil && *fat {
+			p.Perms, p.Dontchmod, p.Ignoreinodenumbers = 0, true, true
+			p.Ignorecase, p.Links = "true", "false"
+		}
 		prof = &p
 	}
 	if err := ApplyCLI(prof, cli); err != nil {
