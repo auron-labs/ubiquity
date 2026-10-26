@@ -1,0 +1,139 @@
+# TODO
+
+Ordered work toward a complete Go replacement for the declared Unison v2.53.8
+scope. Updated 2026-10-26. This is an execution checklist; behavioral rules and
+verification evidence remain in [CONTRACTS](docs/CONTRACTS.md),
+[STATUS](docs/STATUS.md), [PARITY](docs/PARITY.md), and the
+[upstream coverage inventory](test/parity/UPSTREAM.md).
+
+The latest documented full run has **362 passing / 92 failing leaf checks**,
+with no skips or incomplete checks, including the optional Watchman-rs lane.
+Its raw artifacts are absent from this checkout; the available older reports
+have 315 passing / 132 failing checks. Neither result is a current baseline.
+Counts measure checks, not completed features or universal compatibility.
+
+## 1. Refresh the baseline
+
+- [ ] Record the current revision, working-tree changes, toolchain versions,
+  and pinned upstream revision
+  `36bdb88f96477d121d5d7b49a93fc5e316b6534c` (v2.53.8).
+- [ ] Check the prerequisites in [README](README.md). Run the existing full
+  comparison with `python3 scripts/parity.py` using disposable replicas,
+  isolated state, an unprivileged Linux environment, and real loopback SSH.
+- [ ] Retain `report.json`, `report.md`, raw events, and build/run diagnostics
+  under `parity-results/`. Treat skipped or incomplete required checks as
+  unavailable evidence, not passes.
+- [ ] Compare the actual failures with the documented groups: configuration
+  (36), interrupted-copy recovery (2), terminal interactions (8), moves (42),
+  other upstream scenarios including merges (3), and unsafe fastcheck (1).
+  Investigate new failures before attributing them to later changes.
+- [ ] Update STATUS and PARITY with the baseline, environment, exact evidence
+  paths, missing prerequisites, and any changed failure groups.
+
+## 2. Complete merge-command integration (C-XFER-4)
+
+- [ ] Characterize upstream command selection, argument substitution, input
+  and output files, exit handling, and confirmation behavior. Expand C-XFER-4
+  from its deferred placeholder into source-backed observable requirements.
+- [ ] Trace reconciliation, propagation, reporting, backup handling, and
+  archive updates. Reuse the existing replica and safe-replacement operations;
+  merge decisions currently reach `propagateItem` and are skipped.
+- [ ] Execute configured merge commands through the normal CLI for both local
+  and SSH replicas, following the characterized upstream behavior.
+- [ ] Safely apply merge results to both replicas, preserve required backups,
+  revalidate against concurrent edits, and update archives only after the
+  corresponding successful operations. Handle command failure and temporary
+  file cleanup without losing original data.
+- [ ] Implement text-UI merge confirmation, including accepting, rejecting,
+  and `confirmmerge=false`, with upstream-compatible batch behavior.
+- [ ] Pass the existing local/SSH `rpc-merge`, configuration merge, and
+  `TestTerminalMergeConfirmation` checks. Add focused regressions for failure,
+  cancellation, and concurrent edits where existing checks do not cover them.
+- [ ] Run affected race-enabled package tests and the full parity comparison;
+  record results and preserve unrelated failures.
+
+## 3. Complete interrupted-transfer recovery
+
+- [ ] Reproduce failures in `TestExternalCopyResume` and
+  `TestBuiltinCopyResume` against the pinned reference.
+- [ ] Trace partial-file creation, retention, discovery, verification, and
+  cleanup through the existing local/SSH transfer paths.
+- [ ] Match upstream local-copy bypass, remote `copyprog`/`copyprogrest`
+  invocation, and built-in reuse of a verified partial prefix.
+- [ ] Preserve final-file integrity and archive correctness after interruption;
+  reject invalid partial data and clean up staging files after success.
+- [ ] Pass the resume checks and focused transfer safety regressions, then run
+  the full comparison and record evidence.
+
+## 4. Close configuration and text-UI gaps
+
+- [ ] Use the fresh report to enumerate remaining configuration failures.
+  Trace each preference from parsing and profile precedence to its actual
+  consumer; accepting a flag alone does not establish implementation.
+- [ ] Fix synchronization semantics and validation before presentation-only
+  differences. Keep exact exit-status, filesystem, and archive assertions.
+- [ ] Resolve the remaining upstream scenarios in the report, including any
+  metadata or filesystem behavior outside the merge and move groups.
+- [ ] Characterize and resolve `fastercheckUNSAFE` explicitly. The older report
+  shows an unsupported option; its name is not evidence of a default scan bug.
+  Record any proposed exclusion as a pending decision instead of silently
+  dropping the check.
+- [ ] Complete the remaining colors, diff invocation, and profile key/label
+  interactions using `TestTerminalColors`, `TestTerminalDiff`, and
+  `TestTerminalProfileKeyAndLabel` through real PTYs.
+- [ ] Add focused source-derived cases where probes miss meaningful behavior.
+  Update the Pkl schema and regenerate bindings if profile fields change.
+- [ ] Verify each behavior with focused tests and finish with the full parity
+  comparison; update contracts and evidence after each completed slice.
+
+## 5. Complete move optimization
+
+- [ ] Group the local/SSH move failures by source behavior and shared cause;
+  do not treat 42 failing checks as 42 unrelated implementations.
+- [ ] Trace move recognition, reconciliation, propagation, and archive identity
+  through the existing architecture before changing them.
+- [ ] Implement the missing behavior while retaining conflict handling,
+  concurrent-change checks, and safe fallback when a move is unavailable.
+- [ ] Pass the existing move scenarios, including decision counts and preserved
+  file identity where asserted, plus affected safety regressions.
+- [ ] Run the full comparison and record remaining failures without weakening
+  identity or content checks to obtain a pass.
+
+## 6. Close scope and compatibility decisions
+
+- [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
+  coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
+  environment precedence, exit codes, output, persistence, and SSH behavior.
+- [ ] Give each discovered in-scope behavior an implementation and executable
+  check, or an explicit unresolved status. Distinguish option inventory,
+  reference-only selftests, and actual differential evidence.
+- [ ] Document concrete consequences of the differences in CONTRACTS §8,
+  including Pkl profiles, SQLite archives, SSH protocol/root semantics, and
+  transfer differences. Prepare specific acceptance choices for the user;
+  complete independent implementation and verification while decisions remain
+  pending. Do not assume approval or require it for routine work.
+- [ ] Reconcile stated platform support with actual evidence. Record GUI,
+  socket transport, cross-implementation archive/wire compatibility, and other
+  untested or excluded dimensions accurately; do not add platform requirements
+  that the declared scope does not need.
+
+## 7. Verify and record the final state
+
+- [ ] Format changed Go files with `gofmt` and run `git diff --check`.
+- [ ] Run `go build ./cmd/unison`,
+  `go test -race ./internal/... ./cmd/...`, `go vet ./...`, and
+  `python3 -m unittest discover -s scripts -p 'test_*.py'`.
+- [ ] Run `python3 scripts/parity.py` after the final relevant change. Confirm
+  every required check ran and passed, including comparator sensitivity and
+  the real CLI local/SSH workflows. Record unresolved failures as unfinished.
+- [ ] When qualifying Watchman-rs, run
+  `python3 scripts/parity.py --watchman-src /path/to/watchman-rs` against a
+  recorded source revision and require all three integration cases. A default
+  run does not establish optional Watchman-rs coverage.
+- [ ] Confirm evidence matches the final source, harness, fixtures, reference,
+  and execution environment, including relevant uncommitted changes.
+- [ ] Update STATUS, PARITY, CONTRACTS, and this checklist with actual results,
+  accepted differences, and remaining limits. Keep required validation local;
+  GitHub Actions is supplementary and must not gate progress.
+- [ ] Declare completion only for the explicit scope whose inventory and
+  required checks are complete. Preserve a precise next action if work remains.
