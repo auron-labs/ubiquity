@@ -18,9 +18,11 @@
 
 - **2026-10-26 baseline refresh**: recorded clean starting revision,
   host toolchains and pinned reference in [PARITY.md](PARITY.md).
-  Full Docker comparison started with evidence retained under
-  `parity-results/run-170hbogz/`; results are pending. Historical failure
-  counts remain historical until this run finishes.
+  Full Docker comparison finished: **360 passing / 92 failing leaf checks**,
+  zero skipped/incomplete. Reports and raw evidence are retained under
+  `parity-results/run-170hbogz/`. All six documented failure groups were
+  reproduced with the same counts; report recovery details are in PARITY.
+  Watchman-rs was not requested. Next: implement and verify C-XFER-4 merges.
 
 - **2026-10-23 Watchman-rs follow-up**: built the supplied clean checkout
   `7205acf8b1292222be719673d8a09800437d8ffb`. `--watchman-src` now builds it
