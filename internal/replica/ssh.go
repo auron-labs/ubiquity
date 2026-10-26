@@ -23,16 +23,17 @@ import (
 // responses read from stdout. The server must never write anything but
 // protocol frames to stdout.
 type SSH struct {
-	root   string // remote absolute path
-	canon  string // canonical ssh:// URI
-	cmd    *exec.Cmd
-	enc    *json.Encoder
-	dec    *json.Decoder
-	stdin  io.WriteCloser
-	stderr *capBuf
-	mu     sync.Mutex
-	nextID int
-	closed bool
+	root        string // remote absolute path
+	canon       string // canonical ssh:// URI
+	archiveRoot string
+	cmd         *exec.Cmd
+	enc         *json.Encoder
+	dec         *json.Decoder
+	stdin       io.WriteCloser
+	stderr      *capBuf
+	mu          sync.Mutex
+	nextID      int
+	closed      bool
 }
 
 func (s *SSH) Backup(root, path, abs string, o BackupOptions) error {
@@ -188,7 +189,7 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 		stdin: stdin, stderr: stderr,
 	}
 	// Verify the remote end speaks our protocol before proceeding.
-	res, err := s.rpc("ping", func(req *WireRequest) { req.Version = ProtocolVersion })
+	res, err := s.rpc("ping", func(req *WireRequest) { req.Version, req.Root = ProtocolVersion, r.Path })
 	if err != nil {
 		s.Close()
 		return nil, fmt.Errorf("connecting to %s: %w", r.Canon, err)
@@ -197,6 +198,11 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 		s.Close()
 		return nil, fmt.Errorf("incompatible remote protocol %q; expected %q", res.Version, ProtocolVersion)
 	}
+	if res.ArchiveRoot == "" {
+		s.Close()
+		return nil, fmt.Errorf("remote server did not supply its canonical archive root")
+	}
+	s.archiveRoot = res.ArchiveRoot
 	return s, nil
 }
 

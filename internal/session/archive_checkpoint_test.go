@@ -32,7 +32,11 @@ func TestEqualCheckpointSupersedesCaseRenameRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer archive.Close()
-	if err := archive.BindRoots(a, b); err != nil {
+	root1, root2, err := state.ReadRoots(ArchivePath(st, a, b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := archive.BindRoots(root1, root2); err != nil {
 		t.Fatal(err)
 	}
 	want := core.Fingerprint(sha256.Sum256([]byte("identical new contents")))

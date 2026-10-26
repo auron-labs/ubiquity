@@ -188,6 +188,23 @@ type Target interface {
 	Close() error
 }
 
+func CanonicalHostName() string {
+	if host, ok := os.LookupEnv("UNISONLOCALHOSTNAME"); ok {
+		return host
+	}
+	host, _ := os.Hostname()
+	return host
+}
+
+func ArchiveRootName(host, path string) string { return "//" + host + "/" + path }
+
+func ArchiveRoot(t Target, clientHost string) string {
+	if remote, ok := t.(*SSH); ok {
+		return remote.archiveRoot
+	}
+	return ArchiveRootName(clientHost, t.Abs(""))
+}
+
 // SSHOptions are the resolved preferences for spawning a remote server.
 type SSHOptions struct {
 	SSHCmd    string // `sshcmd` (default "ssh")
