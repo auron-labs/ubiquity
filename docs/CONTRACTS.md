@@ -242,6 +242,27 @@ leading `.`. Trailing `/` is not a dir marker. (rx.ml:749-829)
 preferpartial...). ignorecase folds both pattern and path. (pred.ml,
 case.ml)
 
+**C-PAT-4** (P1) On Linux, case-sensitive names compare as bytes.
+With `ignorecase=true`, `unicode` defaults to true and uses the normalization
+tables shipped in v2.53.8: canonical decomposition, combining-mark ordering
+and its pinned case mappings. Supplementary characters remain unchanged;
+`ß` does not fold to `ss`. `unicode=false` folds Latin-1 uppercase bytes
+without decoding UTF-8. Patterns operate on the resulting bytes, so `?`
+matches one byte, including when a Unicode character spans several bytes.
+Unicode-insensitive scans reject malformed UTF-8, surrogates, NUL and BMP
+FFFE/FFFF as per-path problems. New Unicode-insensitive filenames use the
+source's composition routine; existing physical spellings are preserved.
+(`case.ml:20–157`, `unicode.ml:775–1058,1455–1589,1823–1855`,
+`ubase/rx.ml`.) macOS-specific Unicode-sensitive mode is not established by
+the Linux lane.
+
+The Go tables are generated from hash-pinned upstream sources with
+`python3 scripts/generate_unicode.py | gofmt`; normal runtime use needs
+neither the reference checkout nor OCaml. The port's SSH protocol preserves
+arbitrary POSIX filename and symlink-target bytes using escaped strings,
+including its reserved prefix. Protocol version 0.2.0 requires matching
+client/server versions before synchronization.
+
 ## 7. Transfers / remote (later slices)
 
 **C-XFER-1** (P1) `rsync` pref: file data via installed `rsync`.

@@ -1,0 +1,40 @@
+package core
+
+import "testing"
+
+func TestPinnedUnicodeNormalization(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"Ä", "a\u0308"}, {"É", "e\u0301"}, {"Straße", "straße"},
+		{"A\u0301\u0327", "a\u0327\u0301"}, {"각", "\u1100\u1161\u11a8"},
+		{"\U00010400", "\U00010400"}, {"\xffA", "\xffa"},
+	} {
+		if got := FoldCase(tc.input, false); got != tc.want {
+			t.Errorf("fold %q = %q, want %q", tc.input, got, tc.want)
+		}
+		if got := FoldCase(tc.want, false); got != tc.want {
+			t.Errorf("fold is not idempotent: %q => %q", tc.want, got)
+		}
+	}
+	if FoldCase("Ä", true) == FoldCase("ä", true) {
+		t.Fatal("Latin-1 byte mode decoded UTF-8")
+	}
+	if FoldCase("\xc0.TXT", true) != "\xe0.txt" {
+		t.Fatal("Latin-1 upper/lower bytes did not fold")
+	}
+}
+
+func TestPinnedFilenameComposition(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"e\u0301.txt", "é.txt"}, {"\u1100\u1161\u11a8", "각"},
+		{"\u0301e\u0301", "\u0301e\u0301"}, {"\xffe\u0301", "\xffe\u0301"},
+	} {
+		if got := ComposeFilename(tc.input); got != tc.want {
+			t.Errorf("compose %q = %q, want %q", tc.input, got, tc.want)
+		}
+	}
+	for _, s := range []string{"\xff", "\xed\xa0\x80", "\xef\xbf\xbe", "\xf8\x90\x80\x80"} {
+		if ValidUnicodeFilename(s) {
+			t.Errorf("invalid filename accepted: %q", s)
+		}
+	}
+}

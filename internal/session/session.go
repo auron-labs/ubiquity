@@ -45,6 +45,7 @@ type Settings struct {
 	DumbTTY                                            bool
 	Fastcheck                                          bool
 	IgnoreCase                                         bool
+	Latin1                                             bool
 	Times                                              bool
 	Owner                                              bool
 	Group                                              bool
@@ -137,7 +138,7 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	fc := prefs.Tristate(prof.Fastcheck, true) // unix default = true
 	ic := prefs.Tristate(prof.Ignorecase, false)
 	links := prefs.Tristate(prof.Links, true)
-	_ = prefs.Tristate(prof.Unicode, false)
+	latin1 := !prefs.Tristate(prof.Unicode, true)
 	dumb := prefs.Tristate(prof.Dumbtty, os.Getenv("EMACS") != "")
 	batch := prof.Batch || prof.Silent || prof.Repeat != "" || prof.Daemon
 	terse := prof.Terse || prof.Silent
@@ -184,24 +185,24 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		if len(specs) == 0 {
 			return nil
 		}
-		m, err := pred.NewMatcher(specs, ic)
+		m, err := pred.NewMatcher(specs, ic, latin1)
 		if err != nil {
 			panic(err)
 		}
 		return m
 	}
 	var ig, ign *pred.Matcher
-	if ig, err = pred.NewMatcher(prof.Ignore, ic); err != nil {
+	if ig, err = pred.NewMatcher(prof.Ignore, ic, latin1); err != nil {
 		return nil, err
 	}
-	if ign, err = pred.NewMatcher(prof.Ignorenot, ic); err != nil {
+	if ign, err = pred.NewMatcher(prof.Ignorenot, ic, latin1); err != nil {
 		return nil, err
 	}
 	s := &Settings{
 		Prof: prof, ProfileName: profile, StateDir: stateDir,
 		Root1: r1, Root2: r2, R1: R1, R2: R2, Subpaths: prof.Path,
 		Batch: batch, Auto: prof.Auto, Silent: prof.Silent, Terse: terse,
-		DumbTTY: dumb, Fastcheck: fc, IgnoreCase: ic,
+		DumbTTY: dumb, Fastcheck: fc, IgnoreCase: ic, Latin1: latin1,
 		Times: prof.Times, Owner: prof.Owner, Group: prof.Group,
 		ConfirmBigDel: prof.Confirmbigdel,
 		LinksOff:      !links,
@@ -222,7 +223,7 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		{prof.Backup, &s.Backup}, {prof.Backupnot, &s.BackupNot},
 		{prof.Backupcurr, &s.BackupCurrent}, {prof.Backupcurrnot, &s.BackupCurrentNot},
 	} {
-		if *entry.dst, err = pred.NewMatcher(entry.specs, ic); err != nil {
+		if *entry.dst, err = pred.NewMatcher(entry.specs, ic, latin1); err != nil {
 			return nil, err
 		}
 	}
@@ -240,6 +241,7 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		NoCreationPartial: mk(prof.Nocreationpartial),
 		MaxSizeThreshold:  int64(prof.Maxsizethreshold),
 		IgnoreCase:        ic,
+		Latin1:            latin1,
 		Root:              recon.Roots{Root1: r1, Root2: r2, Raw1: R1.Raw, Raw2: R2.Raw, Host1: R1.Host, Host2: R2.Host},
 	}
 	if err := recon.ValidateOptions(s.Recon); err != nil {
@@ -359,6 +361,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		SyncOwner:          s.Owner,
 		SyncGroup:          s.Group,
 		IgnoreCase:         s.IgnoreCase,
+		Latin1:             s.Latin1,
 	}
 	opt.Ignore = s.Matcher
 	opt.IgnoreNot = s.IgnoreNot
@@ -467,7 +470,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 			// none (or sp is an empty dir).
 			had := false
 			for p := range arch {
-				if core.UnderFold(p, sp, s.IgnoreCase) {
+				if core.UnderFold(p, sp, s.IgnoreCase, s.Latin1) {
 					had = true
 					break
 				}
@@ -479,7 +482,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 				return false
 			}
 			for p := range snap {
-				if p != sp && core.UnderFold(p, sp, s.IgnoreCase) {
+				if p != sp && core.UnderFold(p, sp, s.IgnoreCase, s.Latin1) {
 					return false
 				}
 			}
@@ -493,7 +496,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		known := true
 		for _, errs := range []map[string]error{errs1, errs2} {
 			for p := range errs {
-				if core.UnderFold(sp, p, s.IgnoreCase) {
+				if core.UnderFold(sp, p, s.IgnoreCase, s.Latin1) {
 					known = false
 				}
 			}
@@ -975,6 +978,9 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 		if dir != "" {
 			rel = strings.TrimPrefix(p, dir+"/")
 		}
+		if s.IgnoreCase && !s.Latin1 {
+			rel = core.ComposePath(rel)
+		}
 		return filepath.Join(stage, filepath.FromSlash(rel))
 	}
 	for _, p := range paths {
@@ -1031,6 +1037,9 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 		for _, p := range paths {
 			inf := srcSnap[p]
 			rel := strings.TrimPrefix(p, dir)
+			if s.IgnoreCase && !s.Latin1 {
+				rel = core.ComposePath(rel)
+			}
 			dp := dstDir + rel
 			postAbs := filepath.Join(dstRoot, filepath.FromSlash(strings.TrimPrefix(rel, "/")))
 			post, err := dstT.Lstat(postAbs)

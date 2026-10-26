@@ -29,6 +29,33 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Unicode and Latin-1 comparison — 2026-10-26
+
+`python3 scripts/parity.py` completed with **464 passing / 74 failing leaf
+checks**, zero skips/incomplete. Evidence:
+`parity-results/run-hwa_rz5u/{report.json,report.md,events.jsonl,runner.log}`.
+Both existing `unicode-casefold-false` failures are resolved. All 24 new
+`TestUnicodeFilenames` local/SSH checks pass; no new failure was introduced.
+Remaining groups: configuration 25, terminal 6, moves 42, unsafe fastcheck 1.
+
+Settings now carry `unicode=false` through scans, archive spelling migration,
+reconciliation, scoped paths and patterns. Unicode folding/composition uses
+the hash-pinned v2.53.8 tables rather than Go's Unicode version. Patterns
+operate on bytes. The port's versioned SSH codec preserves invalid UTF-8
+filenames, raw symlink targets and literal reserved-prefix strings. Tests
+include archive reloads and temporary names crossing a multibyte boundary.
+This Linux lane does not establish macOS Unicode-sensitive behavior or full
+regexp-language equivalence.
+
+Affected core/pattern/scan/replica/server/session race tests, the full host
+unit suite, six Python tests, `go vet ./...`, generated-table reproduction
+and `git diff --check` pass. The host suite records four optional service-test
+skips (`TestSSHSync` and three Watchman tests); these are not parity passes.
+Docker comparisons use real SSH with no skips. Validation logs and
+`verification-snapshot.json` are retained in the run directory; all 112
+production/unit/harness files compared byte-for-byte with the tested image.
+Watchman-rs was not requested.
+
 ## Preference defaults and validation — 2026-10-26
 
 Final slice comparison: `python3 scripts/parity.py` produced **438 passing /
@@ -66,7 +93,7 @@ preference beyond accepting its input. Missing consumers remain unfinished.
 | `nodeletion`, `noupdate`, `nocreation` | `recon.ValidateOptions` and `shouldCancel`; root selection validated before scanning, fixed. |
 | `maxsizethreshold` | `recon.shouldCancel`; property lengths replace raw filesystem directory sizes, fixed. |
 | `repeat` | CLI `daemon.ParseRepeat` then scheduler; invalid-value exit fixed. |
-| `unicode` / `ignorecase` | Settings resolve case sensitivity but discard `unicode`; scan/reconcile/pattern folding always uses Unicode lowercase. Latin-1 behavior is missing. |
+| `unicode` / `ignorecase` | Settings carry Unicode/Latin-1 mode through scans, reconciliation, scoped paths and patterns; pinned normalization and filename composition are verified by the Unicode slice above. |
 | `immutable`, `immutablenot` | Loaded profile fields have no scan/detection consumer. |
 | `xattrs`, `xattrignorenot` | Loaded fields have no live scan/propagation consumer; backup attribute preservation is separate. |
 | `batch`, `dumbtty`, `silent` | Settings and session report/confirmation paths consume them; required exit/listing behaviors still differ. |

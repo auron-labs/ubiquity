@@ -16,6 +16,17 @@
 
 ## In progress
 
+- **2026-10-26 Unicode/Latin-1 comparison**: pinned upstream normalization
+  and filename composition now flow through scanning, reconciliation,
+  archive spelling, path scopes and byte-oriented patterns. The versioned
+  SSH codec preserves arbitrary filename and symlink-target bytes. Full
+  comparison: **464 passing / 74 failing checks**, zero skips/incomplete
+  (`parity-results/run-hwa_rz5u/`). All 24 new local/SSH cases pass; two
+  existing failures are resolved with no new failure. Affected race tests,
+  host unit tests, Python tests, vet and table reproduction pass. Remaining:
+  configuration 25, terminal 6, moves 42, unsafe fastcheck 1. Linux coverage
+  does not establish macOS Unicode-sensitive behavior.
+
 - **2026-10-26 preference defaults/validation**: native Pkl and CLI FAT
   defaults now preserve explicit overrides; `newer` works without `times`,
   `older` still requires it, cancellation values identify roots, invalid
@@ -153,8 +164,8 @@
 
 ## Next task
 
-Close the 27 remaining configuration failures before presentation-only work.
-Start with Unicode/Latin-1 comparison, immutable paths and live xattrs;
+Close the 25 remaining configuration failures before presentation-only work.
+Start with immutable paths and live xattrs;
 characterize `fastercheckUNSAFE` explicitly. Then
 complete the six remaining color/diff/profile PTY failures. Preserve the
 42 move failures for their dedicated optimization slice.

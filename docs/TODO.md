@@ -8,8 +8,8 @@ verification evidence remain in [CONTRACTS](docs/CONTRACTS.md),
 
 The refreshed baseline has **360 passing / 92 failing leaf checks**
 (`parity-results/run-170hbogz/`). After merge, transfer recovery and initial
-preference fixes, the latest full run has **438 passing / 76 failing checks**
-(`parity-results/run-vqtjlbeg/`). These runs have no skips or incomplete
+preference fixes and Unicode comparison, the latest full run has **464 passing / 74 failing checks**
+(`parity-results/run-hwa_rz5u/`). These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
 Counts measure checks, not completed features or universal compatibility.
@@ -74,6 +74,9 @@ Counts measure checks, not completed features or universal compatibility.
   consumer; accepting a flag alone does not establish implementation.
 - [ ] Fix synchronization semantics and validation before presentation-only
   differences. Keep exact exit-status, filesystem, and archive assertions.
+- [x] Carry Unicode/Latin-1 comparison through names, patterns and scoped
+  paths; preserve raw filename bytes over SSH and archive reloads. Verify
+  against pinned normalization/composition tables with local/SSH cases.
 - [x] Resolve the remaining upstream scenarios in the report, including any
   metadata or filesystem behavior outside the merge and move groups.
 - [ ] Characterize and resolve `fastercheckUNSAFE` explicitly. The older report

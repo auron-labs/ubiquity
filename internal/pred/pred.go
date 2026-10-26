@@ -18,6 +18,9 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/aaronflorey/unison-rs/internal/core"
 )
 
 // Pattern is one compiled PATHSPEC.
@@ -31,6 +34,7 @@ type Pattern struct {
 type Matcher struct {
 	patterns []Pattern
 	foldCase bool
+	latin1   bool
 }
 
 // globToRegexp translates a Unison glob into a regex string.
@@ -123,13 +127,17 @@ func globToRegexp(g string) (string, error) {
 		case '\\':
 			i++
 			if i < len(g) {
-				b.WriteString(regexp.QuoteMeta(string(g[i])))
+				_, size := utf8.DecodeRuneInString(g[i:])
+				b.WriteString(regexp.QuoteMeta(g[i : i+size]))
+				i += size - 1
 			} else {
 				b.WriteString(`\\`)
 			}
 			compStart = false
 		default:
-			b.WriteString(regexp.QuoteMeta(string(c)))
+			_, size := utf8.DecodeRuneInString(g[i:])
+			b.WriteString(regexp.QuoteMeta(g[i : i+size]))
+			i += size - 1
 			compStart = false
 		}
 	}
@@ -158,7 +166,7 @@ func splitAlternatives(s string) []string {
 }
 
 // compile one PATHSPEC entry: "Kind spec" optionally "-> value".
-func compile(spec string, foldCase bool) (Pattern, error) {
+func compile(spec string, foldCase bool, latin1 bool) (Pattern, error) {
 	s := strings.TrimSpace(spec)
 	p := Pattern{Raw: spec}
 	// Split value: " spec -> value " — only the first -> counts.
@@ -174,9 +182,10 @@ func compile(spec string, foldCase bool) (Pattern, error) {
 		return p, fmt.Errorf("invalid pattern %q (expected 'Name|Path|BelowPath|Regex <spec>')", spec)
 	}
 	kind, body = s[:sp], strings.TrimSpace(s[sp+1:])
-	if foldCase {
-		body = strings.ToLower(body)
+	if foldCase && !latin1 {
+		body = core.FoldCase(body, false)
 	}
+	body = core.ByteString(body)
 	var reSrc string
 	var err error
 	switch kind {
@@ -186,7 +195,7 @@ func compile(spec string, foldCase bool) (Pattern, error) {
 			return p, e
 		}
 		// basename at any depth
-		reSrc = "^(.*/)?" + strings.TrimPrefix(g, "^")
+		reSrc = "^((?s:.*)/)?" + strings.TrimPrefix(g, "^")
 	case "Path":
 		if strings.HasPrefix(body, "/") {
 			return p, fmt.Errorf("Path pattern %q must not start with '/'", body)
@@ -210,16 +219,20 @@ func compile(spec string, foldCase bool) (Pattern, error) {
 	if kind == "Regex" {
 		reSrc = "^(" + reSrc + ")$"
 	}
+	if foldCase && latin1 {
+		reSrc = "(?i)" + reSrc
+	}
 	p.re, err = regexp.Compile(reSrc)
 	return p, err
 }
 
 // NewMatcher compiles a list of PATHSPEC entries.
 // foldCase applies case-folding per Unison's case handling.
-func NewMatcher(specs []string, foldCase bool) (*Matcher, error) {
-	m := &Matcher{foldCase: foldCase}
+func NewMatcher(specs []string, foldCase bool, latin1 ...bool) (*Matcher, error) {
+	latin := len(latin1) > 0 && latin1[0]
+	m := &Matcher{foldCase: foldCase, latin1: latin}
 	for _, s := range specs {
-		p, err := compile(s, foldCase)
+		p, err := compile(s, foldCase, latin)
 		if err != nil {
 			return nil, err
 		}
@@ -233,9 +246,7 @@ func (m *Matcher) Test(path string) bool {
 	if m == nil {
 		return false
 	}
-	if m.foldCase {
-		path = strings.ToLower(path)
-	}
+	path = m.pathString(path)
 	for _, p := range m.patterns {
 		if p.re.MatchString(path) {
 			return true
@@ -250,15 +261,20 @@ func (m *Matcher) Assoc(path string) (string, bool) {
 	if m == nil {
 		return "", false
 	}
-	if m.foldCase {
-		path = strings.ToLower(path)
-	}
+	path = m.pathString(path)
 	for _, p := range m.patterns {
 		if p.re.MatchString(path) {
 			return p.value, true
 		}
 	}
 	return "", false
+}
+
+func (m *Matcher) pathString(path string) string {
+	if m.foldCase && !m.latin1 {
+		path = core.FoldCase(path, false)
+	}
+	return core.ByteString(path)
 }
 
 // Ignored combines this matcher's patterns (the `ignore` set) with a

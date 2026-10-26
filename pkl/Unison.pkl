@@ -102,7 +102,7 @@ fastcheck: TriState = "default"
 /// Identify upper/lowercase filenames: "default" resolves per platform.
 ignorecase: TriState = if (fat) "true" else "default"
 
-/// Unicode filename normalization handling: "default" resolves per platform.
+/// Unicode case normalization: "default" = true; false compares Latin-1 bytes.
 unicode: TriState = "default"
 
 /// Ignore inode numbers during fast update detection.

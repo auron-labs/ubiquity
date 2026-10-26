@@ -43,6 +43,7 @@ type Options struct {
 	NoCreationPartial    *pred.Matcher
 	MaxSizeThreshold     int64 // KiB; <0 = unlimited
 	IgnoreCase           bool
+	Latin1               bool
 	Root                 Roots
 	// EmptiedBy reports whether path p is now empty-or-absent on the
 	// given side (recon.ml dangerousPath / emptied).
@@ -171,13 +172,13 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 		sorted = append(sorted, p)
 	}
 	sort.Slice(sorted, func(i, j int) bool {
-		return core.Compare(sorted[i], sorted[j], opt.IgnoreCase) < 0
+		return core.Compare(sorted[i], sorted[j], opt.IgnoreCase, opt.Latin1) < 0
 	})
 
 	var covered []string // ancestor prefixes emitting covering items
 	isCovered := func(p string) bool {
 		for _, c := range covered {
-			if c == "" || p != c && core.UnderFold(p, c, opt.IgnoreCase) {
+			if c == "" || p != c && core.UnderFold(p, c, opt.IgnoreCase, opt.Latin1) {
 				return true
 			}
 		}

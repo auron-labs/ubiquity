@@ -95,7 +95,7 @@ type Profile struct {
 	// Identify upper/lowercase filenames: "default" resolves per platform.
 	Ignorecase tristate.TriState `pkl:"ignorecase"`
 
-	// Unicode filename normalization handling: "default" resolves per platform.
+	// Unicode case normalization: "default" = true; false compares Latin-1 bytes.
 	Unicode tristate.TriState `pkl:"unicode"`
 
 	// Ignore inode numbers during fast update detection.
