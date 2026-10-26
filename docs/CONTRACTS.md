@@ -120,8 +120,8 @@ propagation's concurrent-change checks (`files.ml:956-1039`,
 
 Target: `internal/session/{textinput,textui,diff}.go`. Core direction/proceed
 commands, colors, diff and terminal restoration have executable checks.
-Bulk matching, permanent ignore commands and suspend/resume handling remain
-pending.
+Matching commands are specified in C-CLI-16 and suspend/resume in C-CLI-17.
+Permanent ignore commands remain pending.
 
 **C-CLI-14** (P1) With no positional profile/roots, `-i` lists valid named
 profiles and their roots, labels and shortcut keys. Evaluate `.pkl` metadata
@@ -178,6 +178,18 @@ listing including the current row; `%` and `+` operate on all following
 items regardless of matching. Proceed-menu review starts with an empty
 stack (`uitext.ml:527-565, 667-735`). Target: `internal/session/matching.go`
 and `textui.go`.
+
+**C-CLI-17** (P1) Immediate terminal input retains job-control signals.
+On `SIGTSTP`, restore the saved terminal settings and stop with the default
+`SIGTSTP` action. On `SIGCONT`, rearm suspension handling and restore
+immediate input if the UI owns the terminal. A pager retains its normal
+canonical/echo settings on continue; immediate input resumes when paging
+finishes. Repeated stops and the transition from profile selection to
+synchronization preserve this behavior (`uitext.ml:56-91, 435-449`).
+Line-input mode leaves normal terminal job control in place. Target:
+`internal/session/textinput.go`. Linux uses the kernel signal action while
+stopping because Go's installed `SIGTSTP` handler ignores it after
+`signal.Reset`; restore the Go handler before accepting the next suspension.
 
 ## 2. Update detection (scan)
 

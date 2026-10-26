@@ -29,6 +29,28 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Terminal suspend/resume — 2026-10-26
+
+Full comparison: **880 passing / 55 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-jwzxw73n/{report.json,report.md,events.jsonl,runner.log}`.
+The failing set is unchanged from `run-w1ce00wu`: configuration 13, moves 42.
+All 12 added comparisons pass through real PTYs and both engines/input
+modes. `TestTerminalSuspendResume` keeps a live parent for a separate
+foreground process group so Linux does not ignore `SIGTSTP` as it would
+for an orphan group. It checks the actual stop signal, canonical/echo
+settings while stopped, repeated stops, profile-selection transition and
+successful propagation after continuing. `TestTerminalContinueDuringPager`
+checks that `SIGCONT` preserves the pager's canonical/echo settings and
+that commands work after paging finishes. See C-CLI-17.
+
+Host units, session race tests, vet and Python report tests pass. All 146
+compared source/harness files match the image, recorded in
+`source-fingerprint.json`. The Docker runtime has disabled external
+networking and real loopback SSH; optional Watchman-rs checks were not
+requested. These terminal checks qualify Linux job control in the parity
+container; they do not establish native behavior on other platforms.
+
 ## Text-UI matching selectors — 2026-10-26
 
 Full comparison: **868 passing / 55 failing leaf checks**, zero skips or

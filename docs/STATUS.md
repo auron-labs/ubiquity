@@ -16,6 +16,17 @@
 
 ## In progress
 
+- **2026-10-26 terminal suspend/resume**: immediate-input mode restores
+  saved terminal settings before stopping with `SIGTSTP`, rearms handling
+  and resumes immediate input on `SIGCONT`, and preserves pager ownership.
+  All 12 new real-terminal checks pass, including repeated stops and profile
+  selection followed by synchronization. Full comparison: **880 passing /
+  55 failing checks**, no skips/incomplete checks or new failures
+  (`parity-results/run-jwzxw73n/`). Remaining failures: configuration 13,
+  moves 42. All 146 compared source/harness files match the image. Host units,
+  session race tests, vet and Python report tests pass. Permanent ignores,
+  remaining preferences, moves and scope decisions remain unfinished.
+
 - **2026-10-26 text-UI matching**: dynamic selectors and predicate-stack
   operations now drive bulk direction actions, diffs/details, discard and
   filtered listings. Bulk actions preserve the current row; discarded paths
