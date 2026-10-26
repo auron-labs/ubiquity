@@ -69,14 +69,26 @@ func run() int {
 	// daemon mode shuts down cleanly after the in-flight run.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	s, err := session.Load(ctx, prefs.StateDir(), parsed.Positionals, parsed.Overrides)
+	var s *session.Settings
+	if _, interactive := early["i"]; interactive && len(parsed.Positionals) == 0 {
+		s, err = session.LoadInteractive(ctx, prefs.StateDir(), parsed.Overrides, os.Stdout)
+	} else {
+		s, err = session.Load(ctx, prefs.StateDir(), parsed.Positionals, parsed.Overrides)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "unison:", err)
 		var nf *prefs.ProfileNotFoundError
 		if errors.As(err, &nf) {
 			return 1 // uicommon.ml getProfile: missing profile exits 1
 		}
+		var roots *session.RootArgumentsError
+		if errors.As(err, &roots) {
+			return 1
+		}
 		return 3
+	}
+	if s == nil {
+		return 0
 	}
 	if s.Prof.Daemon || s.Prof.Repeat != "" {
 		poll, err := daemon.ParseRepeat(s.Prof.Repeat)
