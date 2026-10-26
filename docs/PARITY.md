@@ -29,6 +29,42 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Core text UI, colors and diff execution — 2026-10-26
+
+Final comparison: **619 passing / 60 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-wvsxw8dt/{report.json,report.md,events.jsonl,runner.log}`.
+The runner completed with exit 1 for remaining known failures. Compared with
+`run-rnbn54au`, the three port color failures and both port diff failures are
+resolved; there are no new failures. Remaining groups: configuration 17,
+profile selection 1, moves 42.
+
+All 58 added comparisons pass: color environment overrides (8), terminal
+restoration (2), per-item direction/review/skip (16), navigation/reversion (4),
+local/SSH diff templates, quoting, stderr, nonzero exits and cleanup (12),
+signal diagnostics (2), local edits during review (4), and first-sync archive
+checkpoints across conflicts, matching entries, `ignorearchives` and EOF
+(10). The existing color/diff and eight merge PTY checks pass as well.
+
+The checkpoint cases establish that `uitext.ml:1320` commits first-sync
+history after reconciliation and before any item or dangerous-deletion
+prompt, even with only conflicts. Matching entries persist before item input.
+The port preserves scan-refresh ordering so stale rename metadata cannot
+overwrite a newly reconciled fingerprint; a host archive regression checks
+both replicas after identical edits and case renames.
+
+Final host unit tests, race-enabled session/state tests, vet and all six
+Python reporting tests pass. Optional host service integrations remain
+unavailable; Docker exercised unprivileged replicas and real loopback SSH
+without skips. All 136 production/unit/harness/schema/build-input files
+compared against the final image match; the image ID, aggregate source digest
+and selector are retained in `source-fingerprint.json` beside the report.
+Earlier exploratory reports do not qualify the final source.
+
+This verifies core selection, color and diff behavior, not the full text UI.
+Profile selection, bulk matching, permanent ignores, proceed-menu sorting
+and suspend/resume remain pending. No scope exclusion was added.
+
 ## Shared prompt input and archive initialization — 2026-10-26
 
 Full comparison: **556 passing / 65 failing leaf checks**, zero skips or

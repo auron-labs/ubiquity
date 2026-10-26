@@ -16,6 +16,21 @@
 
 ## In progress
 
+- **2026-10-26 core text UI, colors and diffs**: terminal input now accepts
+  immediate keys and restores settings on exit. Core per-item direction,
+  navigation/revert, skip and proceed/review flows work through the real CLI.
+  Color overrides/defaults and local/SSH custom diffs match the exercised
+  source behavior, including quoting, live local edits, stderr/exit/signal
+  diagnostics, paging and staging cleanup. First-sync history and matching
+  entries checkpoint before item prompts; archive refreshes cannot overwrite
+  reconciled versions. Full comparison: **619 passing / 60 failing checks**,
+  zero skips/incomplete and no new failures (`parity-results/run-wvsxw8dt/`).
+  All five targeted terminal failures and all 58 added comparisons pass.
+  All 136 compared image source/harness files match the worktree. Host units,
+  affected race tests, vet and Python report tests pass. Remaining groups:
+  configuration 17, profile selection 1, moves 42. Advanced text-UI commands
+  remain open too; this is not complete text-UI qualification.
+
 - **2026-10-26 shared prompt input and archive initialization**: interactive
   first-sync warnings now require acknowledgement; EOF/refusal leaves history
   uninitialized, and completed empty syncs persist initialization. Confirmations

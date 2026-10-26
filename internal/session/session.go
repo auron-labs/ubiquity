@@ -6,7 +6,6 @@
 package session
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -45,6 +44,7 @@ type Settings struct {
 	Silent                                             bool
 	Terse                                              bool
 	DumbTTY                                            bool
+	color                                              bool
 	Fastcheck                                          bool
 	IgnoreCase                                         bool
 	Latin1                                             bool
@@ -296,12 +296,9 @@ func orderedArchivePath(stateDir, r1, r2 string) string {
 // Run executes one synchronization run; returns the exit code.
 func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	runStart := time.Now()
-	ui := &textInput{reader: bufio.NewReader(os.Stdin), out: out}
-	defer func() {
-		if ui.err != nil {
-			fmt.Fprintln(errw, ui.err)
-		}
-	}()
+	resolved := *s
+	s = &resolved
+	s.color = prefs.Tristate(s.Prof.Color, terminalColors(out, errw, s.DumbTTY))
 	// Resolve each root to a replica.Target (local dir or ssh://
 	// remote server — C-XFER-2).
 	if !s.Silent && !s.Prof.Contactquietly {
@@ -325,6 +322,13 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		return core.ExitFatal
 	}
 	defer t2.Close()
+	ui, restore := newTextInput(ctx, out, !s.Batch && !s.DumbTTY)
+	defer restore()
+	defer func() {
+		if ui.err != nil {
+			fmt.Fprintln(errw, ui.err)
+		}
+	}()
 
 	// Mountpoint guard (update.ml: mountpoint pref).
 	for _, mp := range s.Prof.Mountpoint {
@@ -418,9 +422,8 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		fmt.Fprintln(errw, err)
 		return core.ExitFatal
 	}
-	if s.Prof.Ignorearchives {
-		arch1, arch2 = map[string]*state.Entry{}, map[string]*state.Entry{}
-	} else if len(arch1) == 0 && len(arch2) == 0 {
+	foundArchives := len(arch1)+len(arch2) > 0
+	if !foundArchives {
 		initialized, err := arch.Meta("initialized")
 		if err != nil {
 			fmt.Fprintln(errw, err)
@@ -431,11 +434,15 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 			fmt.Fprintln(errw, err)
 			return core.ExitFatal
 		}
-		if initialized == "" && len(previous) == 0 {
-			fmt.Fprintln(out, archiveWarning(s.Root1, s.Root2))
-			if !s.Batch && !ui.ask("Press return to continue.[<ret>] ", " y", "nqx", "y") {
-				return core.ExitFatal
-			}
+		foundArchives = initialized != "" || len(previous) > 0
+	}
+	if s.Prof.Ignorearchives {
+		arch1, arch2 = map[string]*state.Entry{}, map[string]*state.Entry{}
+		foundArchives = false
+	} else if !foundArchives {
+		fmt.Fprintln(out, archiveWarning(s.Root1, s.Root2))
+		if !s.Batch && !ui.ask("Press return to continue.[<ret>] ", " y", "nqx", "y") {
+			return core.ExitFatal
 		}
 	}
 
@@ -492,6 +499,61 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 				return core.ExitFailed
 			}
 		}
+	}
+
+	// Reconciliation checkpoints first-sync history before any item prompt.
+	saveFixes := func(tx *sql.Tx) error {
+		for side, det := range []*scan.Result{det1, det2} {
+			for _, p := range det.ArchDelete {
+				if err := arch.DeleteEntry(tx, side+1, p); err != nil {
+					return err
+				}
+			}
+			for _, e := range det.ArchFix {
+				e2 := *e
+				e2.Replica = side + 1
+				if err := arch.PutEntry(tx, &e2); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	scanSaved := !foundArchives || len(out_.Equal) > 0
+	if scanSaved {
+		if err := arch.Tx(ctx, func(tx *sql.Tx) error {
+			if err := saveFixes(tx); err != nil {
+				return err
+			}
+			for _, p := range out_.Equal {
+				p1, p2 := out_.Path(1, p), out_.Path(2, p)
+				var fp core.Fingerprint
+				if inf := snap1[p1]; inf != nil {
+					fp = inf.Fp
+				} else if inf := snap2[p2]; inf != nil {
+					fp = inf.Fp
+				}
+				for side, item := range map[int]struct {
+					p   string
+					inf *scan.Info
+				}{1: {p1, snap1[p1]}, 2: {p2, snap2[p2]}} {
+					if item.inf != nil {
+						if err := arch.PutEntry(tx, entryFor(side, item.p, item.inf, fp)); err != nil {
+							return err
+						}
+					} else if err := arch.DeleteEntry(tx, side, item.p); err != nil {
+						return err
+					}
+				}
+			}
+			_, err := tx.ExecContext(ctx, `INSERT INTO meta(key,value) VALUES('initialized','true')
+			  ON CONFLICT(key) DO UPDATE SET value=excluded.value`)
+			return err
+		}); err != nil {
+			fmt.Fprintln(errw, "saving archive:", err)
+			return core.ExitFailed
+		}
+		foundArchives = true
 	}
 
 	// confirmbigdel (uitext.ml dangerousPath check at sync-path level):
@@ -565,48 +627,26 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		}
 	}
 
-	// Report the listing (Unison text-UI style, deterministic order).
-	report(out, s, items)
-
-	if len(items) > 0 && !s.Batch {
-		if !ui.ask("Proceed with propagating updates? [y/n] ", "yg", "nqx", "") {
+	if s.Batch {
+		report(out, s, items)
+	} else {
+		items, err = ui.reconcile(items, s, func(it core.ReconItem) error {
+			return ui.showDiff(ctx, &propSettings, t1, t2, it, snap1, snap2)
+		})
+		if err != nil {
+			if ui.err == nil {
+				fmt.Fprintln(errw, err)
+			}
 			return core.ExitFatal
 		}
 	}
 
-	// ArchFix rows (metadata refresh for paths that did NOT change)
-	// must be written BEFORE propagation: a path that was later
-	// propagated gets its post-sync row written per-action and must
-	// not be clobbered by the pre-scan state here (C-PROP-4).
-	if saveErr := arch.Tx(ctx, func(tx *sql.Tx) error {
-		for _, p := range det1.ArchDelete {
-			if err := arch.DeleteEntry(tx, 1, p); err != nil {
-				return err
-			}
+	// Scan refreshes must precede both equal-version and propagated rows.
+	if !scanSaved {
+		if err := arch.Tx(ctx, saveFixes); err != nil {
+			fmt.Fprintln(errw, "saving archive:", err)
+			return core.ExitFailed
 		}
-		for _, p := range det2.ArchDelete {
-			if err := arch.DeleteEntry(tx, 2, p); err != nil {
-				return err
-			}
-		}
-		for _, e := range det1.ArchFix {
-			e2 := *e
-			e2.Replica = 1
-			if err := arch.PutEntry(tx, &e2); err != nil {
-				return err
-			}
-		}
-		for _, e := range det2.ArchFix {
-			e2 := *e
-			e2.Replica = 2
-			if err := arch.PutEntry(tx, &e2); err != nil {
-				return err
-			}
-		}
-		return nil
-	}); saveErr != nil {
-		fmt.Fprintln(errw, "saving archive:", saveErr)
-		return core.ExitFailed
 	}
 
 	// Propagate.
@@ -635,36 +675,11 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		}
 	}
 
-	// Archive save: equals + arch fixes + propagated rows.
+	// Final archive checkpoint after propagation.
 	if !s.Silent {
 		fmt.Fprintln(out, "Saving synchronizer state")
 	}
 	saveErr := arch.Tx(ctx, func(tx *sql.Tx) error {
-		// equals: write each side's current scanned state. The shared
-		// fingerprint comes from the update items (identical contents).
-		for _, p := range out_.Equal {
-			p1, p2 := out_.Path(1, p), out_.Path(2, p)
-			var fp core.Fingerprint
-			if inf := snap1[p1]; inf != nil {
-				fp = inf.Fp
-			} else if inf := snap2[p2]; inf != nil {
-				fp = inf.Fp
-			}
-			for side, item := range map[int]struct {
-				p   string
-				inf *scan.Info
-			}{1: {p1, snap1[p1]}, 2: {p2, snap2[p2]}} {
-				if item.inf != nil {
-					if err := arch.PutEntry(tx, entryFor(side, item.p, item.inf, fp)); err != nil {
-						return err
-					}
-				} else {
-					if err := arch.DeleteEntry(tx, side, item.p); err != nil {
-						return err
-					}
-				}
-			}
-		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO meta(key,value) VALUES('initialized','true')
 		  ON CONFLICT(key) DO UPDATE SET value=excluded.value`)
 		return err
@@ -1118,31 +1133,19 @@ func report(w io.Writer, s *Settings, items []core.ReconItem) {
 	var bytesL, bytesR int64
 	for _, it := range items {
 		if it.Problem != "" {
-			fmt.Fprintf(w, "  error: %s: %s\n", it.Path, it.Problem)
+			fmt.Fprintln(w, decisionLine(s, it))
 			skipped++
 			continue
 		}
 		if s.Silent && it.Direction != core.Conflict {
 			continue
 		}
-		left, arrow, right := it.Rc1, "     ", it.Rc2
-		switch it.Direction {
-		case core.Replica1ToReplica2:
-			arrow = "---->"
-		case core.Replica2ToReplica1:
-			arrow = "<----"
-		case core.Conflict:
-			arrow = "<-?->"
-		case core.MergeDir:
-			arrow = "<-M->"
-		}
-		fmt.Fprintf(w, "%-9s %s            %s\n", statusWord(left, it.Direction), arrow, it.Path)
+		fmt.Fprintln(w, decisionLine(s, it))
 		if it.Direction == core.Conflict {
 			skipped++
 		} else {
 			synced++
 		}
-		_ = right
 		_ = bytesL
 		_ = bytesR
 	}
