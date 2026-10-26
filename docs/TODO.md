@@ -17,17 +17,17 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Record the current revision, working-tree changes, toolchain versions,
   and pinned upstream revision
   `36bdb88f96477d121d5d7b49a93fc5e316b6534c` (v2.53.8).
-- [ ] Check the prerequisites in [README](README.md). Run the existing full
+- [x] Check the prerequisites in [README](README.md). Run the existing full
   comparison with `python3 scripts/parity.py` using disposable replicas,
   isolated state, an unprivileged Linux environment, and real loopback SSH.
-- [ ] Retain `report.json`, `report.md`, raw events, and build/run diagnostics
+- [x] Retain `report.json`, `report.md`, raw events, and build/run diagnostics
   under `parity-results/`. Treat skipped or incomplete required checks as
   unavailable evidence, not passes.
-- [ ] Compare the actual failures with the documented groups: configuration
+- [x] Compare the actual failures with the documented groups: configuration
   (36), interrupted-copy recovery (2), terminal interactions (8), moves (42),
   other upstream scenarios including merges (3), and unsafe fastcheck (1).
   Investigate new failures before attributing them to later changes.
-- [ ] Update STATUS and PARITY with the baseline, environment, exact evidence
+- [x] Update STATUS and PARITY with the baseline, environment, exact evidence
   paths, missing prerequisites, and any changed failure groups.
 
 ## 2. Complete merge-command integration (C-XFER-4)

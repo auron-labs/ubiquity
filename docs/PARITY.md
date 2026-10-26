@@ -10,10 +10,24 @@ Baseline refresh started 2026-10-26 from clean revision
 Linux amd64, Go 1.26.0, Python 3.12.3, Git 2.43.0, OpenSSH 9.6p1,
 Docker client/server 29.9.2. The disposable reference checkout was verified
 at `36bdb88f96477d121d5d7b49a93fc5e316b6534c` (v2.53.8).
-`python3 scripts/parity.py` is building the isolated comparison environment;
-diagnostics and eventual reports are in `parity-results/run-170hbogz/`.
-This pending run establishes no passing behavior yet. Watchman-rs was not
-requested for this baseline; its optional qualification remains separate.
+`python3 scripts/parity.py` completed all test execution: **360 passing / 92
+failing leaf checks**, zero skipped or incomplete. Reports, raw test events
+and build diagnostics are in `parity-results/run-170hbogz/`. The parent runner
+handle disappeared before reporting; `scripts/parity.py`'s `summarize` and
+`write_report` functions regenerated the reports from the complete retained
+events, including the terminal package failure. This recovery and inferred
+exit status are recorded in `report.json`'s environment metadata. Container
+image: `sha256:0a5b4b9e4a54a5093e4adae85ed34060382e5ee5efc60ee4e8e428e6b2b86713`.
+The environment used disposable replicas and state, unprivileged container
+execution, real loopback SSH, and disabled external runtime networking.
+
+Failure groups match the documented baseline exactly: configuration 36,
+interrupted-copy recovery 2, terminal interactions 8, moves 42, other upstream
+scenarios 3 (`atomic-directories-force-newer` local/SSH and SSH `rpc-merge`),
+and unsafe fastcheck 1. No new failing group was observed. The pass count
+differs from the old optional-lane report because this run includes the newer
+backup-xattr check and excludes the three optional Watchman-rs checks.
+Watchman-rs was not requested; its optional qualification remains separate.
 
 `test/parity/`: one scenario corpus (`corpus_test.go`), two runners in
 `harness.go`. Each scenario builds independent trees for ref and Go
