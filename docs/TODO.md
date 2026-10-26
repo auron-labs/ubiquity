@@ -10,8 +10,9 @@ The refreshed baseline has **360 passing / 92 failing leaf checks**
 (`parity-results/run-170hbogz/`). After merge, transfer recovery and initial
 preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
 unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
-input, the latest full run has **556 passing / 65 failing checks**
-(`parity-results/run-rnbn54au/`).
+input, core terminal interaction, colors and diff execution, the latest full
+run has **619 passing / 60 failing checks**
+(`parity-results/run-wvsxw8dt/`).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -96,9 +97,15 @@ Counts measure checks, not completed features or universal compatibility.
   warnings before scanning, persist completed empty archives, and preserve
   merge diagnostics on fatal input errors. Verify local/SSH buffered answers,
   rejection, EOF, retries and existing merge PTY interactions.
-- [ ] Complete the remaining colors, diff invocation, and profile key/label
-  interactions using `TestTerminalColors`, `TestTerminalDiff`, and
+- [x] Implement immediate terminal input, core per-item/proceed/review
+  commands, color defaults/overrides and custom diff execution. Pass
+  `TestTerminalColors` and `TestTerminalDiff` through real PTYs, with
+  local/SSH argument, diagnostic, staging-cleanup and review-time edit cases.
+  Preserve terminal restoration and archive checkpoints on input failure.
+- [ ] Complete profile key/label selection using
   `TestTerminalProfileKeyAndLabel` through real PTYs.
+- [ ] Complete the remaining advanced text-UI commands: matching selectors,
+  permanent ignores, proceed-menu sorting and suspend/resume behavior.
 - [ ] Add focused source-derived cases where probes miss meaningful behavior.
   Update the Pkl schema and regenerate bindings if profile fields change.
 - [ ] Verify each behavior with focused tests and finish with the full parity

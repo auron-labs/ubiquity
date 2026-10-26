@@ -1,6 +1,9 @@
 package parity
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestTextInputInitialization(t *testing.T) {
 	for _, transport := range []string{"local", "ssh"} {
@@ -38,6 +41,32 @@ func TestTextInputInitialization(t *testing.T) {
 				Run(t, s)
 			}
 		})
+		for _, mode := range []string{"conflicts-only", "equal-and-conflicts", "ignored-conflicts-only", "ignored-equal-and-conflicts", "interactive-conflicts"} {
+			t.Run(transport+"/"+mode, func(t *testing.T) {
+				s := Scenario{Name: "fresh conflicts", Init: []FileOp{{Op: "write", Side: 1, Path: "f", Data: "left"}, {Op: "write", Side: 2, Path: "f", Data: "right"}}, Steps: []Step{
+					{Name: "skip unresolved first-sync conflicts", Expect: Expect{Code: 1}},
+					{Name: "history is initialized before item prompts", Flags: []string{"-batch=false"}, Expect: Expect{Code: 3}, OutputChecks: []OutputCheck{{Pattern: "No archive files were found", Absent: true}}},
+					{Name: "resolve and save history", Flags: []string{"-force", "@A"}, Expect: Expect{Code: 0}},
+					{Name: "initialized no-op", Flags: []string{"-batch=false"}, Expect: Expect{Code: 0}, OutputChecks: []OutputCheck{{Pattern: "No archive files were found", Absent: true}}},
+				}}
+				if strings.Contains(mode, "equal-and") {
+					s.Init = append(s.Init, FileOp{Op: "write", Path: "same", Data: "equal"})
+				}
+				if strings.HasPrefix(mode, "ignored-") {
+					s.Steps[0].Flags = []string{"-ignorearchives"}
+				}
+				if mode == "interactive-conflicts" {
+					s.Steps[0].Flags = []string{"-batch=false"}
+					s.Steps[0].Input = "\n"
+					s.Steps[0].Expect.Code = 3
+				}
+				if transport == "ssh" {
+					RunSSH(t, s)
+				} else {
+					Run(t, s)
+				}
+			})
+		}
 	}
 }
 

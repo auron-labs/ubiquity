@@ -2,38 +2,111 @@ package session
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
 )
 
 // A single reader preserves responses buffered ahead of later prompts.
 type textInput struct {
-	reader  *bufio.Reader
-	out     io.Writer
-	pending string
-	err     error
+	reader      *bufio.Reader
+	out         io.Writer
+	pending     string
+	err         error
+	raw         bool
+	restoreTerm func()
+	resumeTerm  func()
+}
+
+type terminalInput struct {
+	ctx  context.Context
+	file *os.File
+}
+
+func (in terminalInput) Read(b []byte) (int, error) {
+	for {
+		if err := in.ctx.Err(); err != nil {
+			return 0, err
+		}
+		fds := []unix.PollFd{{Fd: int32(in.file.Fd()), Events: unix.POLLIN}}
+		n, err := unix.Poll(fds, 100)
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		if n > 0 {
+			return in.file.Read(b)
+		}
+	}
+}
+
+func newTextInput(ctx context.Context, out io.Writer, raw bool) (*textInput, func()) {
+	in := &textInput{reader: bufio.NewReader(terminalInput{ctx, os.Stdin}), out: out}
+	restore := func() {}
+	if raw {
+		if old, err := unix.IoctlGetTermios(int(os.Stdin.Fd()), unix.TCGETS); err == nil {
+			state := *old
+			state.Lflag &^= unix.ICANON | unix.ECHO
+			state.Cc[unix.VMIN], state.Cc[unix.VTIME] = 1, 0
+			if unix.IoctlSetTermios(int(os.Stdin.Fd()), unix.TCSETS, &state) == nil {
+				in.raw = true
+				restore = func() { _ = unix.IoctlSetTermios(int(os.Stdin.Fd()), unix.TCSETS, old) }
+				in.restoreTerm = restore
+				in.resumeTerm = func() { _ = unix.IoctlSetTermios(int(os.Stdin.Fd()), unix.TCSETS, &state) }
+			}
+		}
+	}
+	return in, restore
 }
 
 func (in *textInput) key() (string, error) {
 	if in.pending == "" {
-		line, err := in.reader.ReadString('\n')
+		var line string
+		var err error
+		if in.raw {
+			var b [9]byte
+			n, readErr := in.reader.Read(b[:])
+			line, err = string(b[:n]), readErr
+		} else {
+			line, err = in.reader.ReadString('\n')
+		}
 		if err != nil && (err != io.EOF || len(line) == 0) {
 			message := err.Error()
 			if err == io.EOF {
 				message = "End of file"
 			}
 			in.err = fmt.Errorf("Failure reading from the standard input (%s)", message)
+			if in.out != nil {
+				fmt.Fprintln(in.out)
+			}
 			return "", in.err
 		}
-		in.pending = strings.TrimSuffix(line, "\n")
+		in.pending = line
+		if !in.raw {
+			in.pending = strings.TrimSuffix(line, "\n")
+		}
 		if in.pending == "" {
 			return "", nil
 		}
 	}
 	r, n := utf8.DecodeRuneInString(in.pending)
 	in.pending = in.pending[n:]
+	if r == '\x1b' {
+		n := strings.IndexByte(in.pending, '\x1b')
+		if n < 0 {
+			n = len(in.pending)
+		}
+		key := "\x1b" + in.pending[:n]
+		in.pending = in.pending[n:]
+		return key, nil
+	}
 	if r == '\r' || r == '\n' {
 		return "", nil
 	}

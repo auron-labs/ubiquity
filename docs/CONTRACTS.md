@@ -79,12 +79,44 @@ The real CLI `repeat/no-such-interval` checks establish this behavior.
 
 **C-CLI-12** (P1) When no archive exists, display the first-sync warning
 even in silent mode. Interactive runs must acknowledge it before scanning;
-EOF or an explicit refusal exits 3 without establishing history. A completed
-empty sync establishes history too. `ignorearchives` suppresses this warning.
+EOF or an explicit refusal at that warning exits 3 without establishing
+history. After reconciliation, checkpoint first-sync history and matching
+entries before any item or dangerous-deletion prompt, even when all items
+are conflicts. EOF at an item prompt must not erase that checkpoint
+(`uitext.ml:1317-1333`). Empty roots establish history too.
+`ignorearchives` suppresses the warning.
 Read prompt commands from one shared input stream; dumb-TTY input lines
 provide individual command characters, including buffered responses for
 later prompts. EOF is fatal rather than an implicit negative answer
 (`uitext.ml:216-291,1014-1035`, `update.ml:1373-1405`).
+
+**C-CLI-13** (P1) The text UI accepts per-item directions, skipping,
+navigation/reversion, diff and proceed/review/quit commands. With `dumbtty`
+disabled, a terminal accepts keys without a newline and restores its original
+settings on exit; preserve terminal signals and allow blocked input to be
+canceled. Non-terminal input falls back to line commands.
+
+Explicit `color=true` enables ANSI colors even with `NO_COLOR`, `TERM=dumb`,
+non-terminal output or dumb-TTY input. Automatic color requires both output
+streams to be terminals, `NO_COLOR` to be absent, `TERM` other than `dumb`,
+and dumb-TTY to be disabled. Direction, conflict, merge, partial-error and
+error colors follow `uitext.ml:101-155`.
+
+The diff command receives shell-quoted `CURRENT1`/`CURRENT2`, or
+`OLDER`/`NEWER` according to scanned modification times. If `CURRENT1` and
+`NEWER` are absent, append both current paths. Local paths refer to the files
+as they exist when diff is requested, including edits made during review.
+Remote inputs use verified local staging files, removed after display.
+Display stdout, separate stderr and nonzero process-status diagnostics;
+continue interaction after a nonzero diff exit. Honor `PAGER` when present,
+temporarily restoring terminal settings for it. Diff does not weaken
+propagation's concurrent-change checks (`files.ml:956-1039`,
+`external.ml:127-150`, `uitext.ml:435-449`).
+
+Target: `internal/session/{textinput,textui,diff}.go`. Core direction/proceed
+commands, colors, diff and terminal restoration have executable checks.
+Bulk matching, permanent ignore commands, proceed-menu sorting, profile
+selection and suspend/resume handling remain pending.
 
 ## 2. Update detection (scan)
 

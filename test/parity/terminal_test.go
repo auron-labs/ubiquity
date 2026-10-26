@@ -92,6 +92,23 @@ func terminalFixture(t *testing.T, bin string) (a, b, state string) {
 	return
 }
 
+func (s *terminal) coloredDecisionCells() int {
+	var screen struct {
+		Cells []struct {
+			Char string `json:"char"`
+			FG   any    `json:"fg"`
+		} `json:"cells"`
+	}
+	must(s.t, json.Unmarshal(s.command("cells", "0", "0", "100", "40"), &screen))
+	count := 0
+	for _, cell := range screen.Cells {
+		if strings.ContainsAny(cell.Char, "<>=?-") && cell.FG != "default" {
+			count++
+		}
+	}
+	return count
+}
+
 func TestTerminalColors(t *testing.T) {
 	for _, dumb := range []string{"true", "false"} {
 		for _, color := range []string{"true", "false", "default"} {
@@ -101,22 +118,28 @@ func TestTerminalColors(t *testing.T) {
 					s := newTerminal(t)
 					s.run(engine.bin, state, a, b, "-ui", "text", "-dumbtty="+dumb, "-color="+color)
 					s.wait(`\[\]|Proceed with propagating updates`)
-					var screen struct {
-						Cells []struct {
-							Char string `json:"char"`
-							FG   any    `json:"fg"`
-						} `json:"cells"`
-					}
-					must(t, json.Unmarshal(s.command("cells", "0", "0", "100", "40"), &screen))
-					colored := 0
-					for _, cell := range screen.Cells {
-						if strings.ContainsAny(cell.Char, "<>=?-") && cell.FG != "default" {
-							colored++
-						}
-					}
+					colored := s.coloredDecisionCells()
 					want := color == "true" || color == "default" && dumb == "false"
 					if (colored > 0) != want {
 						t.Errorf("colored decision cells=%d want color=%v", colored, want)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestTerminalColorEnvironment(t *testing.T) {
+	for _, env := range []string{"NO_COLOR=", "TERM=dumb"} {
+		for _, color := range []string{"default", "true"} {
+			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+				t.Run(env+"/"+color+"/"+engine.name, func(t *testing.T) {
+					a, b, state := terminalFixture(t, engine.bin)
+					s := newTerminal(t)
+					s.command("run", "--cols", "100", "--rows", "40", "--cwd", state, "--env", "UNISON="+state, "--env", "UNISONLOCALHOSTNAME=parity", "--env", "TERM=xterm-256color", "--env", env, engine.bin, a, b, "-ui", "text", "-dumbtty=false", "-color="+color)
+					s.wait(`\[\]`)
+					if (s.coloredDecisionCells() > 0) != (color == "true") {
+						t.Errorf("color=%s with %s did not match explicit/automatic preference", color, env)
 					}
 				})
 			}
@@ -155,6 +178,114 @@ func TestTerminalDiff(t *testing.T) {
 				if !contents["left changed"] || !contents["right changed differently"] {
 					t.Errorf("diff did not receive both current versions: %v", contents)
 				}
+			})
+		}
+	}
+}
+
+func TestTerminalSettingsRestored(t *testing.T) {
+	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+		t.Run(engine.name, func(t *testing.T) {
+			a, b, state := terminalFixture(t, engine.bin)
+			wrapper := filepath.Join(state, "check-terminal")
+			must(t, os.WriteFile(wrapper, []byte("#!/bin/sh\nold=$(stty -g)\n\"$@\"\nresult=$?\nnew=$(stty -g)\nif [ \"$old\" = \"$new\" ]; then printf 'TERMINAL_RESTORED\\n'; else printf 'TERMINAL_CHANGED\\n'; fi\nexit \"$result\"\n"), 0o700))
+			s := newTerminal(t)
+			s.run(wrapper, state, engine.bin, a, b, "-ui", "text", "-dumbtty=false", "-color=false")
+			s.wait(`\[\]`)
+			s.command("write", "q")
+			s.wait("TERMINAL_RESTORED")
+			checkFiles(t, []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: "left changed"}, {Side: 2, Path: "f", Kind: "file", Data: "right changed differently"}}, a, b, state)
+		})
+	}
+}
+
+func TestTerminalDiffCurrentEdits(t *testing.T) {
+	for _, dumb := range []string{"true", "false"} {
+		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			t.Run(dumb+"/"+engine.name, func(t *testing.T) {
+				a, b, state := terminalFixture(t, engine.bin)
+				diff := filepath.Join(state, "current-diff")
+				must(t, os.WriteFile(diff, []byte("#!/bin/sh\nprintf 'DIFF_CURRENT:'\ncat \"$1\"\nprintf '\\n'\n"), 0o700))
+				s := newTerminal(t)
+				s.run(engine.bin, state, a, b, "-ui", "text", "-dumbtty="+dumb, "-color=false", "-diff", diff+" CURRENT1 CURRENT2")
+				s.wait(`\[\]`)
+				applyOp(t, a, FileOp{Op: "write", Path: "f", Data: "edited while reviewing"})
+				key := "d"
+				if dumb == "true" {
+					key += "\n"
+				}
+				s.command("write", key)
+				s.wait("DIFF_CURRENT:edited while reviewing")
+				checkFiles(t, []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: "edited while reviewing"}, {Side: 2, Path: "f", Kind: "file", Data: "right changed differently"}}, a, b, state)
+			})
+		}
+	}
+}
+
+func TestTerminalDirectionSelection(t *testing.T) {
+	for _, dumb := range []string{"true", "false"} {
+		for _, action := range []string{"left", "right", "review", "skip"} {
+			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+				t.Run(dumb+"/"+action+"/"+engine.name, func(t *testing.T) {
+					a, b, state := terminalFixture(t, engine.bin)
+					s := newTerminal(t)
+					s.run(engine.bin, state, a, b, "-ui", "text", "-dumbtty="+dumb, "-color=false")
+					s.wait(`\[\]`)
+					write := func(key string) {
+						if dumb == "true" {
+							key += "\n"
+						}
+						s.command("write", key)
+					}
+					key := ">"
+					if action == "right" {
+						key = "<"
+					}
+					if action == "skip" {
+						key = "/"
+					}
+					write(key)
+					left, right := "left changed", "left changed"
+					if action == "right" {
+						left, right = "right changed differently", "right changed differently"
+					}
+					if action == "skip" {
+						right = "right changed differently"
+					} else {
+						s.wait("Proceed with propagating updates")
+						if action == "review" {
+							write("n")
+							s.wait(`\[f\]`)
+							write("<")
+							s.wait("Proceed with propagating updates")
+							left, right = "right changed differently", "right changed differently"
+						}
+						write("y")
+					}
+					s.wait("Synchronization complete")
+					checkFiles(t, []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: left}, {Side: 2, Path: "f", Kind: "file", Data: right}}, a, b, state)
+				})
+			}
+		}
+	}
+}
+
+func TestTerminalNavigateAndRevert(t *testing.T) {
+	for _, dumb := range []string{"true", "false"} {
+		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			t.Run(dumb+"/"+engine.name, func(t *testing.T) {
+				a, b, state := terminalFixture(t, engine.bin)
+				applyOp(t, a, FileOp{Op: "write", Path: "h", Data: "new on left"})
+				s := newTerminal(t)
+				s.run(engine.bin, state, a, b, "-ui", "text", "-dumbtty="+dumb, "-color=false")
+				s.wait(`\[\]`)
+				keys := ">pr<y"
+				if dumb == "true" {
+					keys = ">\np\nr\n<\ny\n"
+				}
+				s.command("write", keys)
+				s.wait("Synchronization complete")
+				checkFiles(t, []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: "left changed"}, {Side: 2, Path: "f", Kind: "file", Data: "right changed differently"}, {Side: 1, Path: "h", Kind: "absent"}, {Side: 2, Path: "h", Kind: "absent"}}, a, b, state)
 			})
 		}
 	}
