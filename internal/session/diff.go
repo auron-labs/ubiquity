@@ -17,6 +17,9 @@ import (
 )
 
 func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.ReconItem, snap1, snap2 map[string]*scan.Info) error {
+	if it.Problem != "" {
+		return fmt.Errorf("Can't diff files: there was a problem during update detection")
+	}
 	targets := [2]replica.Target{t1, t2}
 	infos := [2]*scan.Info{snap1[it.PathFor(1)], snap2[it.PathFor(2)]}
 	paths := [2]string{}

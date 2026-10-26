@@ -163,6 +163,22 @@ directions (`sortri.ml:62-152`, `uitext.ml:1210-1232`). Changes are temporary
 to the synchronization session. Target: `internal/session/sort.go`, shared
 by initial reporting/propagation order and the interactive proceed menu.
 
+**C-CLI-16** (P1) Text-UI selectors push dynamic predicates: `A`/`*`
+matches everything; `1`, `2`, `C`, `M` match current directions; `P`/`=`
+matches property-only differences. `X`/`!` inverts the top predicate,
+`&`/`|` combines the top two, `D`/`_` pops, and `U`/`$` clears the stack.
+Missing operands report an error without changing the stack. Active bulk
+actions affect matching rows after the current item and keep the current
+position; predicates observe directions changed by earlier actions.
+Direction actions, skip, revert, invert, newer/older, changed-content,
+details and diff support matching. Failed bulk direction actions do not
+print the single-item failure callback. `-` discards matching following
+items without advancing their archives. `l`/`L` filters the remaining
+listing including the current row; `%` and `+` operate on all following
+items regardless of matching. Proceed-menu review starts with an empty
+stack (`uitext.ml:527-565, 667-735`). Target: `internal/session/matching.go`
+and `textui.go`.
+
 ## 2. Update detection (scan)
 
 **C-DET-1** (P0) The archive stores per path: file → {props, fingerprint,

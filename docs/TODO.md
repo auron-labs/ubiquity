@@ -10,9 +10,9 @@ The refreshed baseline has **360 passing / 92 failing leaf checks**
 (`parity-results/run-170hbogz/`). After merge, transfer recovery and initial
 preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
 unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
-input, core terminal interaction, colors, diffs, profile selection and sorting,
-the latest full run has **724 passing / 55 failing checks**
-(`parity-results/run-35x5fii2/`).
+input, core terminal interaction, colors, diffs, profile selection, sorting and
+matching selectors, the latest full run has **868 passing / 55 failing checks**
+(`parity-results/run-w1ce00wu/`).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -111,8 +111,10 @@ Counts measure checks, not completed features or universal compatibility.
   priority, transfer-size estimates and temporary defaults. Preserve startup
   ordering before overrides and menu ordering after current choices. Verify
   local/SSH listing order, directory estimates and both terminal input modes.
-- [ ] Complete the remaining advanced text-UI commands: matching selectors,
-  permanent ignores and suspend/resume behavior.
+- [x] Implement dynamic text-UI matching selectors, predicate-stack commands,
+  bulk actions and filtered listings; verify filesystem and archive results
+  through local/SSH CLIs and both real-terminal input modes.
+- [ ] Complete permanent ignores and suspend/resume behavior.
 - [ ] Add focused source-derived cases where probes miss meaningful behavior.
   Update the Pkl schema and regenerate bindings if profile fields change.
 - [ ] Verify each behavior with focused tests and finish with the full parity
