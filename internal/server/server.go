@@ -21,7 +21,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/scan"
 )
 
-const version = "unison-rs/0.1.0"
+const version = replica.ProtocolVersion
 
 // Run serves one remote session: read requests from r, write responses
 // to w, diagnostics to errw. Returns the process exit code.
@@ -89,6 +89,10 @@ func (s *srv) handle(req *replica.WireRequest) {
 		}
 		s.replyOK(req.ID, nil)
 	case "ping":
+		if req.Version != version {
+			s.replyErr(req.ID, fmt.Errorf("incompatible client protocol %q; expected %q", req.Version, version))
+			return
+		}
 		s.replyOK(req.ID, &replica.WireResult{Version: version})
 
 	case "scan":

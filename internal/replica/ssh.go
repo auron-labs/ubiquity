@@ -187,12 +187,15 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 		stdin: stdin, stderr: stderr,
 	}
 	// Verify the remote end speaks our protocol before proceeding.
-	res, err := s.rpc("ping", nil)
+	res, err := s.rpc("ping", func(req *WireRequest) { req.Version = ProtocolVersion })
 	if err != nil {
 		s.Close()
 		return nil, fmt.Errorf("connecting to %s: %w", r.Canon, err)
 	}
-	_ = res // version string available for future gating
+	if res.Version != ProtocolVersion {
+		s.Close()
+		return nil, fmt.Errorf("incompatible remote protocol %q; expected %q", res.Version, ProtocolVersion)
+	}
 	return s, nil
 }
 

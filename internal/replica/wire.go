@@ -33,9 +33,12 @@ import (
 
 const wireChunk = 256 * 1024
 
+const ProtocolVersion = "unison-rs/0.2.0"
+
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.
 type WireRequest struct {
+	Version  string         `json:"version,omitempty"`
 	Backup   *BackupOptions `json:"backup,omitempty"`
 	ID       int            `json:"id"`
 	Op       string         `json:"op"`
@@ -96,6 +99,7 @@ type WireScanOpts struct {
 	SyncOwner          bool     `json:"syncOwner,omitempty"`
 	SyncGroup          bool     `json:"syncGroup,omitempty"`
 	IgnoreCase         bool     `json:"ignoreCase,omitempty"`
+	Latin1             bool     `json:"latin1,omitempty"`
 	PathPrefix         string   `json:"pathPrefix,omitempty"`
 	Ignore             []string `json:"ignore,omitempty"`
 	IgnoreNot          []string `json:"ignorenot,omitempty"`
@@ -143,6 +147,7 @@ func ScanOptsToWire(o *scan.Options) *WireScanOpts {
 		SyncOwner:          o.SyncOwner,
 		SyncGroup:          o.SyncGroup,
 		IgnoreCase:         o.IgnoreCase,
+		Latin1:             o.Latin1,
 		PathPrefix:         o.PathPrefix,
 		Ignore:             o.IgnoreSpecs,
 		IgnoreNot:          o.IgnoreNotSpecs,
@@ -164,19 +169,20 @@ func ScanOptsFromWire(w *WireScanOpts) (*scan.Options, error) {
 	o.SyncOwner = w.SyncOwner
 	o.SyncGroup = w.SyncGroup
 	o.IgnoreCase = w.IgnoreCase
+	o.Latin1 = w.Latin1
 	o.PathPrefix = w.PathPrefix
-	m, err := pred.NewMatcher(w.Ignore, w.IgnoreCase)
+	m, err := pred.NewMatcher(w.Ignore, w.IgnoreCase, w.Latin1)
 	if err != nil {
 		return nil, err
 	}
 	o.Ignore = m
-	mn, err := pred.NewMatcher(w.IgnoreNot, w.IgnoreCase)
+	mn, err := pred.NewMatcher(w.IgnoreNot, w.IgnoreCase, w.Latin1)
 	if err != nil {
 		return nil, err
 	}
 	o.IgnoreNot = mn
 	o.LinksOff = w.LinksOff
-	fm, err := pred.NewMatcher(w.Follow, w.IgnoreCase)
+	fm, err := pred.NewMatcher(w.Follow, w.IgnoreCase, w.Latin1)
 	if err != nil {
 		return nil, err
 	}

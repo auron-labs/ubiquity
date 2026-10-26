@@ -2,6 +2,30 @@ package pred
 
 import "testing"
 
+func TestByteWildcardsAndCaseModes(t *testing.T) {
+	for _, tc := range []struct {
+		pattern, path      string
+		fold, latin1, want bool
+	}{
+		{"Name ??", "é", false, false, true},
+		{"Name ?", "é", false, false, false},
+		{"Name ???", "É", true, false, true},
+		{"Name ??", "É", true, false, false},
+		{"Name ä", "Ä", true, false, true},
+		{"Name ä", "Ä", true, true, false},
+		{"Name \xe0", "\xc0", true, true, true},
+		{"Name é", "e\u0301", true, false, true},
+	} {
+		m, err := NewMatcher([]string{tc.pattern}, tc.fold, tc.latin1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := m.Test(tc.path); got != tc.want {
+			t.Errorf("%q on %q (fold=%v Latin1=%v): %v", tc.pattern, tc.path, tc.fold, tc.latin1, got)
+		}
+	}
+}
+
 func matcher(t *testing.T, specs ...string) *Matcher {
 	t.Helper()
 	m, err := NewMatcher(specs, false)

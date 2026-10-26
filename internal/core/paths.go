@@ -12,12 +12,13 @@ import (
 // Compare orders paths component-wise like Unison's Path.compare
 // (children sort after their parent; components compared bytewise,
 // or case-folded when ignorecase is in effect).
-func Compare(a, b string, ignoreCase bool) int {
+func Compare(a, b string, ignoreCase bool, latin1 ...bool) int {
+	latin := len(latin1) > 0 && latin1[0]
 	as, bs := strings.Split(a, "/"), strings.Split(b, "/")
 	for i := 0; i < len(as) && i < len(bs); i++ {
 		x, y := as[i], bs[i]
 		if ignoreCase {
-			x, y = strings.ToLower(x), strings.ToLower(y)
+			x, y = FoldCase(x, latin), FoldCase(y, latin)
 		}
 		if x != y {
 			if x < y {
@@ -69,9 +70,10 @@ func NormalizePath(p string) (string, error) {
 }
 
 // UnderFold is Under using the configured filename comparison.
-func UnderFold(p, dir string, fold bool) bool {
+func UnderFold(p, dir string, fold bool, latin1 ...bool) bool {
 	if fold {
-		p, dir = strings.ToLower(p), strings.ToLower(dir)
+		latin := len(latin1) > 0 && latin1[0]
+		p, dir = FoldCase(p, latin), FoldCase(dir, latin)
 	}
 	return Under(p, dir)
 }

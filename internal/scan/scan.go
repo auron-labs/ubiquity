@@ -27,6 +27,7 @@ type Options struct {
 	SyncOwner          bool
 	SyncGroup          bool
 	IgnoreCase         bool
+	Latin1             bool          // unicode=false: compare Latin-1 bytes, not UTF-8 characters
 	PathPrefix         string        // root-relative path when scanning a subtree for verification
 	Ignore             *pred.Matcher // ignore set (compiled)
 	IgnoreNot          *pred.Matcher // ignorenot set (compiled)
@@ -192,7 +193,7 @@ func Tree(root string, subpaths []string, opt *Options) (map[string]*Info, map[s
 			return nil, nil, err
 		}
 		if opt.IgnoreCase {
-			sp, err = caseSubpath(root, sp)
+			sp, err = caseSubpath(root, sp, opt.Latin1)
 			if err != nil {
 				errs[sp] = err
 				continue
@@ -211,6 +212,10 @@ func Tree(root string, subpaths []string, opt *Options) (map[string]*Info, map[s
 }
 
 func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt *Options) error {
+	if opt.IgnoreCase && !opt.Latin1 && !core.ValidUnicodeFilename(rel) {
+		errs[rel] = fmt.Errorf("filename is not valid Unicode: %q", rel)
+		return nil
+	}
 	inf, err := lstatInfo(abs, prefixedPath(opt, rel), opt)
 	if err != nil {
 		if os.IsNotExist(err) && rel == "" {
@@ -337,7 +342,8 @@ func DataClearlyUnchanged(fastCheck bool, timesSynced bool, scanStart time.Time,
 }
 
 // caseSubpath resolves user-requested path spelling on case-sensitive hosts.
-func caseSubpath(root, subpath string) (string, error) {
+func caseSubpath(root, subpath string, latin1 ...bool) (string, error) {
+	latin := len(latin1) > 0 && latin1[0]
 	if subpath == "" {
 		return "", nil
 	}
@@ -354,7 +360,7 @@ func caseSubpath(root, subpath string) (string, error) {
 		}
 		match := ""
 		for _, entry := range entries {
-			if strings.ToLower(entry.Name()) == strings.ToLower(part) {
+			if core.FoldCase(entry.Name(), latin) == core.FoldCase(part, latin) {
 				if match != "" {
 					return subpath, fmt.Errorf("case-insensitive filename collision at %s", part)
 				}

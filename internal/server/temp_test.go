@@ -13,6 +13,28 @@ import (
 	"testing"
 )
 
+func TestServerProtocolVersion(t *testing.T) {
+	for _, version := range []string{"", "unison-rs/0.1.0", replica.ProtocolVersion} {
+		var input, output, diagnostics bytes.Buffer
+		if err := json.NewEncoder(&input).Encode(replica.WireRequest{ID: 1, Op: "ping", Version: version}); err != nil {
+			t.Fatal(err)
+		}
+		if code := Run(&input, &output, &diagnostics); code != 0 {
+			t.Fatalf("server exit %d: %s", code, &diagnostics)
+		}
+		var reply replica.WireResponse
+		if err := json.NewDecoder(&output).Decode(&reply); err != nil {
+			t.Fatal(err)
+		}
+		if reply.OK != (version == replica.ProtocolVersion) {
+			t.Fatalf("version %q: %+v", version, reply)
+		}
+		if reply.OK && reply.Result.Version != version {
+			t.Fatalf("version reply: %+v", reply)
+		}
+	}
+}
+
 func TestServerWriteTempsAreExclusive(t *testing.T) {
 	root := t.TempDir()
 	dst := filepath.Join(root, "f")
