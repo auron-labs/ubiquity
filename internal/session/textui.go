@@ -79,7 +79,7 @@ func displayDetails(out io.Writer, it core.ReconItem) {
 	}
 }
 
-func (in *textInput) reconcile(items []core.ReconItem, s *Settings, diff func(core.ReconItem) error) ([]core.ReconItem, error) {
+func (in *textInput) reconcile(items []core.ReconItem, s *Settings, ordering *sortOrder, diff func(core.ReconItem) error) ([]core.ReconItem, error) {
 	auto := s.Auto
 	defaultReasons := make(map[string]string, len(items))
 	for _, it := range items {
@@ -108,10 +108,23 @@ func (in *textInput) reconcile(items []core.ReconItem, s *Settings, diff func(co
 				i, auto = 0, false
 			case "p", "b":
 				i, auto = len(items)-1, false
+			case "N", "S":
+				ordering.current = sortPreferences{bySize: key == "S"}
+				ordering.sort(items, false)
+			case "W":
+				ordering.current.newFirst = !ordering.current.newFirst
+				ordering.sort(items, false)
+			case "D":
+				ordering.current = ordering.defaults
+				ordering.sort(items, false)
+			case "R":
+				for a, b := 0, len(items)-1; a < b; a, b = a+1, b-1 {
+					items[a], items[b] = items[b], items[a]
+				}
 			case "q", "\x1b":
 				return nil, errors.New("Synchronization aborted")
 			default:
-				fmt.Fprintln(in.out, "Choose y to proceed, n to review, or q to quit.")
+				fmt.Fprintln(in.out, "y: proceed; n: review; N/S: sort name/size; W: toggle new first; D: default sort; R: reverse; q: quit")
 			}
 			continue
 		}
