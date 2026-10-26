@@ -61,9 +61,18 @@ The license text is in [LICENSE.upstream](LICENSE.upstream).
 ## Config coverage
 
 `TestConfigInventory` checks the generated `prefs.Profile` fields against explicit
-test inputs. It currently accounts for 98 options: 95 shared preferences and
+test inputs. It currently accounts for 99 options: 96 shared preferences and
 three port extensions. Adding or removing a profile field without updating the
 inputs fails this guard.
+
+`TestMergeParity` derives command substitution, result selection, nonzero-exit
+handling, unsupported output combinations and archive-stash behavior from
+`src/files.ml:1071–1452`. Each case exercises both CLIs locally and over SSH,
+then restarts without a merge command to check persistence. Real PTY tests
+cover rejecting merge results, accepting with `y`/`g`, and disabling confirmation.
+Session regressions additionally inject cancellation, concurrent edits and a
+backup failure between replica replacements. These checks do not cover every
+external command or filesystem fault.
 
 `TestConfigParity` applies each shared option during archive creation, updates,
 creation, deletion, permission changes, conflicting edits, and restart. Boolean

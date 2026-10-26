@@ -289,8 +289,11 @@ type Profile struct {
 	// PATHSPEC patterns sorted last in interactive listings.
 	Sortlast []string `pkl:"sortlast"`
 
-	// Confirm before running merge commands.
+	// Confirm before committing merge results (ignored in batch mode).
 	Confirmmerge bool `pkl:"confirmmerge"`
+
+	// Retain temporary merge inputs and outputs for diagnosis.
+	Keeptempfilesaftermerge bool `pkl:"keeptempfilesaftermerge"`
 
 	// Merge commands: PATHSPEC -> shell command template.
 	Merge []string `pkl:"merge"`

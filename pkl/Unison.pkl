@@ -306,8 +306,11 @@ sortfirst: Listing<PathSpec> = new Listing {}
 /// PATHSPEC patterns sorted last in interactive listings.
 sortlast: Listing<PathSpec> = new Listing {}
 
-/// Confirm before running merge commands.
+/// Confirm before committing merge results (ignored in batch mode).
 confirmmerge: Boolean = false
+
+/// Retain temporary merge inputs and outputs for diagnosis.
+keeptempfilesaftermerge: Boolean = false
 
 /// Merge commands: PATHSPEC -> shell command template.
 merge: Listing<String> = new Listing {}

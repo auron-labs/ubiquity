@@ -29,6 +29,39 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Merge-command integration — 2026-10-26
+
+Final slice comparison: `python3 scripts/parity.py` produced **400 passing /
+88 failing leaf checks**, zero skipped or incomplete. Evidence:
+`parity-results/run-wk7s1g7o/{report.json,report.md,events.jsonl,runner.log}`.
+`verification-snapshot.json` records production, unit-test and harness content
+fingerprints and the tested image ID, including the then-uncommitted changes.
+The same unprivileged Linux/loopback-SSH environment and pinned reference were
+used as for the refreshed baseline. Watchman-rs was not requested.
+
+All 30 new source-derived local/SSH merge checks pass, including nonzero exits,
+in-place edits, output selection, required archive lookup, writable stash edits,
+batch/path substitution, retained diagnostics and restart behavior. All eight
+reference/port PTY merge cases pass (reject, no confirmation, accept `y`/`g`).
+Existing configuration merge and SSH `rpc-merge` also pass. The four resolved
+baseline failures are configuration merge, both port confirmation cases and
+SSH `rpc-merge`. Remaining failures: configuration 35, recovery 2, terminal 6,
+moves 42, other upstream 2, unsafe fastcheck 1. No new failure remains.
+
+The first development comparison (`run-2xx8oca3/`) exposed the writable archive
+stash side effect. The next (`run-rny7in1c/`) exposed diagnostic files retained
+after upstream assertions. Both red results are retained; the final implementation
+matches those observations without masking the tree or restart differences.
+
+Validation: `go build ./cmd/unison`, affected session/replica/CLI race tests,
+`go vet ./internal/session ./internal/replica ./internal/cli`, and
+`git diff --check` pass. The broader internal/CLI race suite also passed before
+the final temporary-file adjustment; the affected packages were rerun afterward.
+Host logs are retained alongside the final report. Explicit optional service
+probes report four host skips (`TestSSHSync`, `TestWatchmanBackend`,
+`TestWatchmanDirectoryAndLinkEvents`, `TestDaemonWatchmanBackend`); these are
+not integration passes. The Docker comparison ran real SSH without skips.
+
 `test/parity/`: one scenario corpus (`corpus_test.go`), two runners in
 `harness.go`. Each scenario builds independent trees for ref and Go
 binaries, applies identical edits, runs both with `-batch -ui text

@@ -194,7 +194,7 @@ var cliOnly = map[string]bool{
 	"links-aux": true, "rsrc-aux": true, "unicodeenc": true,
 	"unicodecs": true, "somehostisinsensitive": true,
 	"somehostisrunningwindows": true, "allhostsarerunningwindows": true,
-	"keeptempfilesaftermerge": true, "rootsname": true, "expert": true,
+	"rootsname": true, "expert": true,
 	"showprev": true, "watchinterval": true, "retrydelay": true,
 	"maxdelay": true,
 }
