@@ -125,6 +125,83 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 		}
 		arch = copyArch
 	}
+	// update.ml buildUpdateChildren skips an archived child that still
+	// exists when its parent matches immutable (unless the parent matches
+	// immutablenot). The entire child subtree retains its previous version;
+	// additions and deletions of immediate children are still detected.
+	immutableRoots := map[string]bool{}
+	if opt.Immutable != nil {
+		for p := range arch {
+			if p == "" || !opt.Immutable.Test(core.Parent(p)) || opt.ImmutableNot.Test(core.Parent(p)) {
+				continue
+			}
+			parentScanned := false
+			for _, sp := range subpaths {
+				if core.UnderFold(core.Parent(p), sp, opt.IgnoreCase, opt.Latin1) {
+					parentScanned = true
+					break
+				}
+			}
+			if !parentScanned {
+				continue
+			}
+			if snap[p] == nil && scanErrs[p] == nil {
+				continue
+			}
+			if opt.IgnoreCase && !opt.Latin1 && !core.ValidUnicodeFilename(p) {
+				continue
+			}
+			immutableRoots[p] = true
+		}
+	}
+	immutablePath := func(p string) bool {
+		if len(immutableRoots) == 0 {
+			return false
+		}
+		for prefix := p; prefix != ""; prefix = core.Parent(prefix) {
+			if immutableRoots[prefix] {
+				return true
+			}
+		}
+		return false
+	}
+	// An immutable subtree represents the archived version, not newly
+	// observed contents. Keep that approved version for later destructive
+	// verification, including symlink targets and missing/extra descendants.
+	if len(immutableRoots) != 0 {
+		observed := map[string]*Info{}
+		for p, inf := range snap {
+			if immutablePath(p) {
+				observed[p] = inf
+				delete(snap, p)
+			}
+		}
+		for p, entry := range arch {
+			if !immutablePath(p) {
+				continue
+			}
+			inf := &Info{Typ: entry.Typ, Desc: entry.Desc, Fp: entry.Fp, Link: entry.Link, PermMask: ps.PermMask}
+			if current := observed[p]; current != nil && current.Typ == entry.Typ {
+				inf.Desc, inf.ResolvedPath = current.Desc, current.ResolvedPath
+				if entry.Typ != core.Symlink {
+					inf.Desc.Perm = current.Desc.Perm&^ps.PermMask | entry.Desc.Perm&ps.PermMask
+					if ps.Owner {
+						inf.Desc.Uid = entry.Desc.Uid
+					}
+					if ps.Group {
+						inf.Desc.Gid = entry.Desc.Gid
+					}
+					if ps.Times && entry.Typ == core.File {
+						delta := current.Desc.Mtime/int64(time.Second) - entry.Desc.Mtime/int64(time.Second)
+						if delta < -1 || delta > 1 {
+							inf.Desc.Mtime = entry.Desc.Mtime
+						}
+					}
+				}
+			}
+			snap[p] = inf
+		}
+	}
 	// Paths under a directory that errored during the scan are out of
 	// scope: their state is unknown, so archive rows are preserved and
 	// no update items are emitted (update.ml: the dir's scan error is
@@ -175,6 +252,9 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 		}
 		if archiveCollisions[core.FoldCase(p, opt.Latin1)] {
 			r.Updates[p] = &core.UpdateItem{Kind: core.UIError, Err: "case-insensitive archive path collision"}
+			continue
+		}
+		if immutablePath(p) {
 			continue
 		}
 		inf, ok := snap[p]

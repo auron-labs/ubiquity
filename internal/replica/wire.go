@@ -118,6 +118,7 @@ type WirePropOpts struct {
 
 // WireInfo is the JSON form of scan.Info.
 type WireInfo struct {
+	PermMask     uint32     `json:"permMask,omitempty"`
 	ResolvedPath string     `json:"resolvedPath,omitempty"`
 	Typ          core.Type  `json:"typ"`
 	Desc         *WireProps `json:"desc,omitempty"`
@@ -221,7 +222,7 @@ func InfoToWire(i *scan.Info) *WireInfo {
 	if i == nil {
 		return nil
 	}
-	return &WireInfo{Typ: i.Typ, Desc: PropsToWire(&i.Desc), Link: i.Link, ResolvedPath: i.ResolvedPath}
+	return &WireInfo{Typ: i.Typ, Desc: PropsToWire(&i.Desc), Link: i.Link, ResolvedPath: i.ResolvedPath, PermMask: i.PermMask}
 }
 
 // InfoFromWire deserializes scan.Info.
@@ -229,7 +230,7 @@ func InfoFromWire(w *WireInfo) *scan.Info {
 	if w == nil {
 		return nil
 	}
-	i := &scan.Info{Typ: w.Typ, Link: w.Link, ResolvedPath: w.ResolvedPath}
+	i := &scan.Info{Typ: w.Typ, Link: w.Link, ResolvedPath: w.ResolvedPath, PermMask: w.PermMask}
 	if w.Desc != nil {
 		i.Desc = *PropsFromWire(w.Desc)
 	}

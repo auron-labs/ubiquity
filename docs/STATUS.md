@@ -16,6 +16,16 @@
 
 ## In progress
 
+- **2026-10-26 immutable paths**: matching directories retain existing
+  archived child versions without content hashing; additions, deletions,
+  parent overrides and direct file scopes follow the pinned source.
+  Destructive revalidation checks archived content, link targets, types,
+  subtrees and selected metadata. Full comparison: **488 passing / 72 failing
+  checks**, zero skips/incomplete (`parity-results/run-qhot5i8p/`). All 22 new
+  local/SSH cases pass; both existing immutable failures are resolved and no
+  new failure appears. Final affected race tests, host unit tests and vet pass.
+  Remaining: configuration 23, terminal 6, moves 42, unsafe fastcheck 1.
+
 - **2026-10-26 Unicode/Latin-1 comparison**: pinned upstream normalization
   and filename composition now flow through scanning, reconciliation,
   archive spelling, path scopes and byte-oriented patterns. The versioned
@@ -164,8 +174,8 @@
 
 ## Next task
 
-Close the 25 remaining configuration failures before presentation-only work.
-Start with immutable paths and live xattrs;
+Close the 23 remaining configuration failures before presentation-only work.
+Start with live xattrs;
 characterize `fastercheckUNSAFE` explicitly. Then
 complete the six remaining color/diff/profile PTY failures. Preserve the
 42 move failures for their dedicated optimization slice.

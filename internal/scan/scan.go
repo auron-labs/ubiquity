@@ -31,6 +31,8 @@ type Options struct {
 	PathPrefix         string        // root-relative path when scanning a subtree for verification
 	Ignore             *pred.Matcher // ignore set (compiled)
 	IgnoreNot          *pred.Matcher // ignorenot set (compiled)
+	Immutable          *pred.Matcher // directories whose existing children retain their archive versions
+	ImmutableNot       *pred.Matcher
 	// IgnoreSpecs/IgnoreNotSpecs carry the raw PATHSPEC strings so a
 	// remote scan (replica.SSH.Tree) can recompile the same matchers
 	// server-side; locally the compiled fields above are authoritative.
@@ -58,6 +60,7 @@ func fingerprintFor(opt *Options, abs string) (core.Fingerprint, error) {
 
 // Info is the scanned state of one path (Fileinfo.t subset).
 type Info struct {
+	PermMask     uint32 // permission bits approved for synchronization and destructive revalidation
 	ResolvedPath string // physical target when this entry was explicitly followed
 	// Children retains the complete scanned subtree for destructive-operation checks.
 	Children map[string]*Info
@@ -94,7 +97,7 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 			return nil, err
 		}
 	}
-	inf := &Info{ResolvedPath: resolved, Desc: core.Props{
+	inf := &Info{ResolvedPath: resolved, PermMask: opt.Perms, Desc: core.Props{
 		Mtime: st.Mtim.Sec*1e9 + st.Mtim.Nsec,
 		Ctime: st.Ctim.Sec*1e9 + st.Ctim.Nsec,
 		// Inode masked to 30 bits as in fileinfo.ml:163
