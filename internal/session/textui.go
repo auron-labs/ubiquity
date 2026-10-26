@@ -61,6 +61,10 @@ func decisionLine(s *Settings, it core.ReconItem) string {
 
 func displayDetails(out io.Writer, it core.ReconItem) {
 	fmt.Fprintf(out, "  %s\n", it.Path)
+	if it.Problem != "" {
+		fmt.Fprintln(out, "  "+it.Problem)
+		return
+	}
 	for i, rc := range []core.ReplicaContent{it.Rc1, it.Rc2} {
 		fmt.Fprintf(out, "  root %d: %s", i+1, rc.Typ)
 		if rc.Typ != core.Absent {
@@ -81,6 +85,7 @@ func displayDetails(out io.Writer, it core.ReconItem) {
 
 func (in *textInput) reconcile(items []core.ReconItem, s *Settings, ordering *sortOrder, diff func(core.ReconItem) error) ([]core.ReconItem, error) {
 	auto := s.Auto
+	var matching selectionStack
 	defaultReasons := make(map[string]string, len(items))
 	for _, it := range items {
 		defaultReasons[it.Path] = it.Reason
@@ -106,8 +111,10 @@ func (in *textInput) reconcile(items []core.ReconItem, s *Settings, ordering *so
 				return items, nil
 			case "n":
 				i, auto = 0, false
+				matching = nil
 			case "p", "b":
 				i, auto = len(items)-1, false
+				matching = nil
 			case "N", "S":
 				ordering.current = sortPreferences{bySize: key == "S"}
 				ordering.sort(items, false)
@@ -150,136 +157,169 @@ func (in *textInput) reconcile(items []core.ReconItem, s *Settings, ordering *so
 			return nil, err
 		}
 		fmt.Fprintln(in.out, key)
-		changed := false
-		switch key {
-		case "", " ", "f":
-			if it.Direction == core.Conflict {
-				fmt.Fprintln(in.out, "No default action [type '?' for help]")
-			} else {
-				i++
-			}
-		case "n", "j", "\t", "\x1b[B":
-			i++
-		case "p", "b", "k", "\x1b[A", "\x1b[Z":
-			if i > 0 {
-				i--
-			}
-		case "\x7f", "\b", "\x1b[3~":
-			it.Direction = it.DefaultDirection
-			it.Reason = defaultReasons[it.Path]
-			if i > 0 {
-				i--
-			}
-		case "0", "\x1b[H", "\x1b[1~":
-			i = 0
-		case "9", "\x1b[F", "\x1b[4~":
-			i = len(items) - 1
-		case "5", "\x1b[6~":
-			i += (len(items) - i) / 2
-		case "6", "\x1b[5~":
-			i -= (i + 1) / 2
-		case "R":
-			for a, b := 0, len(items)-1; a < b; a, b = a+1, b-1 {
-				items[a], items[b] = items[b], items[a]
-			}
-			i = len(items) - 1 - i
-		case ">", ".", "\x1b[C":
-			it.Direction, changed = core.Replica1ToReplica2, true
-		case "<", ",", "\x1b[D":
-			it.Direction, changed = core.Replica2ToReplica1, true
-		case "r", "u":
-			it.Direction, changed = it.DefaultDirection, true
-			it.Reason = defaultReasons[it.Path]
-		case "m":
-			it.Direction, changed = core.MergeDir, true
-		case "/", ":":
-			if it.Direction != core.Conflict {
-				it.Direction, it.Reason = core.Conflict, "skip requested"
-			}
-			changed = true
-		case "i":
-			switch it.Direction {
-			case core.Replica1ToReplica2:
-				it.Direction, changed = core.Replica2ToReplica1, true
-			case core.Replica2ToReplica1:
-				it.Direction, changed = core.Replica1ToReplica2, true
-			default:
-				fmt.Fprintln(in.out, "Cannot invert direction")
-			}
-		case "]", "\"", "[", "'":
-			changed = true
-			if it.Direction != core.Conflict && it.DefaultDirection != core.Conflict {
-				break
-			}
-			if it.Rc1.Status == core.Deleted {
-				if it.DefaultDirection == core.Conflict {
-					it.Direction = core.Replica2ToReplica1
+		if matching.command(key, in.out) {
+			continue
+		}
+		if key == "-" && len(matching) > 0 {
+			kept := items[:i+1]
+			for _, item := range items[i+1:] {
+				if !matching.matches(item) {
+					kept = append(kept, item)
 				}
-				break
 			}
-			if it.Rc2.Status == core.Deleted {
-				if it.DefaultDirection == core.Conflict {
+			items = kept
+			continue
+		}
+		bulk := len(matching) > 0 && matchingAction(key)
+		targets := []*core.ReconItem{it}
+		if bulk {
+			targets = nil
+			for j := i + 1; j < len(items); j++ {
+				if matching.matches(items[j]) {
+					targets = append(targets, &items[j])
+				}
+			}
+		}
+		for _, it := range targets {
+			if bulk && it.Problem != "" && key != "d" && key != "x" {
+				continue
+			}
+			changed := false
+			switch key {
+			case "", " ", "f":
+				if it.Direction == core.Conflict {
+					fmt.Fprintln(in.out, "No default action [type '?' for help]")
+				} else {
+					i++
+				}
+			case "n", "j", "\t", "\x1b[B":
+				i++
+			case "p", "b", "k", "\x1b[A", "\x1b[Z":
+				if i > 0 {
+					i--
+				}
+			case "\x7f", "\b", "\x1b[3~":
+				it.Direction = it.DefaultDirection
+				it.Reason = defaultReasons[it.Path]
+				if i > 0 {
+					i--
+				}
+			case "0", "\x1b[H", "\x1b[1~":
+				i = 0
+			case "9", "\x1b[F", "\x1b[4~":
+				i = len(items) - 1
+			case "5", "\x1b[6~":
+				i += (len(items) - i) / 2
+			case "6", "\x1b[5~":
+				i -= (i + 1) / 2
+			case "R":
+				for a, b := 0, len(items)-1; a < b; a, b = a+1, b-1 {
+					items[a], items[b] = items[b], items[a]
+				}
+				i = len(items) - 1 - i
+			case ">", ".", "\x1b[C":
+				it.Direction, changed = core.Replica1ToReplica2, true
+			case "<", ",", "\x1b[D":
+				it.Direction, changed = core.Replica2ToReplica1, true
+			case "r", "u":
+				it.Direction, changed = it.DefaultDirection, true
+				it.Reason = defaultReasons[it.Path]
+			case "m":
+				it.Direction, changed = core.MergeDir, true
+			case "/", ":":
+				if it.Direction != core.Conflict {
+					it.Direction, it.Reason = core.Conflict, "skip requested"
+				}
+				changed = true
+			case "i":
+				switch it.Direction {
+				case core.Replica1ToReplica2:
+					it.Direction, changed = core.Replica2ToReplica1, true
+				case core.Replica2ToReplica1:
+					it.Direction, changed = core.Replica1ToReplica2, true
+				default:
+					if !bulk {
+						fmt.Fprintln(in.out, "Cannot invert direction")
+					}
+				}
+			case "]", "\"", "[", "'":
+				changed = true
+				if it.Direction != core.Conflict && it.DefaultDirection != core.Conflict {
+					break
+				}
+				if it.Rc1.Status == core.Deleted {
+					if it.DefaultDirection == core.Conflict {
+						it.Direction = core.Replica2ToReplica1
+					}
+					break
+				}
+				if it.Rc2.Status == core.Deleted {
+					if it.DefaultDirection == core.Conflict {
+						it.Direction = core.Replica1ToReplica2
+					}
+					break
+				}
+				if it.Rc1.Desc.Mtime == it.Rc2.Desc.Mtime {
+					break
+				}
+				left := it.Rc1.Desc.Mtime > it.Rc2.Desc.Mtime
+				if key == "[" || key == "'" {
+					left = !left
+				}
+				it.Direction = core.Replica2ToReplica1
+				if left {
 					it.Direction = core.Replica1ToReplica2
 				}
-				break
-			}
-			if it.Rc1.Desc.Mtime == it.Rc2.Desc.Mtime {
-				break
-			}
-			left := it.Rc1.Desc.Mtime > it.Rc2.Desc.Mtime
-			if key == "[" || key == "'" {
-				left = !left
-			}
-			it.Direction = core.Replica2ToReplica1
-			if left {
-				it.Direction = core.Replica1ToReplica2
-			}
-			changed = true
-		case "c":
-			if it.Rc1.Status == core.Modified && it.Rc2.Status == core.PropsChanged {
-				it.Direction, changed = core.Replica1ToReplica2, true
-			}
-			if it.Rc2.Status == core.Modified && it.Rc1.Status == core.PropsChanged {
-				it.Direction, changed = core.Replica2ToReplica1, true
-			}
-			if !changed {
-				fmt.Fprintln(in.out, "Cannot set direction")
-			}
-		case "%":
-			for j := i + 1; j < len(items); j++ {
-				if items[j].Problem == "" && items[j].Direction != core.Conflict {
-					items[j].Direction, items[j].Reason = core.Conflict, "skip requested"
+				changed = true
+			case "c":
+				if it.Rc1.Status == core.Modified && it.Rc2.Status == core.PropsChanged {
+					it.Direction, changed = core.Replica1ToReplica2, true
 				}
-			}
-		case "-":
-			items = append(items[:i], items[i+1:]...)
-		case "+":
-			items = items[:i+1]
-		case "s":
-			i = len(items)
-		case "g":
-			return items, nil
-		case "q", "\x1b":
-			return nil, errors.New("Synchronization aborted")
-		case "d":
-			if err := diff(*it); err != nil {
-				fmt.Fprintln(in.out, err)
-			}
-		case "x":
-			displayDetails(in.out, *it)
-		case "l", "L":
-			for _, item := range items[i:] {
-				fmt.Fprintln(in.out, decisionLine(s, item))
-				if key == "l" {
-					displayDetails(in.out, item)
+				if it.Rc2.Status == core.Modified && it.Rc1.Status == core.PropsChanged {
+					it.Direction, changed = core.Replica2ToReplica1, true
 				}
+				if !changed && !bulk {
+					fmt.Fprintln(in.out, "Cannot set direction")
+				}
+			case "%":
+				for j := i + 1; j < len(items); j++ {
+					if items[j].Problem == "" && items[j].Direction != core.Conflict {
+						items[j].Direction, items[j].Reason = core.Conflict, "skip requested"
+					}
+				}
+			case "-":
+				items = append(items[:i], items[i+1:]...)
+			case "+":
+				items = items[:i+1]
+			case "s":
+				i = len(items)
+			case "g":
+				return items, nil
+			case "q", "\x1b":
+				return nil, errors.New("Synchronization aborted")
+			case "d":
+				if err := diff(*it); err != nil {
+					fmt.Fprintln(in.out, err)
+				}
+			case "x":
+				displayDetails(in.out, *it)
+			case "l", "L":
+				for _, item := range items[i:] {
+					if !matching.matches(item) {
+						continue
+					}
+					fmt.Fprintln(in.out, decisionLine(s, item))
+					if key == "l" {
+						displayDetails(in.out, item)
+					}
+				}
+			default:
+				fmt.Fprintln(in.out, "f: follow recommendation; n/p: next/previous; >/<: choose direction; /: skip; r: revert; m: merge; d: diff; x: details; A/1/2/C/P/M: match following items; X: invert match; &/|: combine; D: pop; U: clear; -: discard; s: proceed menu; g: propagate; q: quit")
 			}
-		default:
-			fmt.Fprintln(in.out, "f: follow recommendation; n/p: next/previous; >/<: choose direction; /: skip; r: revert; m: merge; d: diff; x: details; s: proceed menu; g: propagate; q: quit")
-		}
-		if changed {
-			fmt.Fprintln(in.out, decisionLine(s, *it))
-			i++
+			if changed && !bulk {
+				fmt.Fprintln(in.out, decisionLine(s, *it))
+				i++
+			}
 		}
 	}
 }

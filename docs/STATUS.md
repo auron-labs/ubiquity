@@ -16,6 +16,16 @@
 
 ## In progress
 
+- **2026-10-26 text-UI matching**: dynamic selectors and predicate-stack
+  operations now drive bulk direction actions, diffs/details, discard and
+  filtered listings. Bulk actions preserve the current row; discarded paths
+  retain their archive state. All 144 added local/SSH and real-terminal
+  comparisons pass. Full comparison: **868 passing / 55 failing checks**, no
+  skips/incomplete checks (`parity-results/run-w1ce00wu/`), unchanged failures
+  (configuration 13, moves 42). All 145 compared source/harness files match
+  the image. Host units, session race tests, vet and Python tests pass.
+  Permanent ignores, suspend/resume and scope decisions remain unfinished.
+
 - **2026-10-26 reconciliation sorting**: sorting preferences now control
   listing/propagation order with source priority, physical path ordering and
   selected-action sizes. Directory estimates include retained archive data.

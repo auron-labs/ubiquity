@@ -29,6 +29,26 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Text-UI matching selectors — 2026-10-26
+
+Full comparison: **868 passing / 55 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-w1ce00wu/{report.json,report.md,events.jsonl,runner.log}`.
+The failing set is unchanged from `run-35x5fii2`: configuration 13, moves 42.
+All 144 added matching comparisons pass: 32 scenarios through both engines
+over local and real SSH transport (128), plus four scenarios through both
+engines and terminal input modes (16). The tests check contents, permissions,
+diff targets, filtered listings and retry/archive behavior after discard.
+They cover dynamic direction predicates, property-only matches, stack
+operations and invalid operands, bulk action failures and review resets.
+See C-CLI-16 and `test/parity/matching_test.go`.
+
+Host unit tests, session race tests, vet and Python report tests pass. The
+Docker runtime uses disabled external networking and real loopback SSH;
+optional Watchman-rs checks were not requested. All 145 compared source and
+harness files match the image, recorded in `source-fingerprint.json`.
+Permanent ignores and suspend/resume remain unfinished.
+
 ## Reconciliation and proceed-menu sorting — 2026-10-26
 
 Final comparison: **724 passing / 55 failing leaf checks**, zero skips or
