@@ -54,6 +54,7 @@ type Settings struct {
 	PS                                                 scan.PropsSync
 	Matcher                                            *pred.Matcher // ignore/ignorenot combined
 	IgnoreNot                                          *pred.Matcher
+	sortFirst, sortLast                                *pred.Matcher
 	Immutable, ImmutableNot                            *pred.Matcher
 	Follow                                             *pred.Matcher
 	Atomic                                             *pred.Matcher
@@ -279,6 +280,12 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		Root:              recon.Roots{Root1: r1, Root2: r2, Raw1: R1.Raw, Raw2: R2.Raw, Host1: R1.Host, Host2: R2.Host},
 	}
 	if err := recon.ValidateOptions(s.Recon); err != nil {
+		return nil, err
+	}
+	if s.sortFirst, err = pred.NewMatcher(prof.Sortfirst, ic, latin1); err != nil {
+		return nil, err
+	}
+	if s.sortLast, err = pred.NewMatcher(prof.Sortlast, ic, latin1); err != nil {
 		return nil, err
 	}
 	s.Prop = &prop.Options{
@@ -518,6 +525,8 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	}
 	out_ := recon.Reconcile(det1.Updates, det2.Updates, &reconOptions)
 	items := out_.Items
+	ordering := newSortOrder(s, det1, det2, arch1, arch2)
+	ordering.sort(items, true)
 	for _, path := range out_.Equal {
 		for side, target := range []replica.Target{t1, t2} {
 			p := out_.Path(side+1, path)
@@ -657,7 +666,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	if s.Batch {
 		report(out, s, items)
 	} else {
-		items, err = ui.reconcile(items, s, func(it core.ReconItem) error {
+		items, err = ui.reconcile(items, s, ordering, func(it core.ReconItem) error {
 			return ui.showDiff(ctx, &propSettings, t1, t2, it, snap1, snap2)
 		})
 		if err != nil {
