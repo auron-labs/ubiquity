@@ -164,10 +164,10 @@ rsrc: TriState = "default"
 /// FAT filesystem quirks for this replica pair (`fat`).
 fat: Boolean = false
 
-/// Exclude matching paths from xattr synchronization.
-xattrignore: Listing<PathSpec> = new Listing {}
+/// Exclude matching attribute names (not filesystem paths).
+xattrignore: Listing<PathSpec> = new Listing { "Regex !(security|trusted)[.].*"; "Path !system.posix_acl_*" }
 
-/// Re-include paths excluded by xattrignore.
+/// Re-include attribute names excluded by xattrignore.
 xattrignorenot: Listing<PathSpec> = new Listing {}
 
 // ---- Transfers --------------------------------------------------------------

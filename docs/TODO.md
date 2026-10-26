@@ -8,8 +8,8 @@ verification evidence remain in [CONTRACTS](docs/CONTRACTS.md),
 
 The refreshed baseline has **360 passing / 92 failing leaf checks**
 (`parity-results/run-170hbogz/`). After merge, transfer recovery and initial
-preference fixes, Unicode comparison and immutable paths, the latest full run
-has **488 passing / 72 failing checks** (`parity-results/run-qhot5i8p/`).
+preference fixes, Unicode comparison, immutable paths and live xattrs, the
+latest full run has **514 passing / 70 failing checks** (`parity-results/run-8sgwffrc/`).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -81,6 +81,9 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Implement immutable parent-directory matching and overrides, retain
   archived child versions without hashing, and verify scopes, restarts and
   destructive revalidation through both local and SSH CLIs.
+- [x] Implement live xattr selection, detection, propagation and persistence,
+  including namespace defaults/overrides, failures/retries, schema upgrades,
+  SSH transport and source-derived local/SSH regression cases.
 - [x] Resolve the remaining upstream scenarios in the report, including any
   metadata or filesystem behavior outside the merge and move groups.
 - [ ] Characterize and resolve `fastercheckUNSAFE` explicitly. The older report

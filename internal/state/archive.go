@@ -43,7 +43,7 @@ type Archive struct {
 	swapReplicas bool
 }
 
-const schemaVersion = "1"
+const schemaVersion = "2"
 
 var schema = `
 PRAGMA journal_mode = WAL;
@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS entries(
   stamp_kind INTEGER NOT NULL DEFAULT 0,
   stamp_val INTEGER NOT NULL DEFAULT 0,
   link TEXT NOT NULL DEFAULT '',
+  xattrs TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (replica, path)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS ops(
@@ -115,6 +116,17 @@ func Open(path string) (*Archive, error) {
 	} else if err != nil {
 		db.Close()
 		return nil, err
+	} else if v == "1" {
+		if err := a.Tx(context.Background(), func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`ALTER TABLE entries ADD COLUMN xattrs TEXT NOT NULL DEFAULT ''`); err != nil {
+				return err
+			}
+			_, err := tx.Exec(`UPDATE meta SET value=? WHERE key='schema_version'`, schemaVersion)
+			return err
+		}); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("archive upgrade: %w", err)
+		}
 	} else if v != schemaVersion {
 		db.Close()
 		return nil, fmt.Errorf("archive schema version %s (want %s); delete %s to rebuild", v, schemaVersion, path)
@@ -145,7 +157,7 @@ func (a *Archive) Meta(k string) (string, error) {
 func (a *Archive) Load(replica int) (map[string]*Entry, error) {
 	rows, err := a.db.Query(
 		`SELECT path, typ, perm, uid, gid, mtime_ns, ctime_ns, size, inode,
-		        fp, stamp_kind, stamp_val, link
+		        fp, stamp_kind, stamp_val, link, xattrs
 		 FROM entries WHERE replica=?`, a.replica(replica))
 	if err != nil {
 		return nil, err
@@ -157,7 +169,7 @@ func (a *Archive) Load(replica int) (map[string]*Entry, error) {
 		var fp []byte
 		err := rows.Scan(&e.Path, &e.Typ, &e.Desc.Perm, &e.Desc.Uid, &e.Desc.Gid,
 			&e.Desc.Mtime, &e.Desc.Ctime, &e.Desc.Size, &e.Desc.Inode,
-			&fp, &e.StampKind, &e.StampVal, &e.Link)
+			&fp, &e.StampKind, &e.StampVal, &e.Link, &e.Desc.Xattrs)
 		if err != nil {
 			return nil, err
 		}
@@ -186,18 +198,18 @@ func (a *Archive) Tx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 func PutEntry(tx *sql.Tx, e *Entry) error {
 	_, err := tx.Exec(
 		`INSERT INTO entries(replica,path,typ,perm,uid,gid,mtime_ns,ctime_ns,
-		     size,inode,fp,stamp_kind,stamp_val,link)
-		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		     size,inode,fp,stamp_kind,stamp_val,link,xattrs)
+		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		 ON CONFLICT(replica,path) DO UPDATE SET
 		   typ=excluded.typ, perm=excluded.perm, uid=excluded.uid,
 		   gid=excluded.gid, mtime_ns=excluded.mtime_ns,
 		   ctime_ns=excluded.ctime_ns, size=excluded.size,
 		   inode=excluded.inode, fp=excluded.fp,
 		   stamp_kind=excluded.stamp_kind, stamp_val=excluded.stamp_val,
-		   link=excluded.link`,
+		   link=excluded.link, xattrs=excluded.xattrs`,
 		e.Replica, e.Path, e.Typ, e.Desc.Perm, e.Desc.Uid, e.Desc.Gid,
 		e.Desc.Mtime, e.Desc.Ctime, e.Desc.Size, e.Desc.Inode,
-		fpOrNil(e.Fp), e.StampKind, e.StampVal, e.Link)
+		fpOrNil(e.Fp), e.StampKind, e.StampVal, e.Link, e.Desc.Xattrs)
 	return err
 }
 

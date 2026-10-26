@@ -15,6 +15,7 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
 // SSH is a Target over a `unison -server` subprocess reached through
@@ -532,6 +533,14 @@ func (s *SSH) RemoveAll(abs string) error {
 }
 
 // SetProps applies synced props remotely and returns the post Info.
+func (s *SSH) ReadXattrs(abs string, policy xattr.Specs) (string, error) {
+	res, err := s.rpc("xattrs", func(req *WireRequest) { req.Path = abs; req.XattrOpts = policy })
+	if err != nil {
+		return "", err
+	}
+	return res.Xattrs, nil
+}
+
 func (s *SSH) SetProps(abs string, src core.Props, o *PropOpts) (*scan.Info, error) {
 	res, err := s.rpc("setprops", func(req *WireRequest) {
 		req.Path = abs

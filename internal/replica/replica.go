@@ -22,6 +22,7 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
 // RootKind is the transport class of a root.
@@ -128,6 +129,7 @@ func parseSSHRoot(s string) (Root, error) {
 // PropOpts are the metadata-propagation settings used by SetProps
 // (prop.Options subset that must cross the wire).
 type PropOpts struct {
+	Xattrs    xattr.Options
 	PS        scan.PropsSync
 	DontChmod bool
 }
@@ -151,6 +153,7 @@ type Target interface {
 	// Lstat stats one absolute path. A missing path yields an error for
 	// which os.IsNotExist reports true.
 	Lstat(abs string) (*scan.Info, error)
+	ReadXattrs(abs string, policy xattr.Specs) (string, error)
 	// Fingerprint returns the content digest of a file.
 	Fingerprint(abs string) (core.Fingerprint, error)
 	FingerprintPrefix(abs string, length int64) (core.Fingerprint, error)

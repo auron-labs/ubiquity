@@ -155,10 +155,10 @@ type Profile struct {
 	// FAT filesystem quirks for this replica pair (`fat`).
 	Fat bool `pkl:"fat"`
 
-	// Exclude matching paths from xattr synchronization.
+	// Exclude matching attribute names (not filesystem paths).
 	Xattrignore []string `pkl:"xattrignore"`
 
-	// Re-include paths excluded by xattrignore.
+	// Re-include attribute names excluded by xattrignore.
 	Xattrignorenot []string `pkl:"xattrignorenot"`
 
 	// Use the rsync transfer mode for file data.
