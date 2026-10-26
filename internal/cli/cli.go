@@ -3,7 +3,7 @@
 // Every preference name is a flag `-name`; bools take no argument
 // (-auto) or an attached value (-auto=false); non-bool prefs take
 // `-name value` or `-name=value`; list prefs repeat. Positional args
-// are `[profile]` or `[root1 root2]` or `[root1 root2 profile]`
+// are `[profile]` or `[root1 root2]` or `[profile root1 root2]`
 // (uicommon.ml). Unknown flags and malformed values exit 2
 // (uarg.ml/prefs.ml).
 package cli

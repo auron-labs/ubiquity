@@ -45,9 +45,13 @@ func (e *ProfileNotFoundError) Error() string {
 	return fmt.Sprintf("profile '%s' does not exist (looking for file %s)", e.Profile, e.Path)
 }
 
-// ProfilePath is where profile <name> lives (Pkl file).
+// ProfilePath accepts an existing filename before adding the profile suffix.
 func ProfilePath(stateDir, name string) string {
-	return filepath.Join(stateDir, name+".pkl")
+	path := filepath.Join(stateDir, name)
+	if _, err := os.Stat(path); err == nil {
+		return path
+	}
+	return path + ".pkl"
 }
 
 // LoadProfile evaluates the profile file (if present) and applies

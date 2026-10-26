@@ -66,35 +66,45 @@ type Settings struct {
 	Prop                                               *prop.Options
 	mergeOutput                                        io.Writer
 	confirmMerge                                       func() (bool, error)
+	input                                              *textInput
 }
+
+type RootArgumentsError struct{ Message string }
+
+func (e *RootArgumentsError) Error() string { return e.Message }
 
 // ResolveRoots picks the final root pair and profile name from
 // positional args (uicommon.ml getProfile/rules):
 //
-//	0 args: interactive profile picker (unsupported: error)
+//	0 args: default profile
 //	1 arg : profile name
 //	2 args: root1 root2 ("default" profile)
-//	3 args: root1 root2 profile
+//	3 args: profile root1 root2
 //
 // `root` pref values append positional roots.
 func ResolveRoots(pos []string, cliRoots []string) (root1, root2, profile string, err error) {
-	roots := append(append([]string{}, pos...), cliRoots...)
-	switch {
-	case len(pos) == 1 && len(cliRoots) == 0:
-		return "", "", pos[0], nil
-	case len(roots) == 2 && len(pos) == 2:
-		return roots[0], roots[1], "default", nil
-	case len(roots) >= 2:
-		// last positional may be the profile name
-		if len(pos) == 3 && len(cliRoots) == 0 {
-			return pos[0], pos[1], pos[2], nil
-		}
-		return roots[0], roots[1], "default", nil
-	case len(roots) == 1:
-		return "", "", "", fmt.Errorf("requires a second root")
+	profile = "default"
+	var roots []string
+	switch len(pos) {
+	case 0:
+	case 1:
+		profile = pos[0]
+	case 2:
+		roots = append(roots, pos...)
+	case 3:
+		profile = pos[0]
+		roots = append(roots, pos[1:]...)
 	default:
-		return "", "", "", fmt.Errorf("requires two roots or a profile name")
+		return "", "", "", &RootArgumentsError{"too many positional arguments"}
 	}
+	roots = append(roots, cliRoots...)
+	if len(roots) == 0 {
+		return "", "", profile, nil
+	}
+	if len(roots) != 2 {
+		return "", "", "", fmt.Errorf("Wrong number of roots: 2 expected, but %d provided", len(roots))
+	}
+	return roots[0], roots[1], profile, nil
 }
 
 // ParseRoot parses a root spec (plain path, file://, or
@@ -106,9 +116,16 @@ func ParseRoot(s string) (replica.Root, error) {
 
 // Load builds effective settings.
 func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverrides) (*Settings, error) {
-	r1, r2, profile, err := ResolveRoots(pos, ov["root"])
+	return load(ctx, stateDir, pos, ov, "")
+}
+
+func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverrides, selected string) (*Settings, error) {
+	r1, r2, profile, err := ResolveRoots(pos, nil)
 	if err != nil {
 		return nil, err
+	}
+	if selected != "" {
+		profile = selected
 	}
 	prof, err := prefs.LoadProfile(ctx, stateDir, profile, ov)
 	if err != nil {
@@ -120,13 +137,18 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 			return nil, err
 		}
 	}
-	// roots from profile when positionals named only a profile
-	if r1 == "" && len(prof.Roots) >= 2 {
-		r1, r2 = prof.Roots[0], prof.Roots[1]
+	var roots []string
+	if r1 != "" {
+		roots = append(roots, r1, r2)
 	}
-	if r1 == "" || r2 == "" {
-		return nil, fmt.Errorf("requires two roots or a profile with two roots")
+	roots = append(roots, prof.Roots...)
+	if len(roots) == 0 {
+		return nil, &RootArgumentsError{"requires two roots or a profile with two roots"}
 	}
+	if len(roots) != 2 {
+		return nil, fmt.Errorf("Wrong number of roots: 2 expected, but %d provided", len(roots))
+	}
+	r1, r2 = roots[0], roots[1]
 	R1, err := ParseRoot(r1)
 	if err != nil {
 		return nil, err
@@ -323,6 +345,11 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	}
 	defer t2.Close()
 	ui, restore := newTextInput(ctx, out, !s.Batch && !s.DumbTTY)
+	if s.input != nil && !s.Batch {
+		ui.reader, ui.pending = s.input.reader, s.input.pending
+		*s.input = *ui
+		ui = s.input
+	}
 	defer restore()
 	defer func() {
 		if ui.err != nil {

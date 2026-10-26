@@ -29,6 +29,42 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Profile selection and invocation — 2026-10-26
+
+Final comparison: **676 passing / 59 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-kj6qw7t9/{report.json,report.md,events.jsonl,runner.log}`.
+The runner completed with exit 1 for remaining known failures. Relative to
+`run-wvsxw8dt`, `TestTerminalProfileKeyAndLabel/port` is resolved and there
+are no new failures. Remaining groups: configuration 17, moves 42.
+
+All 56 added checks pass: 27 profile-selection/invocation cases against both
+engines, plus immediate-key selection in two real PTYs. They cover explicit,
+automatic and default keys; source ordering/reserved-zero behavior;
+duplicate/invalid keys; malformed, temporary and nameless files; empty and
+oversized inventories; no selection, quit and EOF; buffered answers through
+selection, first-sync acknowledgement and propagation; explicit-root/profile
+bypass; default invocation; root accumulation/counts; profile-first positional
+syntax; and filename/extensionless precedence, including actual sync direction.
+Existing profile comparisons and the original key/label PTY check also pass.
+
+Root-count checks preserve fatal exit 3. For a one-root profile the reference
+raises its internal `Failure("hd")` exception; the port reports the invalid
+count explicitly. The test records this diagnostic difference, not exact
+message or stack-trace compatibility. Native automatic default-profile file
+creation is not qualified: the port still uses compiled defaults without
+creating `default.pkl`. CONTRACTS D-1 records this unresolved persistence
+consequence for implementation or explicit scope acceptance.
+
+Final host units, race-enabled session/CLI/preferences/state tests, vet and all
+six Python report tests pass. A host parity subset was unavailable because the
+host reference executable was absent; it establishes no compatibility. The
+Docker run built the pinned reference and exercised unprivileged replicas and
+real loopback SSH without skips. All 139 compared image/source files match;
+`source-fingerprint.json` retains the selector, digest and image ID. Advanced
+matching, permanent ignores, proceed-menu sorting and suspend/resume remain
+unfinished. These checks do not establish complete text-UI parity.
+
 ## Core text UI, colors and diff execution — 2026-10-26
 
 Final comparison: **619 passing / 60 failing leaf checks**, zero skips or

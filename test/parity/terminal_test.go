@@ -308,6 +308,23 @@ func TestTerminalProfileKeyAndLabel(t *testing.T) {
 	}
 }
 
+func TestTerminalProfileImmediateKey(t *testing.T) {
+	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+		t.Run(engine.name, func(t *testing.T) {
+			a, b, state := terminalFixture(t, engine.bin)
+			prepareProfiles(t, &ProfileFixture{Reference: "root = @A\nroot = @B\nkey = 7\nlabel = Immediate profile\n", Port: "roots = new Listing {\n\"@A\"\n\"@B\"\n}\nkey = \"7\"\nlabel = \"Immediate profile\"\n"}, a, b, state)
+			for _, ext := range []string{"prf", "pkl"} {
+				must(t, os.Rename(filepath.Join(state, "default."+ext), filepath.Join(state, "chooser."+ext)))
+			}
+			s := newTerminal(t)
+			s.run(engine.bin, state, "-i", "-batch", "-ui", "text", "-dumbtty=false", "-color=false")
+			s.wait(`7\s*:\s*chooser\s+Immediate profile`)
+			s.command("write", "7")
+			s.wait("Profile chooser selected")
+		})
+	}
+}
+
 func TestTerminalMergeConfirmation(t *testing.T) {
 	for _, confirm := range []string{"true", "false"} {
 		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
