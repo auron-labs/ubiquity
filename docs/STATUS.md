@@ -16,6 +16,18 @@
 
 ## In progress
 
+- **2026-10-26 profile selection and invocation**: `-i` now evaluates Pkl
+  profile metadata, displays labels/roots, assigns and validates keys, and
+  shares buffered input with synchronization prompts. It preserves source
+  bypass/fallback rules, default-profile invocation, profile-first positional
+  arguments, root accumulation and existing-filename precedence. Full
+  comparison: **676 passing / 59 failing checks**, zero skips/incomplete and
+  no new failures (`parity-results/run-kj6qw7t9/`). The original profile PTY
+  failure and all 56 added comparisons pass. All 139 compared image files
+  match the worktree. Host units, affected race tests, vet and Python tests
+  pass. Remaining failures: configuration 17, moves 42. Advanced UI commands
+  remain open, along with D-1's default-profile creation/persistence question.
+
 - **2026-10-26 core text UI, colors and diffs**: terminal input now accepts
   immediate keys and restores settings on exit. Core per-item direction,
   navigation/revert, skip and proceed/review flows work through the real CLI.

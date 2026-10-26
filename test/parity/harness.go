@@ -359,6 +359,11 @@ func runOne(t *testing.T, bin, ra, rb, st string, flags []string, input ...strin
 			break
 		}
 	}
+	return runCLI(t, bin, st, args, input...)
+}
+
+func runCLI(t *testing.T, bin, st string, args []string, input ...string) (string, int) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
@@ -367,7 +372,7 @@ func runOne(t *testing.T, bin, ra, rb, st string, flags []string, input ...strin
 	}
 	cmd.Dir = st
 	cmd.WaitDelay = time.Second
-	cmd.Env = runEnvironment(st, flags)
+	cmd.Env = runEnvironment(st, args)
 	var sb strings.Builder
 	cmd.Stdout = &sb
 	cmd.Stderr = &sb

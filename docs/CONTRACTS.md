@@ -13,7 +13,11 @@ implementations are not established by the Linux lane.
 ## 1. Invocation & CLI
 
 **C-CLI-1** (P1) Positional args are `[profile]` | `[root1 root2]` |
-`[root1 root2 profile]`. Two explicit roots select the "default" profile.
+`[profile root1 root2]`. Two explicit roots select the "default" profile.
+With no positional args, use the default profile; `-i` opens profile
+selection in this case. Explicit roots/profile bypass the chooser.
+Positional, profile and `-root` values accumulate; require exactly two
+roots rather than silently choosing a pair from a larger list.
 (uicommon.ml:1170-1211)
 
 **C-CLI-2** (P1) Every non-CLI-only preference is also a flag `-name`.
@@ -43,8 +47,9 @@ unresolved conflicts and path errors remain visible (`uitext.ml:418-425,
 
 **C-CLI-6** (P2) Profiles live in the state dir (`$UNISON` or
 `~/.unison`): reference reads `<name>.prf`; **this port reads
-`<name>.pkl`** (documented difference — see §8). Missing named profile →
-fatal error.
+`<name>.pkl`** (documented difference — see §8). An existing filename is
+used before adding the suffix, including extensionless files. Missing named
+profiles exit 1 (`prefs.ml:29-32`, `uicommon.ml:1205-1210`).
 
 **C-CLI-7** (P2) Root syntax: `path`, `file://path`, `ssh://[user@]host[:port]/path`.
 `socket://` rejected (out of scope). (`clroot.ml:239-272`)
@@ -115,8 +120,26 @@ propagation's concurrent-change checks (`files.ml:956-1039`,
 
 Target: `internal/session/{textinput,textui,diff}.go`. Core direction/proceed
 commands, colors, diff and terminal restoration have executable checks.
-Bulk matching, permanent ignore commands, proceed-menu sorting, profile
-selection and suspend/resume handling remain pending.
+Bulk matching, permanent ignore commands, proceed-menu sorting and
+suspend/resume handling remain pending.
+
+**C-CLI-14** (P1) With no positional profile/roots, `-i` lists valid named
+profiles and their roots, labels and shortcut keys. Evaluate `.pkl` metadata
+using the normal profile loader. Warn and skip malformed profiles; ignore
+lock/transfer temporary names and nameless files. Reject duplicate explicit
+numeric keys or keys outside 0–9. Default-profile automatic key is `d`;
+other automatic keys and menu ordering follow `uitext.ml:1526-1550`,
+including its initial-zero collision behavior.
+
+No profiles or more than ten profiles falls back to the default profile;
+the latter also lists available names. Enter, `n` or `/` selects no profile
+and exits 0; `q` or EOF exits 3. Batch/silent synchronization preferences do
+not suppress the selector. Restore terminal settings after selection and
+preserve buffered commands for the subsequent synchronization prompts
+(`uitext.ml:1560-1674`, `uicommon.ml:873-938`).
+
+Target: `internal/session/profiles.go` and `cmd/unison/main.go`.
+Profile storage/default-file creation remains a D-1 acceptance question.
 
 ## 2. Update detection (scan)
 
@@ -552,6 +575,14 @@ claim every external program, metadata combination or filesystem fault is tested
 | D-6 | `-repeat` loops in-process | foreground daemon loop (plan §6): immediate sync, then serialized runs triggered by watcher notifications (debounced), `repeat` poll, `watchScanInterval` rescan; events schedule scans only |
 | D-7 | — | new prefs: `daemon`, `watchBackend` ("fsnotify"\|"watchman"\|"none"), `watchScanInterval` (camelCase signals "new"; CLI also accepts lowercase spellings) |
 | D-8 | Unison temp-file name `.unison.<n>.unison.tmp` | same convention with an unpredictable random suffix; exclusively created |
+
+D-1 has an unresolved persistence consequence: with no default profile,
+upstream creates an empty `default.prf`; this port currently uses compiled defaults
+without creating `default.pkl`. A later `-i` therefore does not gain a new
+default-profile entry from that fallback run. The fallback synchronization
+checks do not qualify equivalent profile-file creation. This requires an
+implementation or explicit acceptance during the scope audit, not an assumed
+exclusion.
 
 ## 9. `.prf` → Pkl mapping
 

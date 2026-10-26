@@ -11,8 +11,8 @@ The refreshed baseline has **360 passing / 92 failing leaf checks**
 preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
 unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
 input, core terminal interaction, colors and diff execution, the latest full
-run has **619 passing / 60 failing checks**
-(`parity-results/run-wvsxw8dt/`).
+run has **676 passing / 59 failing checks**
+(`parity-results/run-kj6qw7t9/`).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -102,8 +102,11 @@ Counts measure checks, not completed features or universal compatibility.
   `TestTerminalColors` and `TestTerminalDiff` through real PTYs, with
   local/SSH argument, diagnostic, staging-cleanup and review-time edit cases.
   Preserve terminal restoration and archive checkpoints on input failure.
-- [ ] Complete profile key/label selection using
-  `TestTerminalProfileKeyAndLabel` through real PTYs.
+- [x] Complete profile key/label selection using
+  `TestTerminalProfileKeyAndLabel` through real PTYs, with immediate keys,
+  assignment/validation, fallback, shared input, filename lookup and correct
+  positional/profile/CLI-root accumulation. Default-profile file creation
+  remains an explicit D-1 persistence question for the scope audit.
 - [ ] Complete the remaining advanced text-UI commands: matching selectors,
   permanent ignores, proceed-menu sorting and suspend/resume behavior.
 - [ ] Add focused source-derived cases where probes miss meaningful behavior.
