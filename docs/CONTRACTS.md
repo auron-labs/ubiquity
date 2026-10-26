@@ -264,7 +264,50 @@ in `internal/session/session.go`, `internal/replica/backup.go`, and the
 Failure safety is additionally checked by `TestBackupFailurePreventsOverwrite`
 and `TestBackupCopyFailureCleansPartial`. These do not establish every possible
 backup history, metadata combination, or filesystem fault.
-**C-XFER-4** (P2) `merge` command integration (deferred — P3).
+**C-XFER-4** (P2) `merge` command integration (unfinished).
+
+Reference: pinned `src/globals.ml:305–307`, `src/files.ml:1071–1106,
+1133–1452`, and `src/uitext.ml:812–835`. These source-derived requirements
+still need executable characterization and implementation:
+
+- Select the path's command with the value-carrying `merge` predicate. Run
+  the external program locally, with local temporary copies of both inputs,
+  including when the other replica is remote. The local root comes first
+  when the roots must be swapped to provide a local working directory.
+- Substitute shell-quoted filenames for `CURRENT1`, `CURRENT2`,
+  `CURRENTARCHOPT`, `CURRENTARCH`, `NEW1`, `NEW2`, `NEWARCH`, then `NEW`
+  (an alias for `NEW1`); substitute `BATCHMODE` with `batch` in batch mode
+  or the empty string otherwise, and `PATH` with the quoted relative path.
+  Missing `CURRENTARCHOPT` expands to empty; a required missing
+  `CURRENTARCH` fails before execution. The archived content comes from
+  the previous common fingerprint's current-version stash.
+- Capture command output and show it before confirmation and result
+  validation. Batch always accepts the confirmation. Otherwise
+  `confirmmerge=true` prompts `Commit results of merge?`, accepting `y`
+  or `g` and rejecting `n`; false accepts without a prompt. Rejection
+  fails the merge without copying temporary results back.
+- One `NEW1` output requires exit zero and becomes both replicas and the
+  common archived content. Two equal outputs become the common content
+  even after a nonzero exit. Two unequal outputs with exit zero use the
+  first for both replicas and the archive; with nonzero exit they update
+  the replicas separately without establishing a new common archive.
+- Without output files, unchanged inputs fail. Equal modified inputs, or
+  just one changed input, become common content. Two different modified
+  inputs require exit zero and use the second input. One remaining input
+  after deletion of the other requires exit zero and becomes common
+  content. Deleting both inputs fails. Other output combinations reach
+  upstream assertions and must not be mistaken for successful merges.
+- Copy results back through normal verified copy/replacement operations,
+  preserving each replica's applicable properties and backup behavior;
+  advance the corresponding archive only after successful replacement.
+  Remove merge temporary files on success, rejection and failure unless
+  `keeptempfilesaftermerge` is set. Preserve concurrent-change checks.
+
+Current target: `internal/session/session.go:propagateItem` skips `MergeDir`.
+The reconciliation matcher exists, but command execution, result selection,
+confirmation and archive integration are not implemented. Existing
+`rpc-merge`, configuration probes and `TestTerminalMergeConfirmation` are
+required consumer checks, not evidence that these rules already work.
 
 ## 8. Intentional differences (approved by plan, pending user sign-off)
 
