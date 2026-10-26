@@ -16,6 +16,16 @@
 
 ## In progress
 
+- **2026-10-26 interrupted-transfer recovery**: both reference/port external
+  and built-in resume checks pass, including real SSH and local bypass.
+  Remote transfers retain stable partial files, select `copyprogrest`, verify
+  built-in prefixes, and preserve full source/destination checks before
+  replacement and archive updates. Final slice comparison: **402 passing /
+  86 failing leaf checks**, zero skips/incomplete
+  (`parity-results/run-q050e3_h/`). No new failure; both recovery failures
+  are resolved. Focused race tests also reject corrupt prefixes and external
+  output, symlink staging and changed prefix lengths.
+
 - **2026-10-26 merge integration**: C-XFER-4 is implemented and exercised
   through the real local/SSH CLI and PTYs. All 30 source-derived merge cases,
   eight merge confirmation/acceptance cases, configuration merge and SSH
@@ -133,10 +143,11 @@
 
 ## Next task
 
-Implement interrupted-transfer recovery using `TestExternalCopyResume` and
-`TestBuiltinCopyResume`: retain and discover partial files, invoke remote
-`copyprog`/`copyprogrest`, verify reusable prefixes, and preserve final-file
-and archive integrity. Preserve the other 86 failures while resolving these two.
+Close the 35 configuration failures and two other upstream failures before
+presentation-only work. Start with Unicode folding, FAT semantics and atomic
+directory `force newer`; characterize `fastercheckUNSAFE` explicitly. Then
+complete the six remaining color/diff/profile PTY failures. Preserve the
+42 move failures for their dedicated optimization slice.
 
 ## Environment notes
 

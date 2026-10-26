@@ -9,7 +9,9 @@ verification evidence remain in [CONTRACTS](docs/CONTRACTS.md),
 The refreshed baseline has **360 passing / 92 failing leaf checks**
 (`parity-results/run-170hbogz/`). After merge integration, the latest full run
 has **400 passing / 88 failing checks** (`parity-results/run-wk7s1g7o/`).
-Both have no skips or incomplete checks. Watchman-rs was not requested;
+After interrupted-transfer recovery, the latest full run has **402 passing /
+86 failing checks** (`parity-results/run-q050e3_h/`). All three runs have no
+skips or incomplete checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
 Counts measure checks, not completed features or universal compatibility.
 
@@ -55,15 +57,15 @@ Counts measure checks, not completed features or universal compatibility.
 
 ## 3. Complete interrupted-transfer recovery
 
-- [ ] Reproduce failures in `TestExternalCopyResume` and
+- [x] Reproduce failures in `TestExternalCopyResume` and
   `TestBuiltinCopyResume` against the pinned reference.
-- [ ] Trace partial-file creation, retention, discovery, verification, and
+- [x] Trace partial-file creation, retention, discovery, verification, and
   cleanup through the existing local/SSH transfer paths.
-- [ ] Match upstream local-copy bypass, remote `copyprog`/`copyprogrest`
+- [x] Match upstream local-copy bypass, remote `copyprog`/`copyprogrest`
   invocation, and built-in reuse of a verified partial prefix.
-- [ ] Preserve final-file integrity and archive correctness after interruption;
+- [x] Preserve final-file integrity and archive correctness after interruption;
   reject invalid partial data and clean up staging files after success.
-- [ ] Pass the resume checks and focused transfer safety regressions, then run
+- [x] Pass the resume checks and focused transfer safety regressions, then run
   the full comparison and record evidence.
 
 ## 4. Close configuration and text-UI gaps

@@ -53,6 +53,8 @@ type WireRequest struct {
 	More     bool           `json:"more,omitempty"`     // writeTemp: more frames follow
 	Abort    bool           `json:"abort,omitempty"`    // writeTemp: abort transfer
 	Scope    string         `json:"scope,omitempty"`    // writeTemp/tempCleanup: canonical root for temp infix
+	Offset   int64          `json:"offset,omitempty"`   // readFile offset / partial prefix length
+	Resume   bool           `json:"resume,omitempty"`   // writeTemp: retain a restartable partial
 }
 
 // WireResponse is a reply frame; Result is decoded per op.

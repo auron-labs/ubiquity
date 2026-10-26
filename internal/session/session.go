@@ -253,6 +253,7 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		CopyOnConflict: prof.Copyonconflict,
 		Rsync:          prof.Rsync, RsyncCmd: "rsync",
 		MaxErrors: int(prof.Maxerrors),
+		CopyProg:  prof.Copyprog, CopyProgRest: prof.Copyprogrest, CopyThreshold: int64(prof.Copythreshold),
 	}
 	return s, nil
 }
@@ -372,6 +373,12 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	opt.FollowSpecs = s.Prof.Follow
 	propOpts := *s.Prop
 	propOpts.Scan = opt
+	propOpts.Context, propOpts.Output = ctx, out
+	for _, module := range s.Prof.Debug {
+		if module == "copy" || module == "all" {
+			propOpts.DebugCopy = true
+		}
+	}
 	propSettings := *s
 	propSettings.Prop = &propOpts
 	propSettings.mergeOutput = out

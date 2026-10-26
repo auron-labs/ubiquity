@@ -152,12 +152,16 @@ type Target interface {
 	Lstat(abs string) (*scan.Info, error)
 	// Fingerprint returns the content digest of a file.
 	Fingerprint(abs string) (core.Fingerprint, error)
+	FingerprintPrefix(abs string, length int64) (core.Fingerprint, error)
 	// ReadFile opens a file's contents for streaming reads.
 	ReadFile(abs string) (io.ReadCloser, error)
+	ReadFileAt(abs string, offset int64) (io.ReadCloser, error)
 	// WriteTemp streams data into a fresh temp file in dstAbs's
 	// directory (".unison.<name>.<hash>.unison.tmp") and returns the
 	// temp path.
 	WriteTemp(dstAbs string, data io.Reader) (string, error)
+	// WritePartial retains interrupted data at PartialName for a later process.
+	WritePartial(dstAbs string, offset int64, data io.Reader) (string, error)
 	// Rename atomically replaces dst with tmp.
 	Rename(tmp, dst string) error
 	// RemoveTmp removes a leftover temp file; missing is not an error.
@@ -231,4 +235,15 @@ func TempName(scope, abs string) string {
 	}
 	return filepath.Join(dir, fmt.Sprintf(".unison.%s%s%s.unison.tmp",
 		name, TempInfix(scope), rand.Text()))
+}
+
+// PartialName is stable across restarts; ordinary staging names remain fresh.
+func PartialName(scope, abs string) string {
+	name := filepath.Base(abs)
+	if len(name) > 120 {
+		name = name[:120]
+	}
+	hash := fnv.New64a()
+	hash.Write([]byte(abs))
+	return filepath.Join(filepath.Dir(abs), fmt.Sprintf(".unison.%s%s%x.unison.tmp", name, TempInfix(scope), hash.Sum64()))
 }

@@ -6,8 +6,10 @@
 package prop
 
 import (
+	"context"
 	"fmt"
 	"github.com/aaronflorey/unison-rs/internal/pred"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,13 +23,19 @@ import (
 
 // Options are the resolved preferences propagation depends on.
 type Options struct {
-	PS        scan.PropsSync
-	Scan      *scan.Options
-	DontChmod bool
-	Rsync     bool   // use rsync executable for file data (local<->local only)
-	RsyncCmd  string // base rsync command ("rsync" or copyprog value)
-	RsyncArgs []string
-	MaxErrors int
+	PS                     scan.PropsSync
+	Scan                   *scan.Options
+	DontChmod              bool
+	Rsync                  bool   // use rsync executable for file data (local<->local only)
+	RsyncCmd               string // base rsync command ("rsync" or copyprog value)
+	RsyncArgs              []string
+	MaxErrors              int
+	CopyProg, CopyProgRest string
+	CopyThreshold          int64
+	FullCopy               bool // explicit Copy (merge/diff), rather than updating an existing file
+	Context                context.Context
+	Output                 io.Writer
+	DebugCopy              bool
 	// CopyOnConflict preserves the losing side's content as
 	// "<name> (conflict_on_YYYY-MM-DD)" when a forced/preferred
 	// direction overwrites or deletes a conflicted path
@@ -162,12 +170,20 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 	}
 	var tmp string
 	ok := false
+	keepPartial := false
 	defer func() {
-		if !ok && tmp != "" {
+		if !ok && !keepPartial && tmp != "" {
 			dst.RemoveTmp(tmp)
 		}
 	}()
-	if o.Rsync && replica.IsLocal(src) && replica.IsLocal(dst) {
+	if strings.HasPrefix(src.Canon(), "ssh://") || strings.HasPrefix(dst.Canon(), "ssh://") {
+		keepPartial = true
+		var err error
+		tmp, err = copyResumable(src, dst, srcAbs, dstAbs, srcInfo, dstExpected, o)
+		if err != nil {
+			return nil, err
+		}
+	} else if o.Rsync && replica.IsLocal(src) && replica.IsLocal(dst) {
 		// Local fast path: rsync (or copyprog) straight to the temp name.
 		// -L: a `follow`-matched symlink reaches here as File type and
 		// must copy the target's contents (fileinfo.ml follow).
