@@ -120,8 +120,8 @@ propagation's concurrent-change checks (`files.ml:956-1039`,
 
 Target: `internal/session/{textinput,textui,diff}.go`. Core direction/proceed
 commands, colors, diff and terminal restoration have executable checks.
-Bulk matching, permanent ignore commands, proceed-menu sorting and
-suspend/resume handling remain pending.
+Bulk matching, permanent ignore commands and suspend/resume handling remain
+pending.
 
 **C-CLI-14** (P1) With no positional profile/roots, `-i` lists valid named
 profiles and their roots, labels and shortcut keys. Evaluate `.pkl` metadata
@@ -140,6 +140,28 @@ preserve buffered commands for the subsequent synchronization prompts
 
 Target: `internal/session/profiles.go` and `cmd/unison/main.go`.
 Profile storage/default-file creation remains a D-1 acceptance question.
+
+**C-CLI-15** (P1) Stable reconciliation ordering compares, in order:
+conflicts/problems first; partial errors first; `sortfirst` matches first;
+`sortlast` matches last; created items first when `sortnewfirst` is enabled;
+ascending selected-action byte count when `sortbysize` is enabled; and raw
+replica-1 path bytes. Pattern matching uses the normal case/Unicode policy.
+Validate sorting patterns before synchronization (`pred.ml:101-109`).
+
+Selected-action size is zero for conflicts, merges, links, deletions and
+property-only updates; file copies use the source side's size. Directory
+estimates merge updated children with retained archive children, excluding
+deleted, replaced and unreadable subtrees (`common.ml:370-407`,
+`update.ml:3240-3312`). Startup ordering uses recommendations before
+force/prefer/constraint overrides (`recon.ml:834-835`).
+
+Proceed-menu `N` sorts by name and clears pattern/new-first preferences;
+`S` likewise resets preferences then sorts by size; `W` toggles new-first
+without clearing other preferences; `D` restores configured defaults; `R`
+reverses the current list. These sorts use current choices, including manual
+directions (`sortri.ml:62-152`, `uitext.ml:1210-1232`). Changes are temporary
+to the synchronization session. Target: `internal/session/sort.go`, shared
+by initial reporting/propagation order and the interactive proceed menu.
 
 ## 2. Update detection (scan)
 

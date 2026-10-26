@@ -29,6 +29,42 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Reconciliation and proceed-menu sorting — 2026-10-26
+
+Final comparison: **724 passing / 55 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-35x5fii2/{report.json,report.md,events.jsonl,runner.log}`.
+The runner completed with exit 1 for known remaining failures. Relative to
+`run-kj6qw7t9`, the true/enabled `sortbysize`, `sortfirst`, `sortlast` and
+`sortnewfirst` failures are resolved; there are no new failures. Remaining
+groups: configuration 13, moves 42.
+
+All 44 added comparisons pass: ten local/SSH priority/pattern/new-first/size
+cases, two archived-directory cases, four malformed-pattern cases, 24 real
+PTY proceed-menu cases and four directory-menu cases. Comparisons retain
+exact listing order, exit status and resulting filesystem checks. The menu
+cases skip a position after sorting and verify the corresponding unchanged
+destination, establishing that actual selection and propagation use the new
+order. Directory cases distinguish source-side byte totals from the larger
+opposite-side total, include unchanged archive children and exclude deletions.
+
+The initial archived-directory comparison exposed the source's sequencing:
+`recon.ml:834-835` sorts before preference/constraint overrides. Initial
+ordering therefore uses default directions; menu ordering uses current
+choices. Host regressions additionally check partial-error priorities,
+property-only/delete/reverse-copy lengths and archived/updated/replaced/error
+subtree estimates.
+
+Final host units, race-enabled session/reconciliation/scan tests, vet and all
+six Python report tests pass. The prior executor's processes and image cache
+were gone on resume; the Docker image was rebuilt locally with Go 1.26.0 and
+the pinned upstream source. It exercised unprivileged replicas and real
+loopback SSH without skips. All 142 source/harness/build-input files compared
+against the final image match; `source-fingerprint.json` retains the selector,
+digest and image ID. Matching selectors, permanent ignores, suspend/resume,
+remaining configuration behavior, move optimization and scope acceptance
+remain open. This does not establish complete text-UI parity.
+
 ## Profile selection and invocation — 2026-10-26
 
 Final comparison: **676 passing / 59 failing leaf checks**, zero skips or

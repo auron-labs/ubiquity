@@ -16,6 +16,18 @@
 
 ## In progress
 
+- **2026-10-26 reconciliation sorting**: sorting preferences now control
+  listing/propagation order with source priority, physical path ordering and
+  selected-action sizes. Directory estimates include retained archive data.
+  Startup sorts recommendations before overrides; proceed-menu name/size,
+  new-first toggle, defaults and reverse commands sort current choices.
+  Full comparison: **724 passing / 55 failing checks**, zero skips/incomplete
+  and no new failures (`parity-results/run-35x5fii2/`). All four existing
+  sorting failures and all 44 added comparisons pass. All 142 compared image
+  files match the worktree. Host units, affected race tests, vet and Python
+  tests pass. Remaining failures: configuration 13, moves 42. Matching,
+  permanent ignores, suspend/resume and scope decisions remain unfinished.
+
 - **2026-10-26 profile selection and invocation**: `-i` now evaluates Pkl
   profile metadata, displays labels/roots, assigns and validates keys, and
   shares buffered input with synchronization prompts. It preserves source

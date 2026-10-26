@@ -325,6 +325,109 @@ func TestTerminalProfileImmediateKey(t *testing.T) {
 	}
 }
 
+func TestTerminalSortMenu(t *testing.T) {
+	for _, dumb := range []string{"true", "false"} {
+		for _, tc := range []struct {
+			name, commands, skipped string
+			flags                   []string
+		}{
+			{"name", "N", "a", []string{"-sortfirst", "Path z"}},
+			{"size", "S", "m-new", nil},
+			{"new-first", "W", "m-new", nil},
+			{"toggle-new-first", "WW", "a", nil},
+			{"restore-default", "SD", "z", []string{"-sortfirst", "Path z"}},
+			{"reverse", "R", "z", nil},
+		} {
+			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+				t.Run(dumb+"/"+tc.name+"/"+engine.name, func(t *testing.T) {
+					base := t.TempDir()
+					a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
+					for _, dir := range []string{a, b, state} {
+						must(t, os.MkdirAll(dir, 0o700))
+					}
+					applyOps := func(root string) {
+						applyOp(t, root, FileOp{Op: "write", Path: "a", Data: "old a"})
+						applyOp(t, root, FileOp{Op: "write", Path: "z", Data: "old z"})
+					}
+					applyOps(a)
+					applyOps(b)
+					if out, code := runOne(t, engine.bin, a, b, state, nil); code != 0 {
+						t.Fatalf("seed exit=%d\n%s", code, out)
+					}
+					data := map[string]string{"a": strings.Repeat("a", 100), "z": "zz", "m-new": "m"}
+					for name, value := range data {
+						applyOp(t, a, FileOp{Op: "write", Path: name, Data: value})
+					}
+					s := newTerminal(t)
+					args := []string{a, b, "-ui", "text", "-dumbtty=" + dumb, "-color=false", "-auto"}
+					args = append(args, tc.flags...)
+					s.run(engine.bin, state, args...)
+					s.wait("Proceed with propagating updates")
+					keys := tc.commands + "n/g"
+					if dumb == "true" {
+						keys = strings.Join(strings.Split(keys, ""), "\n") + "\n"
+					}
+					s.command("write", keys)
+					s.wait("Synchronization complete")
+					var checks []FileCheck
+					for name, value := range data {
+						kind := "file"
+						if name == tc.skipped {
+							switch name {
+							case "a":
+								value = "old a"
+							case "z":
+								value = "old z"
+							default:
+								kind = "absent"
+							}
+						}
+						checks = append(checks, FileCheck{Side: 2, Path: name, Kind: kind, Data: value})
+					}
+					checkFiles(t, checks, a, b, state)
+				})
+			}
+		}
+	}
+}
+
+func TestTerminalDirectorySort(t *testing.T) {
+	for _, dumb := range []string{"true", "false"} {
+		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			t.Run(dumb+"/"+engine.name, func(t *testing.T) {
+				base := t.TempDir()
+				a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
+				for _, dir := range []string{a, b, state} {
+					must(t, os.MkdirAll(dir, 0o700))
+				}
+				for _, root := range []string{a, b} {
+					for name, size := range map[string]int{"m/a": 10, "m/b": 100, "m/deleted": 99} {
+						applyOp(t, root, FileOp{Op: "write", Path: name, Data: strings.Repeat("x", size)})
+					}
+				}
+				if out, code := runOne(t, engine.bin, a, b, state, nil); code != 0 {
+					t.Fatalf("seed exit=%d\n%s", code, out)
+				}
+				for name, size := range map[string]int{"m/a": 20, "m/new": 1, "a-large": 200, "b-mid": 150, "z-small": 100} {
+					applyOp(t, a, FileOp{Op: "write", Path: name, Data: strings.Repeat("x", size)})
+				}
+				applyOp(t, a, FileOp{Op: "rm", Path: "m/deleted"})
+				applyOp(t, b, FileOp{Op: "write", Path: "m/other", Data: "o"})
+				s := newTerminal(t)
+				s.run(engine.bin, state, a, b, "-ui", "text", "-dumbtty="+dumb, "-color=false", "-auto", "-sortbysize", "-atomic", "Path m", "-forcepartial", "Path m -> "+a)
+				s.wait("Proceed with propagating updates")
+				keys := "Snn/g"
+				if dumb == "true" {
+					keys = "S\nn\nn\n/\ng\n"
+				}
+				s.command("write", keys)
+				s.wait("Synchronization complete")
+				checkFiles(t, []FileCheck{{Side: 2, Path: "m/a", Kind: "file", Data: strings.Repeat("x", 10)}, {Side: 2, Path: "m/deleted", Kind: "file", Data: strings.Repeat("x", 99)}, {Side: 2, Path: "m/other", Kind: "file", Data: "o"}, {Side: 2, Path: "m/new", Kind: "absent"}, {Side: 2, Path: "a-large", Kind: "file", Data: strings.Repeat("x", 200)}, {Side: 2, Path: "b-mid", Kind: "file", Data: strings.Repeat("x", 150)}, {Side: 2, Path: "z-small", Kind: "file", Data: strings.Repeat("x", 100)}}, a, b, state)
+			})
+		}
+	}
+}
+
 func TestTerminalMergeConfirmation(t *testing.T) {
 	for _, confirm := range []string{"true", "false"} {
 		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
