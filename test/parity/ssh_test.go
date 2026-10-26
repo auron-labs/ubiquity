@@ -145,7 +145,7 @@ func RunSSH(t *testing.T, s Scenario) {
 	ref := refBin(t)
 	gob := goBin(t)
 
-	base := t.TempDir()
+	base := replicaTempDir(t)
 	ra1 := filepath.Join(base, "ref", "a")
 	rb1 := filepath.Join(base, "ref", "b")
 	ra2 := filepath.Join(base, "go", "a")

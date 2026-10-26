@@ -28,10 +28,12 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 	"github.com/aaronflorey/unison-rs/internal/state"
+	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
 // Settings are fully-resolved preferences for one run.
 type Settings struct {
+	Xattrs                                             xattr.Options
 	Prof                                               *prefs.Profile
 	ProfileName                                        string
 	StateDir                                           string
@@ -217,6 +219,11 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		Merge:     mk(prof.Merge),
 	}
 	s.Matcher = ig // pred.Ignored(s.Matcher, s.IgnoreNot, p) at use sites
+	s.Xattrs, err = xattr.Compile(xattr.Specs{Enabled: prof.Xattrs, Ignore: prof.Xattrignore, IgnoreNot: prof.Xattrignorenot, IgnoreCase: ic, Latin1: latin1})
+	if err != nil {
+		return nil, err
+	}
+	s.PS.Xattrs = prof.Xattrs
 	for _, entry := range []struct {
 		specs []string
 		dst   **pred.Matcher
@@ -369,6 +376,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		Latin1:             s.Latin1,
 	}
 	opt.Ignore = s.Matcher
+	opt.Xattrs = s.Xattrs
 	opt.IgnoreNot = s.IgnoreNot
 	opt.Immutable = s.Immutable
 	opt.ImmutableNot = s.ImmutableNot
@@ -847,6 +855,10 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 		return r
 
 	case core.ActSetProps:
+		if err := prop.VerifyXattrs(srcT, srcAbs, srcInfo); err != nil {
+			r.Err = err
+			return r
+		}
 		post, err := prop.SetProps(dstT, dstAbs, dstPath, srcStatus.Desc, s.Prop, dstInfo)
 		if err != nil {
 			r.Err = err
@@ -1053,6 +1065,7 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 			if err != nil {
 				return err
 			}
+			post.Desc.Xattrs, post.XattrPolicy = inf.Desc.Xattrs, inf.XattrPolicy
 			if err := arch.PutEntry(tx, entryFor(srcSide, p, inf, inf.Fp)); err != nil {
 				return err
 			}

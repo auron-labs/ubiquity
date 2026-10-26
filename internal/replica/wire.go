@@ -7,6 +7,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
 // Wire protocol for `unison -server` over SSH: newline-delimited JSON
@@ -33,31 +34,32 @@ import (
 
 const wireChunk = 256 * 1024
 
-const ProtocolVersion = "unison-rs/0.2.0"
+const ProtocolVersion = "unison-rs/0.3.0"
 
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.
 type WireRequest struct {
-	Version  string         `json:"version,omitempty"`
-	Backup   *BackupOptions `json:"backup,omitempty"`
-	ID       int            `json:"id"`
-	Op       string         `json:"op"`
-	Root     string         `json:"root,omitempty"`     // scan/tempCleanup
-	Subpaths []string       `json:"subpaths,omitempty"` // scan
-	Opts     *WireScanOpts  `json:"opts,omitempty"`     // scan
-	Path     string         `json:"path,omitempty"`     // lstat/fingerprint/readFile/removeTmp/removeAll/symlink
-	Src      string         `json:"src,omitempty"`      // rename
-	Dst      string         `json:"dst,omitempty"`      // writeTemp (dir anchor) / rename (destination)
-	Target   string         `json:"target,omitempty"`   // symlink target text
-	Mode     uint32         `json:"mode,omitempty"`     // mkdir
-	Props    *WireProps     `json:"props,omitempty"`    // setprops
-	POpts    *WirePropOpts  `json:"popts,omitempty"`    // setprops
-	Data     string         `json:"data,omitempty"`     // writeTemp chunk (base64)
-	More     bool           `json:"more,omitempty"`     // writeTemp: more frames follow
-	Abort    bool           `json:"abort,omitempty"`    // writeTemp: abort transfer
-	Scope    string         `json:"scope,omitempty"`    // writeTemp/tempCleanup: canonical root for temp infix
-	Offset   int64          `json:"offset,omitempty"`   // readFile offset / partial prefix length
-	Resume   bool           `json:"resume,omitempty"`   // writeTemp: retain a restartable partial
+	XattrOpts xattr.Specs    `json:"xattrOpts,omitempty"`
+	Version   string         `json:"version,omitempty"`
+	Backup    *BackupOptions `json:"backup,omitempty"`
+	ID        int            `json:"id"`
+	Op        string         `json:"op"`
+	Root      string         `json:"root,omitempty"`     // scan/tempCleanup
+	Subpaths  []string       `json:"subpaths,omitempty"` // scan
+	Opts      *WireScanOpts  `json:"opts,omitempty"`     // scan
+	Path      string         `json:"path,omitempty"`     // lstat/fingerprint/readFile/removeTmp/removeAll/symlink
+	Src       string         `json:"src,omitempty"`      // rename
+	Dst       string         `json:"dst,omitempty"`      // writeTemp (dir anchor) / rename (destination)
+	Target    string         `json:"target,omitempty"`   // symlink target text
+	Mode      uint32         `json:"mode,omitempty"`     // mkdir
+	Props     *WireProps     `json:"props,omitempty"`    // setprops
+	POpts     *WirePropOpts  `json:"popts,omitempty"`    // setprops
+	Data      string         `json:"data,omitempty"`     // writeTemp chunk (base64)
+	More      bool           `json:"more,omitempty"`     // writeTemp: more frames follow
+	Abort     bool           `json:"abort,omitempty"`    // writeTemp: abort transfer
+	Scope     string         `json:"scope,omitempty"`    // writeTemp/tempCleanup: canonical root for temp infix
+	Offset    int64          `json:"offset,omitempty"`   // readFile offset / partial prefix length
+	Resume    bool           `json:"resume,omitempty"`   // writeTemp: retain a restartable partial
 }
 
 // WireResponse is a reply frame; Result is decoded per op.
@@ -72,6 +74,7 @@ type WireResponse struct {
 // WireResult carries any op's result fields (sparse union — keeps
 // frames flat and forward-compatible).
 type WireResult struct {
+	Xattrs string `json:"xattrs,omitempty"`
 	// ping
 	Version string `json:"version,omitempty"`
 	// scan
@@ -93,47 +96,51 @@ type WireResult struct {
 // are raw PATHSPEC strings recompiled server-side (matchers are not
 // serializable).
 type WireScanOpts struct {
-	AllowMissingRoot   bool     `json:"allowMissingRoot,omitempty"`
-	IgnoreInodeNumbers bool     `json:"ignoreInodeNumbers,omitempty"`
-	Perms              uint32   `json:"perms,omitempty"`
-	SyncOwner          bool     `json:"syncOwner,omitempty"`
-	SyncGroup          bool     `json:"syncGroup,omitempty"`
-	IgnoreCase         bool     `json:"ignoreCase,omitempty"`
-	Latin1             bool     `json:"latin1,omitempty"`
-	PathPrefix         string   `json:"pathPrefix,omitempty"`
-	Ignore             []string `json:"ignore,omitempty"`
-	IgnoreNot          []string `json:"ignorenot,omitempty"`
-	LinksOff           bool     `json:"linksOff,omitempty"`
-	Follow             []string `json:"follow,omitempty"`
+	Xattrs             xattr.Specs `json:"xattrs,omitempty"`
+	AllowMissingRoot   bool        `json:"allowMissingRoot,omitempty"`
+	IgnoreInodeNumbers bool        `json:"ignoreInodeNumbers,omitempty"`
+	Perms              uint32      `json:"perms,omitempty"`
+	SyncOwner          bool        `json:"syncOwner,omitempty"`
+	SyncGroup          bool        `json:"syncGroup,omitempty"`
+	IgnoreCase         bool        `json:"ignoreCase,omitempty"`
+	Latin1             bool        `json:"latin1,omitempty"`
+	PathPrefix         string      `json:"pathPrefix,omitempty"`
+	Ignore             []string    `json:"ignore,omitempty"`
+	IgnoreNot          []string    `json:"ignorenot,omitempty"`
+	LinksOff           bool        `json:"linksOff,omitempty"`
+	Follow             []string    `json:"follow,omitempty"`
 }
 
 // WirePropOpts serializes PropOpts for the setprops op.
 type WirePropOpts struct {
-	PermMask  uint32 `json:"permask,omitempty"`
-	Times     bool   `json:"times,omitempty"`
-	Owner     bool   `json:"owner,omitempty"`
-	Group     bool   `json:"group,omitempty"`
-	DontChmod bool   `json:"dontchmod,omitempty"`
+	Xattrs    xattr.Specs `json:"xattrs,omitempty"`
+	PermMask  uint32      `json:"permask,omitempty"`
+	Times     bool        `json:"times,omitempty"`
+	Owner     bool        `json:"owner,omitempty"`
+	Group     bool        `json:"group,omitempty"`
+	DontChmod bool        `json:"dontchmod,omitempty"`
 }
 
 // WireInfo is the JSON form of scan.Info.
 type WireInfo struct {
-	PermMask     uint32     `json:"permMask,omitempty"`
-	ResolvedPath string     `json:"resolvedPath,omitempty"`
-	Typ          core.Type  `json:"typ"`
-	Desc         *WireProps `json:"desc,omitempty"`
-	Link         string     `json:"link,omitempty"`
+	XattrPolicy  *xattr.Specs `json:"xattrPolicy,omitempty"`
+	PermMask     uint32       `json:"permMask,omitempty"`
+	ResolvedPath string       `json:"resolvedPath,omitempty"`
+	Typ          core.Type    `json:"typ"`
+	Desc         *WireProps   `json:"desc,omitempty"`
+	Link         string       `json:"link,omitempty"`
 }
 
 // WireProps is the JSON form of core.Props.
 type WireProps struct {
-	Perm  uint32 `json:"perm"`
-	Uid   int    `json:"uid"`
-	Gid   int    `json:"gid"`
-	Mtime int64  `json:"mtime"`
-	Size  int64  `json:"size"`
-	Inode uint64 `json:"inode"`
-	Ctime int64  `json:"ctime"`
+	Xattrs string `json:"xattrs,omitempty"`
+	Perm   uint32 `json:"perm"`
+	Uid    int    `json:"uid"`
+	Gid    int    `json:"gid"`
+	Mtime  int64  `json:"mtime"`
+	Size   int64  `json:"size"`
+	Inode  uint64 `json:"inode"`
+	Ctime  int64  `json:"ctime"`
 }
 
 // ScanOptsToWire serializes scan.Options for a remote scan.
@@ -142,6 +149,7 @@ func ScanOptsToWire(o *scan.Options) *WireScanOpts {
 		return &WireScanOpts{}
 	}
 	return &WireScanOpts{
+		Xattrs:             o.Xattrs.Specs,
 		AllowMissingRoot:   o.AllowMissingRoot,
 		IgnoreInodeNumbers: o.IgnoreInodeNumbers,
 		Perms:              o.Perms,
@@ -172,6 +180,11 @@ func ScanOptsFromWire(w *WireScanOpts) (*scan.Options, error) {
 	o.IgnoreCase = w.IgnoreCase
 	o.Latin1 = w.Latin1
 	o.PathPrefix = w.PathPrefix
+	attrs, err := xattr.Compile(w.Xattrs)
+	if err != nil {
+		return nil, err
+	}
+	o.Xattrs = attrs
 	m, err := pred.NewMatcher(w.Ignore, w.IgnoreCase, w.Latin1)
 	if err != nil {
 		return nil, err
@@ -198,23 +211,30 @@ func PropOptsToWire(o *PropOpts) *WirePropOpts {
 		return nil
 	}
 	return &WirePropOpts{
+		Xattrs:   o.Xattrs.Specs,
 		PermMask: o.PS.PermMask, Times: o.PS.Times,
 		Owner: o.PS.Owner, Group: o.PS.Group, DontChmod: o.DontChmod,
 	}
 }
 
 // PropOptsFromWire rebuilds PropOpts server-side.
-func PropOptsFromWire(w *WirePropOpts) *PropOpts {
+func PropOptsFromWire(w *WirePropOpts) (*PropOpts, error) {
 	if w == nil {
-		return &PropOpts{}
+		return &PropOpts{}, nil
+	}
+	attrs, err := xattr.Compile(w.Xattrs)
+	if err != nil {
+		return nil, err
 	}
 	return &PropOpts{
+		Xattrs: attrs,
 		PS: scan.PropsSync{
+			Xattrs:   w.Xattrs.Enabled,
 			PermMask: w.PermMask, Times: w.Times,
 			Owner: w.Owner, Group: w.Group,
 		},
 		DontChmod: w.DontChmod,
-	}
+	}, nil
 }
 
 // InfoToWire serializes scan.Info.
@@ -222,7 +242,7 @@ func InfoToWire(i *scan.Info) *WireInfo {
 	if i == nil {
 		return nil
 	}
-	return &WireInfo{Typ: i.Typ, Desc: PropsToWire(&i.Desc), Link: i.Link, ResolvedPath: i.ResolvedPath, PermMask: i.PermMask}
+	return &WireInfo{Typ: i.Typ, Desc: PropsToWire(&i.Desc), Link: i.Link, ResolvedPath: i.ResolvedPath, PermMask: i.PermMask, XattrPolicy: i.XattrPolicy}
 }
 
 // InfoFromWire deserializes scan.Info.
@@ -230,7 +250,7 @@ func InfoFromWire(w *WireInfo) *scan.Info {
 	if w == nil {
 		return nil
 	}
-	i := &scan.Info{Typ: w.Typ, Link: w.Link, ResolvedPath: w.ResolvedPath, PermMask: w.PermMask}
+	i := &scan.Info{Typ: w.Typ, Link: w.Link, ResolvedPath: w.ResolvedPath, PermMask: w.PermMask, XattrPolicy: w.XattrPolicy}
 	if w.Desc != nil {
 		i.Desc = *PropsFromWire(w.Desc)
 	}
@@ -263,7 +283,7 @@ func PropsToWire(p *core.Props) *WireProps {
 	if p == nil {
 		return nil
 	}
-	return &WireProps{Perm: p.Perm, Uid: p.Uid, Gid: p.Gid,
+	return &WireProps{Xattrs: p.Xattrs, Perm: p.Perm, Uid: p.Uid, Gid: p.Gid,
 		Mtime: p.Mtime, Size: p.Size, Inode: p.Inode, Ctime: p.Ctime}
 }
 
@@ -272,7 +292,7 @@ func PropsFromWire(w *WireProps) *core.Props {
 	if w == nil {
 		return &core.Props{}
 	}
-	return &core.Props{Perm: w.Perm, Uid: w.Uid, Gid: w.Gid,
+	return &core.Props{Xattrs: w.Xattrs, Perm: w.Perm, Uid: w.Uid, Gid: w.Gid,
 		Mtime: w.Mtime, Size: w.Size, Inode: w.Inode, Ctime: w.Ctime}
 }
 

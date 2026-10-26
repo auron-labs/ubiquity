@@ -28,6 +28,7 @@ type Result struct {
 // PropsSync describes which Props fields take part in similarity
 // comparisons and get propagated (resolved preferences).
 type PropsSync struct {
+	Xattrs   bool
 	PermMask uint32
 	Times    bool
 	Owner    bool
@@ -39,6 +40,9 @@ type PropsSync struct {
 // not synced; when synced, a +/-1s granularity tolerance applies
 // (props.ml:496-506).
 func (ps PropsSync) Similar(a, b core.Props) bool {
+	if ps.Xattrs && a.Xattrs != b.Xattrs {
+		return false
+	}
 	if (a.Perm^b.Perm)&ps.PermMask != 0 {
 		return false
 	}
@@ -181,6 +185,10 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 				continue
 			}
 			inf := &Info{Typ: entry.Typ, Desc: entry.Desc, Fp: entry.Fp, Link: entry.Link, PermMask: ps.PermMask}
+			if ps.Xattrs && entry.Desc.Xattrs != "" {
+				policy := opt.Xattrs.Specs
+				inf.XattrPolicy = &policy
+			}
 			if current := observed[p]; current != nil && current.Typ == entry.Typ {
 				inf.Desc, inf.ResolvedPath = current.Desc, current.ResolvedPath
 				if entry.Typ != core.Symlink {
@@ -190,6 +198,9 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 					}
 					if ps.Group {
 						inf.Desc.Gid = entry.Desc.Gid
+					}
+					if ps.Xattrs {
+						inf.Desc.Xattrs = entry.Desc.Xattrs
 					}
 					if ps.Times && entry.Typ == core.File {
 						delta := current.Desc.Mtime/int64(time.Second) - entry.Desc.Mtime/int64(time.Second)

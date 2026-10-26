@@ -183,12 +183,24 @@ func (s *srv) handle(req *replica.WireRequest) {
 		s.replyOK(req.ID, nil)
 
 	case "setprops":
-		inf, err := s.local.SetProps(req.Path, *replica.PropsFromWire(req.Props), replica.PropOptsFromWire(req.POpts))
+		options, err := replica.PropOptsFromWire(req.POpts)
+		if err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		inf, err := s.local.SetProps(req.Path, *replica.PropsFromWire(req.Props), options)
 		if err != nil {
 			s.replyErr(req.ID, err)
 			return
 		}
 		s.replyOK(req.ID, &replica.WireResult{Info: replica.InfoToWire(inf)})
+	case "xattrs":
+		attrs, err := s.local.ReadXattrs(req.Path, req.XattrOpts)
+		if err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		s.replyOK(req.ID, &replica.WireResult{Xattrs: attrs})
 
 	case "tempCleanup":
 		tempCleanup(req.Root, req.Scope)

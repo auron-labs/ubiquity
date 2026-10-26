@@ -54,7 +54,11 @@ type Result struct {
 }
 
 func propOpts(o *Options) *replica.PropOpts {
-	return &replica.PropOpts{PS: o.PS, DontChmod: o.DontChmod}
+	result := &replica.PropOpts{PS: o.PS, DontChmod: o.DontChmod}
+	if o.Scan != nil {
+		result.Xattrs = o.Scan.Xattrs
+	}
+	return result
 }
 
 // checkNoUpdates re-stats the destination before committing a rename or
@@ -147,6 +151,9 @@ func verifyInfo(dst replica.Target, abs string, current, want *scan.Info) error 
 			want.Desc.Gid >= 0 && current.Desc.Gid != want.Desc.Gid) {
 		return fmt.Errorf("properties of %s changed during synchronization", abs)
 	}
+	if err := VerifyXattrs(dst, abs, want); err != nil {
+		return err
+	}
 	if want.Typ == core.File {
 		if want.Fp == core.ZeroFp {
 			return fmt.Errorf("missing detected destination fingerprint: %s", abs)
@@ -158,6 +165,21 @@ func verifyInfo(dst replica.Target, abs string, current, want *scan.Info) error 
 		if fp != want.Fp {
 			return fmt.Errorf("contents of %s changed during synchronization", abs)
 		}
+	}
+	return nil
+}
+
+// VerifyXattrs checks the selected attribute version before using or replacing it.
+func VerifyXattrs(target replica.Target, abs string, want *scan.Info) error {
+	if want == nil || want.XattrPolicy == nil {
+		return nil
+	}
+	attrs, err := target.ReadXattrs(abs, *want.XattrPolicy)
+	if err != nil {
+		return err
+	}
+	if attrs != want.Desc.Xattrs {
+		return fmt.Errorf("extended attributes of %s changed during synchronization", abs)
 	}
 	return nil
 }
@@ -230,6 +252,9 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 	if current != expected {
 		return nil, fmt.Errorf("source %s changed during synchronization", srcAbs)
 	}
+	if err := VerifyXattrs(src, srcAbs, srcInfo); err != nil {
+		return nil, err
+	}
 	properties, options := srcInfo.Desc, propOpts(o)
 	if dstExpected != nil && dstExpected.Typ == core.File && !o.DontChmod {
 		// Unsynchronized bits belong to the existing destination, not to
@@ -237,7 +262,8 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 		properties.Perm = (properties.Perm & o.PS.PermMask) | (dstExpected.Desc.Perm &^ o.PS.PermMask)
 		options.PS.PermMask = 0o7777
 	}
-	if _, err := dst.SetProps(tmp, properties, options); err != nil {
+	post, err := dst.SetProps(tmp, properties, options)
+	if err != nil {
 		return nil, err
 	}
 	if err := CommitReplacement(dst, tmp, dstAbs, dstExpected); err != nil {
@@ -247,7 +273,12 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 	// The archive entry records the destination's actual post-sync
 	// state; SetProps already forced synced fields to the source's
 	// values, so a fresh stat is the truth.
-	return dst.Lstat(dstAbs)
+	final, err := dst.Lstat(dstAbs)
+	if err != nil {
+		return nil, err
+	}
+	final.Desc.Xattrs, final.XattrPolicy = post.Desc.Xattrs, post.XattrPolicy
+	return final, nil
 }
 
 // MkDir creates dst directory (recursively as needed) and applies props.
