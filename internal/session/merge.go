@@ -174,6 +174,7 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 	}
 	options := *s.Prop
 	options.Rsync = false
+	options.FullCopy = true
 	for i := range targets {
 		if _, err := prop.CopyFile(targets[i], local, abs[i], inputs[i], infos[i], &options, nil); err != nil {
 			return err

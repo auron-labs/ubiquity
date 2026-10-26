@@ -2,7 +2,10 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"os"
 	"path/filepath"
@@ -37,5 +40,38 @@ func TestServerWriteTempsAreExclusive(t *testing.T) {
 		if err != nil || string(got) != want {
 			t.Fatalf("%s: %q %v", path, got, err)
 		}
+	}
+}
+
+func TestServerRetainsAndResumesAbortedPartial(t *testing.T) {
+	root := t.TempDir()
+	dst := filepath.Join(root, "f")
+	var input, output, diagnostics bytes.Buffer
+	enc := json.NewEncoder(&input)
+	for _, req := range []replica.WireRequest{
+		{ID: 1, Op: "writeTemp", Dst: dst, Scope: root, Resume: true, Data: base64.StdEncoding.EncodeToString([]byte("prefix")), More: true},
+		{ID: 1, Op: "writeTemp", Dst: dst, Scope: root, Resume: true, Abort: true},
+		{ID: 2, Op: "writeTemp", Dst: dst, Scope: root, Resume: true, Offset: 6, Data: base64.StdEncoding.EncodeToString([]byte("suffix"))},
+		{ID: 3, Op: "fingerprintPrefix", Path: replica.PartialName(root, dst), Offset: 6},
+	} {
+		if err := enc.Encode(req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code := Run(&input, &output, &diagnostics); code != 0 || diagnostics.Len() != 0 {
+		t.Fatalf("server exit %d: %s", code, &diagnostics)
+	}
+	dec := json.NewDecoder(&output)
+	var aborted, resumed, fingerprint replica.WireResponse
+	for _, reply := range []*replica.WireResponse{&aborted, &resumed, &fingerprint} {
+		if err := dec.Decode(reply); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if aborted.OK || !resumed.OK || !fingerprint.OK || fingerprint.Result.Fp != fmt.Sprintf("%x", sha256.Sum256([]byte("prefix"))) {
+		t.Fatalf("resume replies: %+v %+v %+v", aborted, resumed, fingerprint)
+	}
+	if got, err := os.ReadFile(resumed.Result.Tmp); err != nil || string(got) != "prefixsuffix" {
+		t.Fatalf("retained partial: %q %v", got, err)
 	}
 }
