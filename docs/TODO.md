@@ -14,7 +14,7 @@ Counts measure checks, not completed features or universal compatibility.
 
 ## 1. Refresh the baseline
 
-- [ ] Record the current revision, working-tree changes, toolchain versions,
+- [x] Record the current revision, working-tree changes, toolchain versions,
   and pinned upstream revision
   `36bdb88f96477d121d5d7b49a93fc5e316b6534c` (v2.53.8).
 - [ ] Check the prerequisites in [README](README.md). Run the existing full
