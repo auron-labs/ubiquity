@@ -99,6 +99,10 @@ confirmbigdel: Boolean = true
 /// Fast update detection: "default" resolves to true.
 fastcheck: TriState = "default"
 
+/// UNSAFE: identify newly discovered files by path and length without hashing.
+/// Same-size differing creations can be treated as equal. Default is false.
+fastercheckUNSAFE: Boolean = false
+
 /// Identify upper/lowercase filenames: "default" resolves per platform.
 ignorecase: TriState = if (fat) "true" else "default"
 

@@ -376,6 +376,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		Latin1:             s.Latin1,
 	}
 	opt.Ignore = s.Matcher
+	opt.UnsafeNewFiles = s.Prof.FastercheckUNSAFE
 	opt.Xattrs = s.Xattrs
 	opt.IgnoreNot = s.IgnoreNot
 	opt.Immutable = s.Immutable
@@ -827,7 +828,11 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 				}
 			}
 			if dstInfoRes != nil {
-				if err := arch.PutEntry(tx, entryFor(dstSide, dstPath, dstInfoRes, fp)); err != nil {
+				dstFp := fp
+				if dstInfoRes.Typ == core.File {
+					dstFp = dstInfoRes.Fp
+				}
+				if err := arch.PutEntry(tx, entryFor(dstSide, dstPath, dstInfoRes, dstFp)); err != nil {
 					return err
 				}
 			}
@@ -1066,6 +1071,7 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 				return err
 			}
 			post.Desc.Xattrs, post.XattrPolicy = inf.Desc.Xattrs, inf.XattrPolicy
+			post.Pseudo = inf.Pseudo
 			if err := arch.PutEntry(tx, entryFor(srcSide, p, inf, inf.Fp)); err != nil {
 				return err
 			}
@@ -1147,6 +1153,7 @@ func entryFor(rep int, p string, inf *scan.Info, fp core.Fingerprint) *state.Ent
 	e := &state.Entry{Replica: rep, Path: p, Typ: inf.Typ, Desc: inf.Desc, Link: inf.Link}
 	if inf.Typ == core.File {
 		e.Fp = fp
+		e.Pseudo = inf.Pseudo
 		e.StampKind, e.StampVal = scan.StampFor(inf, &scan.Options{})
 	}
 	return e
