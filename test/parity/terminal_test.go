@@ -214,3 +214,21 @@ func TestTerminalMergeConfirmation(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalMergeAccept(t *testing.T) {
+	for _, answer := range []string{"y", "g"} {
+		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			t.Run(answer+"/"+engine.name, func(t *testing.T) {
+				a, b, state := terminalFixture(t, engine.bin)
+				s := newTerminal(t)
+				s.run(engine.bin, state, a, b, "-ui", "text", "-dumbtty", "-auto", "-confirmmerge", "-merge", "Name f -> printf merged > NEW")
+				s.wait("Proceed with propagating updates")
+				s.command("write", "y\n")
+				s.wait("Commit results of merge")
+				s.command("write", answer+"\n")
+				s.wait("Synchronization complete")
+				checkFiles(t, []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: "merged"}, {Side: 2, Path: "f", Kind: "file", Data: "merged"}}, a, b, state)
+			})
+		}
+	}
+}

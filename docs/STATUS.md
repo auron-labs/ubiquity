@@ -16,6 +16,15 @@
 
 ## In progress
 
+- **2026-10-26 merge integration**: C-XFER-4 is implemented and exercised
+  through the real local/SSH CLI and PTYs. All 30 source-derived merge cases,
+  eight merge confirmation/acceptance cases, configuration merge and SSH
+  `rpc-merge` pass. Latest full run: **400 passing / 88 failing leaf checks**,
+  zero skips/incomplete (`parity-results/run-wk7s1g7o/`). Four baseline failures
+  are resolved; remaining groups are configuration 35, recovery 2, terminal 6,
+  moves 42, other upstream 2 and unsafe fastcheck 1. Details and host service
+  skips are recorded in [PARITY.md](PARITY.md).
+
 - **2026-10-26 baseline refresh**: recorded clean starting revision,
   host toolchains and pinned reference in [PARITY.md](PARITY.md).
   Full Docker comparison finished: **360 passing / 92 failing leaf checks**,
@@ -124,10 +133,10 @@
 
 ## Next task
 
-Continue C-XFER-4 merge-command integration through local/SSH synchronization
-and the text UI, using the existing failing `rpc-merge` and terminal-merge
-checks. Preserve all other failures in the full parity report; do not label
-their preferences implemented solely because their flags parse.
+Implement interrupted-transfer recovery using `TestExternalCopyResume` and
+`TestBuiltinCopyResume`: retain and discover partial files, invoke remote
+`copyprog`/`copyprogrest`, verify reusable prefixes, and preserve final-file
+and archive integrity. Preserve the other 86 failures while resolving these two.
 
 ## Environment notes
 

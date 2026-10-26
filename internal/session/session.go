@@ -60,6 +60,8 @@ type Settings struct {
 	ConfirmBigDel                                      bool
 	Recon                                              *recon.Options
 	Prop                                               *prop.Options
+	mergeOutput                                        io.Writer
+	confirmMerge                                       func() bool
 }
 
 // ResolveRoots picks the final root pair and profile name from
@@ -372,6 +374,13 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	propOpts.Scan = opt
 	propSettings := *s
 	propSettings.Prop = &propOpts
+	propSettings.mergeOutput = out
+	propSettings.confirmMerge = func() bool {
+		if s.Batch || !s.Prof.Confirmmerge {
+			return true
+		}
+		return confirm(errw, out, "Commit results of merge?")
+	}
 
 	arch1, err := arch.Load(1)
 	if err != nil {
@@ -513,7 +522,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	// Report the listing (Unison text-UI style, deterministic order).
 	report(out, s, items)
 
-	if len(items) > 0 && !s.Batch && !s.Auto {
+	if len(items) > 0 && !s.Batch {
 		if !confirm(errw, out, "Proceed with propagating updates?") {
 			return core.ExitFatal
 		}
@@ -571,6 +580,9 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		default:
 			failed++
 			fmt.Fprintf(errw, "Failed: %s: %v\n", it.Path, res.Err)
+			if _, fatal := res.Err.(*invalidMergeOutputs); fatal {
+				return core.ExitFatal
+			}
 		}
 	}
 
@@ -612,7 +624,11 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	}
 
 	if !s.Silent {
-		fmt.Fprintf(out, "Synchronization complete at %s  (%d items transferred, %d skipped, %d failed)\n",
+		status := "complete"
+		if failed > 0 {
+			status = "incomplete"
+		}
+		fmt.Fprintf(out, "Synchronization %s at %s  (%d items transferred, %d skipped, %d failed)\n", status,
 			time.Now().Format("15:04:05"), transferred, skipped, failed)
 	}
 	code := core.ExitPerfect
@@ -664,7 +680,7 @@ func logOp(arch *state.Archive, it core.ReconItem, r *prop.Result) {
 	case core.Conflict:
 		action, arrow = "conflict", "<-?->"
 	case core.MergeDir:
-		action, arrow = "conflict", "<-M->"
+		action, arrow = "merge", "<-M->"
 	}
 	if it.Problem != "" {
 		action = "problem"
@@ -701,7 +717,12 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 		r.Skipped = true
 		return r
 	}
-	if it.Direction == core.Conflict || it.Direction == core.MergeDir {
+	if it.Direction == core.MergeDir {
+		r.Err = mergeItem(ctx, s, t1, t2, it, snap1, snap2, arch)
+		r.OK = r.Err == nil
+		return r
+	}
+	if it.Direction == core.Conflict {
 		r.Skipped = true // conflicts stay unresolved this run
 		return r
 	}
@@ -1049,7 +1070,7 @@ func report(w io.Writer, s *Settings, items []core.ReconItem) {
 			arrow = "<-M->"
 		}
 		fmt.Fprintf(w, "%-9s %s            %s\n", statusWord(left, it.Direction), arrow, it.Path)
-		if it.Direction == core.Conflict || it.Direction == core.MergeDir {
+		if it.Direction == core.Conflict {
 			skipped++
 		} else {
 			synced++
@@ -1110,5 +1131,6 @@ func confirm(errw, out io.Writer, q string) bool {
 	fmt.Fprintf(out, "%s [y/n] ", q)
 	r := bufio.NewReader(os.Stdin)
 	line, _ := r.ReadString('\n')
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(line)), "y")
+	answer := strings.ToLower(strings.TrimSpace(line))
+	return strings.HasPrefix(answer, "y") || answer == "g"
 }

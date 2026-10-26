@@ -6,10 +6,11 @@ verification evidence remain in [CONTRACTS](docs/CONTRACTS.md),
 [STATUS](docs/STATUS.md), [PARITY](docs/PARITY.md), and the
 [upstream coverage inventory](test/parity/UPSTREAM.md).
 
-The latest documented full run has **362 passing / 92 failing leaf checks**,
-with no skips or incomplete checks, including the optional Watchman-rs lane.
-Its raw artifacts are absent from this checkout; the available older reports
-have 315 passing / 132 failing checks. Neither result is a current baseline.
+The refreshed baseline has **360 passing / 92 failing leaf checks**
+(`parity-results/run-170hbogz/`). After merge integration, the latest full run
+has **400 passing / 88 failing checks** (`parity-results/run-wk7s1g7o/`).
+Both have no skips or incomplete checks. Watchman-rs was not requested;
+the historical optional-lane report does not qualify this source revision.
 Counts measure checks, not completed features or universal compatibility.
 
 ## 1. Refresh the baseline
@@ -32,24 +33,24 @@ Counts measure checks, not completed features or universal compatibility.
 
 ## 2. Complete merge-command integration (C-XFER-4)
 
-- [ ] Characterize upstream command selection, argument substitution, input
+- [x] Characterize upstream command selection, argument substitution, input
   and output files, exit handling, and confirmation behavior. Expand C-XFER-4
   from its deferred placeholder into source-backed observable requirements.
-- [ ] Trace reconciliation, propagation, reporting, backup handling, and
+- [x] Trace reconciliation, propagation, reporting, backup handling, and
   archive updates. Reuse the existing replica and safe-replacement operations;
   merge decisions currently reach `propagateItem` and are skipped.
-- [ ] Execute configured merge commands through the normal CLI for both local
+- [x] Execute configured merge commands through the normal CLI for both local
   and SSH replicas, following the characterized upstream behavior.
-- [ ] Safely apply merge results to both replicas, preserve required backups,
+- [x] Safely apply merge results to both replicas, preserve required backups,
   revalidate against concurrent edits, and update archives only after the
   corresponding successful operations. Handle command failure and temporary
   file cleanup without losing original data.
-- [ ] Implement text-UI merge confirmation, including accepting, rejecting,
+- [x] Implement text-UI merge confirmation, including accepting, rejecting,
   and `confirmmerge=false`, with upstream-compatible batch behavior.
-- [ ] Pass the existing local/SSH `rpc-merge`, configuration merge, and
+- [x] Pass the existing local/SSH `rpc-merge`, configuration merge, and
   `TestTerminalMergeConfirmation` checks. Add focused regressions for failure,
   cancellation, and concurrent edits where existing checks do not cover them.
-- [ ] Run affected race-enabled package tests and the full parity comparison;
+- [x] Run affected race-enabled package tests and the full parity comparison;
   record results and preserve unrelated failures.
 
 ## 3. Complete interrupted-transfer recovery

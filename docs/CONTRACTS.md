@@ -264,11 +264,10 @@ in `internal/session/session.go`, `internal/replica/backup.go`, and the
 Failure safety is additionally checked by `TestBackupFailurePreventsOverwrite`
 and `TestBackupCopyFailureCleansPartial`. These do not establish every possible
 backup history, metadata combination, or filesystem fault.
-**C-XFER-4** (P2) `merge` command integration (unfinished).
+**C-XFER-4** (P2) `merge` command integration.
 
 Reference: pinned `src/globals.ml:305–307`, `src/files.ml:1071–1106,
-1133–1452`, and `src/uitext.ml:812–835`. These source-derived requirements
-still need executable characterization and implementation:
+1133–1452`, and `src/uitext.ml:812–835`. Observable requirements:
 
 - Select the path's command with the value-carrying `merge` predicate. Run
   the external program locally, with local temporary copies of both inputs,
@@ -281,6 +280,9 @@ still need executable characterization and implementation:
   Missing `CURRENTARCHOPT` expands to empty; a required missing
   `CURRENTARCH` fails before execution. The archived content comes from
   the previous common fingerprint's current-version stash.
+  `CURRENTARCH` names that writable stash, even though upstream first makes
+  a separate working copy. A command's edits to it participate in subsequent
+  backup rotation; it is not an isolated scratch input.
 - Capture command output and show it before confirmation and result
   validation. Batch always accepts the confirmation. Otherwise
   `confirmmerge=true` prompts `Commit results of merge?`, accepting `y`
@@ -296,18 +298,30 @@ still need executable characterization and implementation:
   inputs require exit zero and use the second input. One remaining input
   after deletion of the other requires exit zero and becomes common
   content. Deleting both inputs fails. Other output combinations reach
-  upstream assertions and must not be mistaken for successful merges.
+  upstream assertions: exit 3, retaining `.unison.merge1-<name>`,
+  `.unison.merge2-<name>` and any produced output/working-archive files.
+  These diagnostic names are not normal transfer staging names and can be
+  synchronized on the next run. `keeptempfilesaftermerge` likewise retains
+  the working results and outputs on normal completion.
 - Copy results back through normal verified copy/replacement operations,
   preserving each replica's applicable properties and backup behavior;
   advance the corresponding archive only after successful replacement.
-  Remove merge temporary files on success, rejection and failure unless
-  `keeptempfilesaftermerge` is set. Preserve concurrent-change checks.
+  Remove merge temporary files on normal completion, rejection and transient
+  failure unless `keeptempfilesaftermerge` is set; fatal invalid-output cases
+  retain diagnostics as described above. Preserve concurrent-change checks.
 
-Current target: `internal/session/session.go:propagateItem` skips `MergeDir`.
-The reconciliation matcher exists, but command execution, result selection,
-confirmation and archive integration are not implemented. Existing
-`rpc-merge`, configuration probes and `TestTerminalMergeConfirmation` are
-required consumer checks, not evidence that these rules already work.
+Target: `internal/session/merge.go`, reached from `propagateItem`, uses the
+existing replica and verified replacement operations. Backup naming is shared
+through `replica.BackupPath`; each archive row advances only after its replica's
+successful replacement. Cancellation terminates the command's process group.
+`keeptempfilesaftermerge` is in the Pkl schema with regenerated bindings.
+
+Evidence: `parity-results/run-wk7s1g7o/` has all 30 `TestMergeParity` local/SSH
+cases, eight reference/port merge PTY cases, configuration merge probes and
+SSH `rpc-merge` passing. `internal/session/merge_test.go` additionally checks
+backups, concurrent edits, cancellation, rejection, quoted paths and failure
+between replica replacements. Affected package race tests pass. This does not
+claim every external program, metadata combination or filesystem fault is tested.
 
 ## 8. Intentional differences (approved by plan, pending user sign-off)
 
