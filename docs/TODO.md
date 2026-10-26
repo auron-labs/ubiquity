@@ -11,8 +11,8 @@ The refreshed baseline has **360 passing / 92 failing leaf checks**
 preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
 unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
 input, core terminal interaction, colors, diffs, profile selection, sorting and
-matching selectors, the latest full run has **868 passing / 55 failing checks**
-(`parity-results/run-w1ce00wu/`).
+matching selectors and terminal job control, the latest full run has
+**880 passing / 55 failing checks** (`parity-results/run-jwzxw73n/`).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -114,7 +114,9 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Implement dynamic text-UI matching selectors, predicate-stack commands,
   bulk actions and filtered listings; verify filesystem and archive results
   through local/SSH CLIs and both real-terminal input modes.
-- [ ] Complete permanent ignores and suspend/resume behavior.
+- [x] Restore normal terminal settings on suspend and immediate input on
+  continue, including repeated stops, profile selection and pager ownership.
+- [ ] Complete permanent ignore commands and persistence.
 - [ ] Add focused source-derived cases where probes miss meaningful behavior.
   Update the Pkl schema and regenerate bindings if profile fields change.
 - [ ] Verify each behavior with focused tests and finish with the full parity
