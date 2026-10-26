@@ -141,6 +141,12 @@ func verifyInfo(dst replica.Target, abs string, current, want *scan.Info) error 
 		current.Link != want.Link {
 		return fmt.Errorf("the file %s has been modified during synchronization", abs)
 	}
+	if current.Typ != core.Symlink &&
+		((current.Desc.Perm^want.Desc.Perm)&want.PermMask != 0 ||
+			want.Desc.Uid >= 0 && current.Desc.Uid != want.Desc.Uid ||
+			want.Desc.Gid >= 0 && current.Desc.Gid != want.Desc.Gid) {
+		return fmt.Errorf("properties of %s changed during synchronization", abs)
+	}
 	if want.Typ == core.File {
 		if want.Fp == core.ZeroFp {
 			return fmt.Errorf("missing detected destination fingerprint: %s", abs)

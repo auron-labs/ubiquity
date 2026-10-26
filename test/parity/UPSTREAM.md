@@ -109,6 +109,14 @@ normalized byte wildcards and long multibyte staging names. Restart steps
 check that archives preserve the corresponding names and link targets.
 The lane is Linux; it does not establish macOS Unicode-sensitive behavior.
 
+`TestImmutablePaths` checks parent-directory matching, `immutablenot`, direct
+file scopes, additions/deletions, archived symlink and subtree suppression,
+archive reloads, preference removal and destructive revalidation. All cases
+run through both local and SSH CLIs. The scanner unit regression additionally
+counts hashes to establish that archived immutable contents are not read.
+Destructive cases include changed permissions and selected timestamps;
+unsynchronized timestamp changes remain deletable when content is unchanged.
+
 `TestRepeatParity` verifies a second sync in a running process.
 `TestPortDaemonConfig` exercises the executable with the port's `daemon`,
 `watchBackend`, and `watchScanInterval` settings. These extensions have no upstream

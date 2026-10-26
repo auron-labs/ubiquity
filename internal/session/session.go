@@ -52,6 +52,7 @@ type Settings struct {
 	PS                                                 scan.PropsSync
 	Matcher                                            *pred.Matcher // ignore/ignorenot combined
 	IgnoreNot                                          *pred.Matcher
+	Immutable, ImmutableNot                            *pred.Matcher
 	Follow                                             *pred.Matcher
 	Atomic                                             *pred.Matcher
 	Merge                                              *pred.Matcher
@@ -222,7 +223,11 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	}{
 		{prof.Backup, &s.Backup}, {prof.Backupnot, &s.BackupNot},
 		{prof.Backupcurr, &s.BackupCurrent}, {prof.Backupcurrnot, &s.BackupCurrentNot},
+		{prof.Immutable, &s.Immutable}, {prof.Immutablenot, &s.ImmutableNot},
 	} {
+		if len(entry.specs) == 0 {
+			continue
+		}
 		if *entry.dst, err = pred.NewMatcher(entry.specs, ic, latin1); err != nil {
 			return nil, err
 		}
@@ -365,6 +370,8 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	}
 	opt.Ignore = s.Matcher
 	opt.IgnoreNot = s.IgnoreNot
+	opt.Immutable = s.Immutable
+	opt.ImmutableNot = s.ImmutableNot
 	opt.LinksOff = s.LinksOff
 	opt.Follow = s.Follow
 	// Raw specs ride along so remote scans recompile identical matchers.
