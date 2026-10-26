@@ -81,6 +81,7 @@ const (
 // Content is one replica's new state at a path inside an UpdateItem
 // (Common.updateContent).
 type Content struct {
+	Pseudo   bool // Fp identifies path/length, not verified file contents
 	Typ      Type
 	Desc     Props       // current props (File/Dir); dummy for Symlink/Absent
 	Change   ChangeKind  // files only

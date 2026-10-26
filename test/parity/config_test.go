@@ -84,7 +84,7 @@ var configInputs = map[string][][]string{
 }
 
 func init() {
-	for _, name := range strings.Fields(`confirmbigdel ignoreinodenumbers ignorearchives ignorelocks showarchive watch times owner group numericids xattrs acl fat rsync xferbycopying copyonconflict backups addversionno stream halfduplex killserver auto batch silent terse contactquietly sortbysize sortnewfirst confirmmerge log debugtimes timers`) {
+	for _, name := range strings.Fields(`confirmbigdel ignoreinodenumbers ignorearchives ignorelocks showarchive watch times owner group numericids xattrs acl fat rsync xferbycopying copyonconflict backups addversionno stream halfduplex killserver auto batch silent terse contactquietly sortbysize sortnewfirst confirmmerge log debugtimes timers fastercheckUNSAFE`) {
 		configInputs[name] = [][]string{{"-" + name + "=true"}, {"-" + name + "=false"}}
 	}
 }

@@ -184,7 +184,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 			if !immutablePath(p) {
 				continue
 			}
-			inf := &Info{Typ: entry.Typ, Desc: entry.Desc, Fp: entry.Fp, Link: entry.Link, PermMask: ps.PermMask}
+			inf := &Info{Typ: entry.Typ, Desc: entry.Desc, Fp: entry.Fp, Pseudo: entry.Pseudo, Link: entry.Link, PermMask: ps.PermMask}
 			if ps.Xattrs && entry.Desc.Xattrs != "" {
 				policy := opt.Xattrs.Specs
 				inf.XattrPolicy = &policy
@@ -308,9 +308,9 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 		}
 		if inf != nil && inf.Typ == core.File {
 			if ui := r.Updates[p]; ui != nil && ui.Kind != core.UIError {
-				inf.Fp = ui.New.Fp
+				inf.Fp, inf.Pseudo = ui.New.Fp, ui.New.Pseudo
 			} else if archE != nil {
-				inf.Fp = archE.Fp
+				inf.Fp, inf.Pseudo = archE.Fp, archE.Pseudo
 			}
 		}
 	}
@@ -388,11 +388,15 @@ func newContent(root, rel string, inf *Info, opt *Options) (core.Content, error)
 	c := core.Content{Typ: inf.Typ, Desc: inf.Desc, LinkText: inf.Link}
 	switch inf.Typ {
 	case core.File:
-		fp, err := fingerprintFor(opt, filepath.Join(root, filepath.FromSlash(rel)))
-		if err != nil {
-			return c, err
+		if opt.UnsafeNewFiles {
+			c.Fp, c.Pseudo = core.PseudoFingerprint(rel, inf.Desc.Size), true
+		} else {
+			fp, err := fingerprintFor(opt, filepath.Join(root, filepath.FromSlash(rel)))
+			if err != nil {
+				return c, err
+			}
+			c.Fp = fp
 		}
-		c.Fp = fp
 		c.Change = core.ContentsUpdated
 		c.Stamp, c.StampVal = StampFor(inf, opt)
 	case core.Dir:
@@ -473,7 +477,7 @@ func detectFile(root, p string, inf *Info, archE *state.Entry, fastCheck, timesS
 		}
 		return &core.UpdateItem{
 			Kind: core.Updated,
-			New:  core.Content{Typ: core.File, Desc: inf.Desc, Change: core.ContentsSame, Fp: archE.Fp, Stamp: archE.StampKind, StampVal: archE.StampVal},
+			New:  core.Content{Typ: core.File, Desc: inf.Desc, Change: core.ContentsSame, Fp: archE.Fp, Pseudo: archE.Pseudo, Stamp: archE.StampKind, StampVal: archE.StampVal},
 			Prev: core.PrevFile, PrevDesc: archE.Desc, PrevFp: archE.Fp,
 		}, nil
 	}
@@ -483,7 +487,7 @@ func detectFile(root, p string, inf *Info, archE *state.Entry, fastCheck, timesS
 		return &core.UpdateItem{Kind: core.UIError, Err: err.Error()}, nil
 	}
 	newStamp, newStampVal := StampFor(inf, opt)
-	if fp == archE.Fp {
+	if !archE.Pseudo && fp == archE.Fp {
 		// Contents match: props check; archive gets refreshed
 		// time/stamp (update.ml "Contents match" branch).
 		fix := *archE

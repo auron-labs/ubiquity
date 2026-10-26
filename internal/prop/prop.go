@@ -140,7 +140,21 @@ func checkNoUpdates(dst replica.Target, abs string, want *scan.Info, scanOpt *sc
 }
 
 func verifyInfo(dst replica.Target, abs string, current, want *scan.Info) error {
-	if current.Typ != want.Typ || current.Desc.Mtime != want.Desc.Mtime ||
+	if current.Typ != want.Typ {
+		return fmt.Errorf("the file %s has been modified during synchronization", abs)
+	}
+	if want.Typ == core.File && want.Pseudo {
+		// update.ml explainUpdate cannot compare real contents/properties
+		// against an archived pseudo-fingerprint. Read errors still abort.
+		if want.XattrPolicy != nil {
+			if _, err := dst.ReadXattrs(abs, *want.XattrPolicy); err != nil {
+				return err
+			}
+		}
+		_, err := dst.Fingerprint(abs)
+		return err
+	}
+	if current.Desc.Mtime != want.Desc.Mtime ||
 		current.Desc.Size != want.Desc.Size || current.Desc.Inode != want.Desc.Inode ||
 		current.Link != want.Link {
 		return fmt.Errorf("the file %s has been modified during synchronization", abs)
@@ -242,6 +256,9 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 	if err != nil {
 		return nil, err
 	}
+	if srcInfo.Pseudo {
+		expected = got
+	}
 	if got != expected {
 		return nil, fmt.Errorf("transferred content of %s does not match its detected fingerprint", srcAbs)
 	}
@@ -278,6 +295,7 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 		return nil, err
 	}
 	final.Desc.Xattrs, final.XattrPolicy = post.Desc.Xattrs, post.XattrPolicy
+	final.Pseudo, final.Fp = srcInfo.Pseudo, srcInfo.Fp
 	return final, nil
 }
 
@@ -344,6 +362,10 @@ func SetProps(dst replica.Target, dstAbs, path string, src core.Props, o *Option
 	// Only metadata was approved. Never archive newly observed content under
 	// the previous digest, including an edit made while applying properties.
 	if expected != nil && expected.Typ == core.File {
+		if expected.Pseudo {
+			post.Pseudo, post.Fp = true, expected.Fp
+			return post, nil
+		}
 		fp, err := dst.Fingerprint(dstAbs)
 		if err != nil {
 			return nil, err

@@ -35,7 +35,7 @@ combinations. Its compiler matrix belongs to the OCaml implementation.
 | Backups 5, links 1 | `backups-5-directories`, `links-1-directories-and-links` | Directory edits, deletion, type replacement, and backup content |
 | Backups 6 | `backups-6-prefix-suffix` | Explicit backup paths and contents with `$VERSION` substitution |
 | Links 2 | `links-2-dangling-follow` | A dangling followed link does not create a target |
-| Unsafe fast check 1 | `TestUpstreamUnsafeFastcheck` | Same-size first-sync files remain distinct; size-changing and same-size edits and unilateral creation propagate |
+| Unsafe fast check 1 | `TestUpstreamUnsafeFastcheck`, `TestUpstreamSSHUnsafeFastcheck` | Same-size first-sync files remain distinct; size-changing and same-size edits and unilateral creation propagate |
 | Moves/renames 1–5 | `TestUpstreamMoves`, `TestUpstreamSSHMoves` | Rename, move, multi-rename, overwrite, forced reversion, file/directory conflicts, non-renames; exact decision/move counts and selected file identities |
 | RPC update props, replace archive, mkdir/setDirProp, merge | `TestUpstreamSSHScenarios/rpc-*` | Remote metadata changes, deletion, directory permissions, explicit merged contents |
 | RPC transfer append | `rpc-transfer-append`, `TestBuiltinCopyResume` | Large transfer and reuse of a verified 1 MiB + 1 prefix after a failed copy program |
@@ -125,6 +125,15 @@ profile defaults and archive reloads. `rmxattr` removes attributes through the
 real filesystem. Read-only fixture directories are unlocked only after all
 assertions, before disposable-replica cleanup. Unit regressions cover raw name
 bytes, schema-1 migration and concurrent source/destination attribute changes.
+
+`TestUnsafeFastcheck` adds 20 local/SSH checks for the explicit unsafe option:
+enabled/disabled behavior, unchanged pseudo-versions after disabling it,
+conservative updates after touches, copied subtree history, real rehashes of
+archived files, differing sizes and physical spellings, type changes, native
+profile precedence and synchronized metadata comparisons. Unit regressions
+count actual hashes, retain schema-2 xattrs during schema-3 upgrades, preserve
+pseudo markers through metadata updates, reject destination type changes and
+reject transferred bytes that differ from the current source.
 
 `TestRepeatParity` verifies a second sync in a running process.
 `TestPortDaemonConfig` exercises the executable with the port's `daemon`,

@@ -281,7 +281,7 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 		// All remaining cases emit one covering item.
 		switch {
 		case c1.Typ == core.File && c2.Typ == core.File:
-			sameDig := c1.Fp == c2.Fp && c1.Fp != core.ZeroFp
+			sameDig := c1.Fp == c2.Fp && c1.Pseudo == c2.Pseudo && c1.Fp != core.ZeroFp
 			switch {
 			case c1.Change == core.ContentsUpdated && c2.Change == core.ContentsUpdated && sameDig:
 				if opt.PS.Similar(c1.Desc, c2.Desc) {
