@@ -158,7 +158,7 @@ func TestMergeRejectsConcurrentEditsAndCancellation(t *testing.T) {
 				wantRight = "concurrent edit"
 				command += "; printf 'concurrent edit' > " + mergeQuote(filepath.Join(b, "f"))
 			} else if mode == "reject" {
-				s.confirmMerge = func() bool { return false }
+				s.confirmMerge = func() (bool, error) { return false, nil }
 			} else {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithTimeout(ctx, 100*time.Millisecond)

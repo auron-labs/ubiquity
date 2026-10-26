@@ -65,7 +65,7 @@ type Settings struct {
 	Recon                                              *recon.Options
 	Prop                                               *prop.Options
 	mergeOutput                                        io.Writer
-	confirmMerge                                       func() bool
+	confirmMerge                                       func() (bool, error)
 }
 
 // ResolveRoots picks the final root pair and profile name from
@@ -296,10 +296,15 @@ func orderedArchivePath(stateDir, r1, r2 string) string {
 // Run executes one synchronization run; returns the exit code.
 func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	runStart := time.Now()
+	ui := &textInput{reader: bufio.NewReader(os.Stdin), out: out}
+	defer func() {
+		if ui.err != nil {
+			fmt.Fprintln(errw, ui.err)
+		}
+	}()
 	// Resolve each root to a replica.Target (local dir or ssh://
 	// remote server — C-XFER-2).
-	hasRemote := s.R1.Kind == replica.SSHKind || s.R2.Kind == replica.SSHKind
-	if hasRemote && !s.Silent && !s.Prof.Contactquietly {
+	if !s.Silent && !s.Prof.Contactquietly {
 		fmt.Fprintln(out, "Contacting server")
 	}
 	ssho := replica.SSHOptions{
@@ -363,9 +368,6 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	t1.TempCleanup()
 	t2.TempCleanup()
 
-	if !s.Silent {
-		fmt.Fprintln(out, "Reconciling changes")
-	}
 	scanStart := time.Now()
 	opt := &scan.Options{
 		IgnoreInodeNumbers: s.Prof.Ignoreinodenumbers,
@@ -398,11 +400,12 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	propSettings := *s
 	propSettings.Prop = &propOpts
 	propSettings.mergeOutput = out
-	propSettings.confirmMerge = func() bool {
+	propSettings.confirmMerge = func() (bool, error) {
 		if s.Batch || !s.Prof.Confirmmerge {
-			return true
+			return true, nil
 		}
-		return confirm(errw, out, "Commit results of merge?")
+		accepted := ui.ask("Commit results of merge? [y/n] ", "yg", "n", "")
+		return accepted, ui.err
 	}
 
 	arch1, err := arch.Load(1)
@@ -417,6 +420,23 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	}
 	if s.Prof.Ignorearchives {
 		arch1, arch2 = map[string]*state.Entry{}, map[string]*state.Entry{}
+	} else if len(arch1) == 0 && len(arch2) == 0 {
+		initialized, err := arch.Meta("initialized")
+		if err != nil {
+			fmt.Fprintln(errw, err)
+			return core.ExitFatal
+		}
+		previous, err := arch.RecentRuns(1)
+		if err != nil {
+			fmt.Fprintln(errw, err)
+			return core.ExitFatal
+		}
+		if initialized == "" && len(previous) == 0 {
+			fmt.Fprintln(out, archiveWarning(s.Root1, s.Root2))
+			if !s.Batch && !ui.ask("Press return to continue.[<ret>] ", " y", "nqx", "y") {
+				return core.ExitFatal
+			}
+		}
 	}
 
 	filePair := false
@@ -459,6 +479,9 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 
 	reconOptions := *s.Recon
 	reconOptions.Snapshot1, reconOptions.Snapshot2 = snap1, snap2
+	if !s.Silent {
+		fmt.Fprintln(out, "Reconciling changes")
+	}
 	out_ := recon.Reconcile(det1.Updates, det2.Updates, &reconOptions)
 	items := out_.Items
 	for _, path := range out_.Equal {
@@ -537,7 +560,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 			fmt.Fprintln(errw, "Aborting...")
 			return core.ExitFatal
 		}
-		if !confirm(errw, out, "Do you really want to proceed?") {
+		if !ui.ask("Do you really want to proceed? [y/n] ", "y", "nqx", "n") {
 			return core.ExitFatal
 		}
 	}
@@ -546,7 +569,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	report(out, s, items)
 
 	if len(items) > 0 && !s.Batch {
-		if !confirm(errw, out, "Proceed with propagating updates?") {
+		if !ui.ask("Proceed with propagating updates? [y/n] ", "yg", "nqx", "") {
 			return core.ExitFatal
 		}
 	}
@@ -594,6 +617,9 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	var totalBytes int64
 	for _, it := range items {
 		res := propagateItem(ctx, &propSettings, t1, t2, it, snap1, snap2, arch)
+		if ui.err != nil {
+			return core.ExitFatal
+		}
 		switch {
 		case res.Skipped:
 			skipped++
@@ -639,7 +665,9 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 				}
 			}
 		}
-		return nil
+		_, err := tx.ExecContext(ctx, `INSERT INTO meta(key,value) VALUES('initialized','true')
+		  ON CONFLICT(key) DO UPDATE SET value=excluded.value`)
+		return err
 	})
 	if saveErr != nil {
 		fmt.Fprintln(errw, "saving archive:", saveErr)
@@ -1166,13 +1194,4 @@ func subpathsOrDefault(sp []string) []string {
 		return []string{""}
 	}
 	return sp
-}
-
-// confirm asks a y/n question on interactive runs.
-func confirm(errw, out io.Writer, q string) bool {
-	fmt.Fprintf(out, "%s [y/n] ", q)
-	r := bufio.NewReader(os.Stdin)
-	line, _ := r.ReadString('\n')
-	answer := strings.ToLower(strings.TrimSpace(line))
-	return strings.HasPrefix(answer, "y") || answer == "g"
 }

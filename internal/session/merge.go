@@ -209,8 +209,15 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s.confirmMerge != nil && !s.confirmMerge() {
-		return errors.New("merge command canceled by the user")
+	if s.confirmMerge != nil {
+		accepted, err := s.confirmMerge()
+		if err != nil {
+			cleanup = false
+			return err
+		}
+		if !accepted {
+			return errors.New("merge command canceled by the user")
+		}
 	}
 	var in, out [2]mergeFile
 	for i := range inputs {
