@@ -11,8 +11,9 @@ The refreshed baseline has **360 passing / 92 failing leaf checks**
 preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
 unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
 input, core terminal interaction, colors, diffs, profile selection, sorting and
-matching selectors and terminal job control, the latest full run has
-**880 passing / 55 failing checks** (`parity-results/run-jwzxw73n/`).
+matching selectors, terminal job control and archive identity preferences,
+the latest full run has **922 passing / 51 failing checks**
+(`parity-results/run-9b6ybi86/`).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -117,6 +118,10 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Restore normal terminal settings on suspend and immediate input on
   continue, including repeated stops, profile selection and pager ownership.
 - [ ] Complete permanent ignore commands and persistence.
+- [x] Apply `clientHostName` and `rootalias` to archive identity and reuse,
+  report canonical names with `showarchive`, and preserve legacy database/WAL
+  identity during upgrade. Verify root relocation, reversal and host changes
+  through local/SSH CLIs, including Pkl defaults and explicit empty values.
 - [ ] Add focused source-derived cases where probes miss meaningful behavior.
   Update the Pkl schema and regenerate bindings if profile fields change.
 - [ ] Verify each behavior with focused tests and finish with the full parity

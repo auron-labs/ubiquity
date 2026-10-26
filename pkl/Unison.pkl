@@ -261,9 +261,9 @@ halfduplex: Boolean = false
 /// Kill the remote server when done (vs leaving it for reuse).
 killserver: Boolean = false
 
-/// Client host name sent to the server ("" = UNISONLOCALHOSTNAME env or
-/// gethostname()).
-clientHostName: String = ""
+/// Canonical client host name used for archive identity. The loader supplies
+/// UNISONLOCALHOSTNAME or gethostname(); an explicit value overrides it.
+clientHostName: String = read?("prop:unison.localCanonicalHostName") ?? read?("env:UNISONLOCALHOSTNAME") ?? ""
 
 // ---- UI -----------------------------------------------------------------------
 

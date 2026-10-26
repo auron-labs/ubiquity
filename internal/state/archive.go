@@ -19,6 +19,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/url"
 
 	_ "modernc.org/sqlite"
 
@@ -291,7 +292,7 @@ func (a *Archive) RecentRuns(n int) ([]map[string]int64, error) {
 }
 
 // BindRoots maps this run's display order onto the archive's stable replicas.
-func (a *Archive) BindRoots(root1, root2 string) error {
+func (a *Archive) BindRoots(root1, root2 string, legacy ...string) error {
 	var stored1, stored2 string
 	err := a.Tx(context.Background(), func(tx *sql.Tx) error {
 		for i, key := range []string{"root1", "root2"} {
@@ -314,6 +315,18 @@ func (a *Archive) BindRoots(root1, root2 string) error {
 			}
 			stored1, stored2 = root1, root2
 		}
+		if len(legacy) == 2 && (stored1 == legacy[0] && stored2 == legacy[1] || stored1 == legacy[1] && stored2 == legacy[0]) {
+			new1, new2 := root1, root2
+			if stored1 != legacy[0] {
+				new1, new2 = root2, root1
+			}
+			for key, value := range map[string]string{"root1": new1, "root2": new2} {
+				if _, err := tx.Exec(`UPDATE meta SET value=? WHERE key=?`, value, key); err != nil {
+					return err
+				}
+			}
+			stored1, stored2 = new1, new2
+		}
 		if !(stored1 == root1 && stored2 == root2 || stored1 == root2 && stored2 == root1) {
 			return fmt.Errorf("archive belongs to different roots: %q and %q", stored1, stored2)
 		}
@@ -323,6 +336,32 @@ func (a *Archive) BindRoots(root1, root2 string) error {
 		a.swapReplicas = stored1 != root1
 	}
 	return err
+}
+
+func ReadRoots(path string) (string, string, error) {
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: path}).String()+"?mode=ro")
+	if err != nil {
+		return "", "", err
+	}
+	defer db.Close()
+	var roots [2]string
+	rows, err := db.Query(`SELECT key,value FROM meta WHERE key IN ('root1','root2')`)
+	if err != nil {
+		return "", "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			return "", "", err
+		}
+		if key == "root1" {
+			roots[0] = value
+		} else {
+			roots[1] = value
+		}
+	}
+	return roots[0], roots[1], rows.Err()
 }
 func (a *Archive) replica(side int) int {
 	if a.swapReplicas {

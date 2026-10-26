@@ -29,6 +29,36 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Canonical archive identity preferences — 2026-10-26
+
+Full comparison: **922 passing / 51 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-9b6ybi86/{report.json,report.md,events.jsonl,runner.log}`.
+Four failures from `run-jwzxw73n` are resolved: local/SSH `clientHostName`,
+local `rootalias` and enabled `showarchive`. There are no new failures;
+remaining groups are configuration 9 and moves 42.
+
+All 38 added comparisons pass. `TestArchiveIdentityPreferences` checks
+new/aliased client hostnames, empty CLI/profile overrides, Pkl default
+resolution, last-alias precedence, relocated roots and reversed root order
+through both engines over local/SSH transport (32). It checks deletion
+history and canonical names/hashes, so diagnostic text alone cannot pass.
+`TestArchiveAliasValidation` checks three malformed rule forms locally and
+over SSH (6). Host tests check separation/reuse of history, stable replica
+orientation during legacy upgrade, an already-open database observing
+updates through the new name, and a shared WAL for symlink/real filenames.
+See C-CLI-18. Automatic legacy lookup uses the invocation's original
+physical root strings; archives that were already relocated before their
+first upgrade are not qualified by these migration checks.
+
+Host units, race checks for session/state/replica/server/daemon, vet and
+Python report tests pass. The Pkl schema was updated and Go bindings
+regenerated with pinned pkl.golang 0.14.0. All 150 compared source/harness
+files match the image (`source-fingerprint.json`). Runtime networking is
+disabled except real loopback SSH; optional Watchman-rs was not requested.
+Protocol 0.4.0 requires updated Go peers to obtain canonical server identity.
+Native non-Linux archive migration is not established by this container.
+
 ## Terminal suspend/resume — 2026-10-26
 
 Full comparison: **880 passing / 55 failing leaf checks**, zero skips or

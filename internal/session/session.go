@@ -298,9 +298,12 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	return s, nil
 }
 
-// ArchivePath derives the per-root-pair DB name (replaces Unison's
-// ar<hash> files; keyed by canonical root pair).
+// ArchivePath locates the archive for a default-host local root pair.
+// Run resolves remote identities and preference overrides after connecting.
 func ArchivePath(stateDir, r1, r2 string) string {
+	p1, p2 := r1, r2
+	r1 = replica.ArchiveRootName(replica.CanonicalHostName(), r1)
+	r2 = replica.ArchiveRootName(replica.CanonicalHostName(), r2)
 	if r2 < r1 {
 		r1, r2 = r2, r1
 	}
@@ -310,7 +313,11 @@ func ArchivePath(stateDir, r1, r2 string) string {
 	if _, err := os.Stat(canonical); err == nil {
 		return canonical
 	}
-	legacy := orderedArchivePath(stateDir, r2, r1)
+	legacy := orderedArchivePath(stateDir, p1, p2)
+	if _, err := os.Stat(legacy); err == nil {
+		return legacy
+	}
+	legacy = orderedArchivePath(stateDir, p2, p1)
 	if _, err := os.Stat(legacy); err == nil {
 		return legacy
 	}
@@ -376,18 +383,19 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		}
 	}
 
-	// Older builds could create independent histories for opposite root
-	// orders. Neither database is safe to prefer silently when both exist.
-	forward, reverse := orderedArchivePath(s.StateDir, s.Root1, s.Root2), orderedArchivePath(s.StateDir, s.Root2, s.Root1)
-	if forward != reverse {
-		_, firstErr := os.Stat(forward)
-		_, secondErr := os.Stat(reverse)
-		if firstErr == nil && secondErr == nil {
-			fmt.Fprintf(errw, "two archives exist for this root pair: %s and %s; refusing to choose synchronization history; preserve both and resolve the duplicate archives before retrying\n", forward, reverse)
-			return core.ExitFatal
-		}
+	names, err := archiveIdentities(s, t1, t2)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
 	}
-	archPath := ArchivePath(s.StateDir, s.Root1, s.Root2)
+	if s.Prof.Showarchive {
+		showArchiveNames(out, names)
+	}
+	archPath, err := identityArchivePath(s, names)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
+	}
 	if err := os.MkdirAll(filepath.Dir(archPath), 0o755); err != nil {
 		fmt.Fprintln(errw, err)
 		return core.ExitFatal
@@ -398,7 +406,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		return core.ExitFatal
 	}
 	defer arch.Close()
-	if err := arch.BindRoots(s.Root1, s.Root2); err != nil {
+	if err := arch.BindRoots(names[0], names[1], s.Root1, s.Root2); err != nil {
 		fmt.Fprintln(errw, err)
 		return core.ExitFatal
 	}

@@ -13,8 +13,11 @@ func TestDuplicateOrderedArchivesFailBeforeChangingFiles(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	first, second := orderedArchivePath(st, a, b), orderedArchivePath(st, b, a)
-	data, err := os.ReadFile(first)
+	data, err := os.ReadFile(ArchivePath(st, a, b))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(first, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(second, data, 0600); err != nil {

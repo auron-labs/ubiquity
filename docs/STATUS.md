@@ -16,6 +16,20 @@
 
 ## In progress
 
+- **2026-10-26 canonical archive identities**: `clientHostName` and
+  `rootalias` now control archive reuse and stable replica orientation;
+  `showarchive` reports canonical names and upstream diagnostic hashes.
+  SSH supplies the server's own hostname/resolved root using protocol 0.4.0.
+  Pkl and compiled defaults preserve explicit empty hostname overrides;
+  bindings were regenerated. Legacy archives upgrade through symlinks that
+  retain the original database/WAL files. Full comparison: **922 passing /
+  51 failing checks**, zero skips/incomplete checks and no new failures
+  (`parity-results/run-9b6ybi86/`). Four existing configuration failures are
+  resolved; all 38 added comparisons pass. All 150 compared source/harness
+  files match the image. Host units, affected race checks, vet and Python
+  tests pass. Remaining failures: configuration 9, moves 42. Permanent
+  ignores, remaining preferences, moves and scope decisions are unfinished.
+
 - **2026-10-26 terminal suspend/resume**: immediate-input mode restores
   saved terminal settings before stopping with `SIGTSTP`, rearms handling
   and resumes immediate input on `SIGCONT`, and preserves pager ownership.

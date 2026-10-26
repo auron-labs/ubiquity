@@ -17,6 +17,7 @@ import (
 	"github.com/apple/pkl-go/pkl"
 
 	"github.com/aaronflorey/unison-rs/internal/prefs/tristate"
+	"github.com/aaronflorey/unison-rs/internal/replica"
 )
 
 // CliOverrides holds raw values collected from the command line:
@@ -69,7 +70,12 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 	}
 	path := ProfilePath(stateDir, profile)
 	if _, err := os.Stat(path); err == nil {
-		evaluator, err := pkl.NewEvaluator(ctx, pkl.PreconfiguredOptions)
+		evaluator, err := pkl.NewEvaluator(ctx, pkl.PreconfiguredOptions, func(opts *pkl.EvaluatorOptions) {
+			if opts.Properties == nil {
+				opts.Properties = map[string]string{}
+			}
+			opts.Properties["unison.localCanonicalHostName"] = replica.CanonicalHostName()
+		})
 		if err != nil {
 			return nil, fmt.Errorf("pkl evaluator: %w", err)
 		}
@@ -105,7 +111,8 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 // keep in sync with pkl/Unison.pkl.
 func DefaultProfile() Profile {
 	return Profile{
-		Roots: []string{}, Path: []string{},
+		ClientHostName: replica.CanonicalHostName(),
+		Roots:          []string{}, Path: []string{},
 		Fastcheck: "default", Ignorecase: "default", Unicode: "default",
 		Links: "default", Rsrc: "default", Dumbtty: "default", Color: "default",
 		Confirmbigdel: true, Perms: 0o1777,

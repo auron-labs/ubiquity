@@ -93,7 +93,11 @@ func (s *srv) handle(req *replica.WireRequest) {
 			s.replyErr(req.ID, fmt.Errorf("incompatible client protocol %q; expected %q", req.Version, version))
 			return
 		}
-		s.replyOK(req.ID, &replica.WireResult{Version: version})
+		root := req.Root
+		if resolved, err := filepath.EvalSymlinks(root); err == nil {
+			root = resolved
+		}
+		s.replyOK(req.ID, &replica.WireResult{Version: version, ArchiveRoot: replica.ArchiveRootName(replica.CanonicalHostName(), root)})
 
 	case "scan":
 		opts, err := replica.ScanOptsFromWire(req.Opts)

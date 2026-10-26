@@ -1,0 +1,43 @@
+package state
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestArchiveSymlinkUsesSameWAL(t *testing.T) {
+	dir := t.TempDir()
+	real, alias := filepath.Join(dir, "original.db"), filepath.Join(dir, "identity.db")
+	a, err := Open(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if err := os.Symlink(filepath.Base(real), alias); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(alias)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if err := a.SetMeta("symlink-test", "first"); err != nil {
+		t.Fatal(err)
+	}
+	if value, err := b.Meta("symlink-test"); err != nil || value != "first" {
+		t.Fatalf("alias read=%q %v", value, err)
+	}
+	if err := b.SetMeta("symlink-test", "second"); err != nil {
+		t.Fatal(err)
+	}
+	if value, err := a.Meta("symlink-test"); err != nil || value != "second" {
+		t.Fatalf("original read=%q %v", value, err)
+	}
+	if _, err := os.Stat(real + "-wal"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(alias + "-wal"); !os.IsNotExist(err) {
+		t.Fatalf("independent alias WAL: %v", err)
+	}
+}

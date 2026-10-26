@@ -191,6 +191,31 @@ Line-input mode leaves normal terminal job control in place. Target:
 stopping because Go's installed `SIGTSTP` handler ignores it after
 `signal.Reset`; restore the Go handler before accepting the next suspension.
 
+**C-CLI-18** (P1) Archive identities use `//host/absolute-path`. The
+client host defaults to `UNISONLOCALHOSTNAME` (including an empty value),
+otherwise `gethostname()`. `clientHostName` overrides only local roots;
+an explicit empty value is an override. SSH uses the server's own hostname
+and symlink-resolved root, independently of the connection hostname/user/port
+(`os.ml:24-41`). Pkl receives the computed default as an evaluator property;
+profile and CLI values still override it.
+
+Every `rootalias` rule must contain exactly one literal ` -> ` separator.
+Trim each side, compare the complete canonical name, and apply one replacement
+without chaining. The last CLI/profile entry wins for duplicate left sides.
+The resulting names identify the archive pair and stable replica orientation.
+`showarchive` (alias `showArchiveName`) prints each root's name, the sorted
+comma-separated pair and pinned upstream format 23, with their MD5 diagnostic
+hash (`update.ml:159-244`). SQLite filenames remain the D-2 format below.
+
+Legacy Go archives without host identities adopt the first successful run's
+canonical identities. Retain their database/WAL paths and create a canonical
+filename symlink to the existing file; SQLite resolves it to the same WAL.
+Bind upgraded names transactionally without changing replica orientation.
+Reject distinct matching histories and dangling/corrupt selected archives
+before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
+replica/server handshake. Protocol 0.4.0 requires peers that supply the server's
+canonical identity; older peers fail negotiation.
+
 ## 2. Update detection (scan)
 
 **C-DET-1** (P0) The archive stores per path: file → {props, fingerprint,
@@ -422,7 +447,7 @@ Attribute names and values are binary-safe, including empty values.
 - The port stores deterministic selected attribute sets introduced in SQLite
   schema 2. Current schema 3 also records pseudo-fingerprint provenance;
   schema-1/2 upgrades are transactional and retain existing entries and xattrs.
-  SSH protocol 0.3.0 carries these
+  SSH protocol 0.4.0 carries these
   values and their selection policy; older peers fail negotiation.
 
 The pinned Linux build's separate `acl` interface reports native ACLs
@@ -463,7 +488,7 @@ The Go tables are generated from hash-pinned upstream sources with
 `python3 scripts/generate_unicode.py | gofmt`; normal runtime use needs
 neither the reference checkout nor OCaml. The port's SSH protocol preserves
 arbitrary POSIX filename and symlink-target bytes using escaped strings,
-including its reserved prefix. Protocol version 0.3.0 requires matching
+including its reserved prefix. Protocol version 0.4.0 requires matching
 client/server versions before synchronization.
 
 ## 7. Transfers / remote (later slices)
