@@ -1085,9 +1085,6 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 
 // report prints the reconcile listing (Unison text-UI format).
 func report(w io.Writer, s *Settings, items []core.ReconItem) {
-	if s.Silent {
-		return
-	}
 	synced := 0
 	skipped := 0
 	var bytesL, bytesR int64
@@ -1095,6 +1092,9 @@ func report(w io.Writer, s *Settings, items []core.ReconItem) {
 		if it.Problem != "" {
 			fmt.Fprintf(w, "  error: %s: %s\n", it.Path, it.Problem)
 			skipped++
+			continue
+		}
+		if s.Silent && it.Direction != core.Conflict {
 			continue
 		}
 		left, arrow, right := it.Rc1, "     ", it.Rc2
@@ -1118,7 +1118,9 @@ func report(w io.Writer, s *Settings, items []core.ReconItem) {
 		_ = bytesL
 		_ = bytesR
 	}
-	fmt.Fprintf(w, "\n%d items will be synced, %d skipped\n", synced, skipped)
+	if !s.Silent {
+		fmt.Fprintf(w, "\n%d items will be synced, %d skipped\n", synced, skipped)
+	}
 }
 
 // statusWord renders the replica status column like Unison's listing.
