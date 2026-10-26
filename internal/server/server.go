@@ -127,6 +127,13 @@ func (s *srv) handle(req *replica.WireRequest) {
 			return
 		}
 		s.replyOK(req.ID, &replica.WireResult{Fp: fmt.Sprintf("%x", fp[:])})
+	case "fingerprintPrefix":
+		fp, err := s.local.FingerprintPrefix(req.Path, req.Offset)
+		if err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		s.replyOK(req.ID, &replica.WireResult{Fp: fmt.Sprintf("%x", fp[:])})
 
 	case "readFile":
 		s.serveReadFile(req)
@@ -190,7 +197,7 @@ func (s *srv) handle(req *replica.WireRequest) {
 
 // serveReadFile streams a file as {data,more} frames of <=256KiB.
 func (s *srv) serveReadFile(req *replica.WireRequest) {
-	f, err := s.local.ReadFile(req.Path)
+	f, err := s.local.ReadFileAt(req.Path, req.Offset)
 	if err != nil {
 		s.replyErr(req.ID, err)
 		return
@@ -225,7 +232,14 @@ func (s *srv) serveReadFile(req *replica.WireRequest) {
 // frame that started the op is req; following frames are read here.
 func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 	tmp := replica.TempName(first.Scope, first.Dst)
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	var f *os.File
+	var err error
+	if first.Resume {
+		local := &replica.Local{RootPath: first.Scope}
+		f, tmp, err = local.OpenPartial(first.Dst, first.Offset)
+	} else {
+		f, err = os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	}
 	if err != nil {
 		// Drain remaining frames best-effort, then report.
 		s.drainWriteTemp(first)
@@ -235,7 +249,9 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 	req := first
 	fail := func(err error) {
 		f.Close()
-		os.Remove(tmp)
+		if !first.Resume {
+			os.Remove(tmp)
+		}
 		s.replyErr(first.ID, err)
 	}
 	for {
@@ -268,8 +284,14 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 		}
 		req = &nxt
 	}
+	if err := f.Sync(); err != nil {
+		fail(err)
+		return
+	}
 	if err := f.Close(); err != nil {
-		os.Remove(tmp)
+		if !first.Resume {
+			os.Remove(tmp)
+		}
 		s.replyErr(first.ID, err)
 		return
 	}

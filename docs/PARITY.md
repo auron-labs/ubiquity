@@ -29,6 +29,35 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Interrupted-transfer recovery — 2026-10-26
+
+`python3 scripts/parity.py` after the final production change produced **402
+passing / 86 failing leaf checks**, zero skipped or incomplete. Evidence:
+`parity-results/run-q050e3_h/{report.json,report.md,events.jsonl,runner.log}`;
+`verification-snapshot.json` records source/harness/unit fingerprints and the
+tested image ID. Same pinned reference, disposable state, unprivileged Linux
+and real loopback SSH as the baseline; Watchman-rs was not requested.
+
+Exactly `TestExternalCopyResume/ssh/port` and `TestBuiltinCopyResume/ssh/port`
+are resolved relative to the merge slice. Their reference cases and local
+external-program bypass also pass. All other failures are unchanged:
+configuration 35, terminal 6, moves 42, other upstream 2, unsafe fastcheck 1.
+The earlier recovery comparison (`run-6loz186e/`) has the same counts; the
+final comparison additionally includes collision-free long-basename staging.
+
+Affected propagation/replica/server/session race tests pass, including exact
+offset reuse, complete-file reuse, invalid/short prefixes, interrupted writes,
+wrong append lengths, symlinks and long names. A further host-only regression
+added after the parity build proves a zero-exit external program with correct
+length but wrong bytes cannot replace the destination, and a built-in retry
+recovers that corrupt staging file (`prop-final-race.log`); production and
+parity harness sources did not change. The broader race suite passed before
+the final name-hash adjustment and explicitly recorded the same four optional
+host SSH/Watchman skips as above; affected packages were rerun after it.
+Logs are retained in the final evidence directory. `go vet ./...` and
+`git diff --check` passed. No universal transport-failure or cross-version
+staging/wire compatibility claim is made.
+
 ## Merge-command integration — 2026-10-26
 
 Final slice comparison: `python3 scripts/parity.py` produced **400 passing /

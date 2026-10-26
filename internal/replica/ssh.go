@@ -300,7 +300,19 @@ func (s *SSH) Lstat(abs string) (*scan.Info, error) {
 
 // Fingerprint hashes a remote file's contents (computed server-side).
 func (s *SSH) Fingerprint(abs string) (core.Fingerprint, error) {
-	res, err := s.rpc("fingerprint", func(req *WireRequest) { req.Path = abs })
+	return s.fingerprint(abs, 0, false)
+}
+
+func (s *SSH) FingerprintPrefix(abs string, length int64) (core.Fingerprint, error) {
+	return s.fingerprint(abs, length, true)
+}
+
+func (s *SSH) fingerprint(abs string, length int64, prefix bool) (core.Fingerprint, error) {
+	op := "fingerprint"
+	if prefix {
+		op = "fingerprintPrefix"
+	}
+	res, err := s.rpc(op, func(req *WireRequest) { req.Path, req.Offset = abs, length })
 	if err != nil {
 		return core.ZeroFp, err
 	}
@@ -379,9 +391,13 @@ func (r *sshReader) Close() error {
 // ReadFile streams a remote file; the mutex is held by the returned
 // reader until it is drained or closed.
 func (s *SSH) ReadFile(abs string) (io.ReadCloser, error) {
+	return s.ReadFileAt(abs, 0)
+}
+
+func (s *SSH) ReadFileAt(abs string, offset int64) (io.ReadCloser, error) {
 	s.mu.Lock()
 	s.nextID++
-	req := &WireRequest{ID: s.nextID, Op: "readFile", Path: abs}
+	req := &WireRequest{ID: s.nextID, Op: "readFile", Path: abs, Offset: offset}
 	if err := s.send(req); err != nil {
 		s.mu.Unlock()
 		return nil, err
@@ -413,6 +429,18 @@ func (s *SSH) ReadFile(abs string) (io.ReadCloser, error) {
 
 // WriteTemp streams data into a remote temp file next to dstAbs.
 func (s *SSH) WriteTemp(dstAbs string, data io.Reader) (string, error) {
+	return s.writeTemp(dstAbs, 0, false, data)
+}
+
+func (s *SSH) WritePartial(dstAbs string, offset int64, data io.Reader) (string, error) {
+	tmp, err := s.writeTemp(dstAbs, offset, true, data)
+	if err != nil {
+		return PartialName(s.Canon(), dstAbs), err
+	}
+	return tmp, nil
+}
+
+func (s *SSH) writeTemp(dstAbs string, offset int64, resume bool, data io.Reader) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.nextID++
@@ -423,7 +451,7 @@ func (s *SSH) WriteTemp(dstAbs string, data io.Reader) (string, error) {
 	for {
 		n, rerr := data.Read(buf)
 		if n > 0 {
-			req := &WireRequest{ID: id, Op: "writeTemp", Dst: dstAbs, Scope: s.canon,
+			req := &WireRequest{ID: id, Op: "writeTemp", Dst: dstAbs, Scope: s.canon, Resume: resume, Offset: offset,
 				Data: base64.StdEncoding.EncodeToString(buf[:n]), More: true}
 			if err := s.send(req); err != nil {
 				return "", err
@@ -438,7 +466,7 @@ func (s *SSH) WriteTemp(dstAbs string, data io.Reader) (string, error) {
 			break
 		}
 	}
-	last := &WireRequest{ID: id, Op: "writeTemp", Dst: dstAbs, Scope: s.canon}
+	last := &WireRequest{ID: id, Op: "writeTemp", Dst: dstAbs, Scope: s.canon, Resume: resume, Offset: offset}
 	if failed {
 		last.Abort = true
 	}

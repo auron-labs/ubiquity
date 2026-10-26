@@ -217,6 +217,40 @@ case.ml)
 ## 7. Transfers / remote (later slices)
 
 **C-XFER-1** (P1) `rsync` pref: file data via installed `rsync`.
+
+Interrupted-transfer subcontracts (v2.53.8 `src/copy.ml:144–204,
+973–1019,1044–1078,1121–1158,1275–1320`):
+
+- **C-XFER-1.1**: Local copies bypass `copyprog` and `copyprogrest`.
+  A remote full copy uses `copyprog` when nonempty, the threshold is
+  nonnegative, and the source has at least `max(1, threshold * 1000)` bytes.
+  Updating an existing regular file uses the built-in path; explicit full
+  copies, including merge inputs/results, retain full-copy semantics.
+  Nonempty retained staging files select `copyprogrest`. Program arguments
+  are split on whitespace, followed by the source and destination specs;
+  remote specs use `[user@]host:absolute-path` (IPv6 hosts are bracketed).
+  Like the reference, external copy specs omit the SSH port. The resulting
+  length and fingerprint determine success, including after a nonzero exit.
+- **C-XFER-1.2**: Preserve interrupted remote staging data across processes.
+  A complete file matching the approved fingerprint needs no retransmission.
+  The built-in transfer reuses a prefix only when it is at least 1 MiB,
+  shorter than the source, and independently hashed prefix contents agree.
+  Resume at that offset; discard invalid/short prefixes and transfer afresh.
+  Recheck the complete staging and source fingerprints, apply properties,
+  revalidate the live destination and replace it before updating archives.
+  Successful replacement removes the staging name. Partial writes refuse
+  symlinks and changed prefix lengths; ordinary temporary-file writes remain
+  exclusive and retain their previous failure cleanup behavior.
+
+Target: `internal/prop/resume.go`, `replica.PartialName`, local partial/range
+operations in `internal/replica/partial.go`, and the SSH/server range and
+retained-write operations. Stable names include both root and complete
+destination-path hashes, including when long basenames are truncated.
+`TestExternalCopyResume` and `TestBuiltinCopyResume` exercise both real CLIs;
+focused propagation, replica and server tests inject invalid prefixes,
+incomplete programs, write interruption, symlink staging and wrong offsets.
+This does not establish every transport failure or cross-version staging format.
+
 **C-XFER-2** (P1) Remote roots `ssh://` spawn the same binary via
 `-server` over OpenSSH pipes (system `sshcmd`, `sshargs`, `servercmd`,
 `addversionno`). Socket mode out of scope. IMPLEMENTED with a new
