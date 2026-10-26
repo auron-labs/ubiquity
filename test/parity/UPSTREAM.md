@@ -101,6 +101,14 @@ explicit overrides. `TestProfileParity` and `TestProfileSSHParity` load native
 `.prf` and Pkl files. They verify list append behavior and CLI overrides for
 direction and deletion protection.
 
+`TestUnicodeFilenames` derives local/SSH cases from `case.ml`, `unicode.ml`
+and the byte-oriented `ubase/rx.ml`: canonical-equivalent names, pinned
+supplementary and sharp-s mappings, new-subtree composition, raw Latin-1
+names and symlink targets, reserved wire-prefix literals, invalid Unicode,
+normalized byte wildcards and long multibyte staging names. Restart steps
+check that archives preserve the corresponding names and link targets.
+The lane is Linux; it does not establish macOS Unicode-sensitive behavior.
+
 `TestRepeatParity` verifies a second sync in a running process.
 `TestPortDaemonConfig` exercises the executable with the port's `daemon`,
 `watchBackend`, and `watchScanInterval` settings. These extensions have no upstream

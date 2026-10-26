@@ -78,7 +78,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 		// ignored paths, are preserved untouched (update.ml:1947:
 		// ignored paths keep their archive entries).
 		for _, sp := range subpaths {
-			if core.UnderFold(p, sp, opt.IgnoreCase) {
+			if core.UnderFold(p, sp, opt.IgnoreCase, opt.Latin1) {
 				if ignoredPath(opt, p) {
 					return false
 				}
@@ -98,17 +98,17 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 	if opt.IgnoreCase {
 		snapNames, counts := map[string]string{}, map[string]int{}
 		for p := range snap {
-			k := strings.ToLower(p)
+			k := core.FoldCase(p, opt.Latin1)
 			snapNames[k] = p
 			counts[k]++
 		}
 		archCounts := map[string]int{}
 		for p := range arch {
-			archCounts[strings.ToLower(p)]++
+			archCounts[core.FoldCase(p, opt.Latin1)]++
 		}
 		copyArch := make(map[string]*state.Entry, len(arch))
 		for old, e := range arch {
-			key := strings.ToLower(old)
+			key := core.FoldCase(old, opt.Latin1)
 			p, found := snapNames[key]
 			if archCounts[key] > 1 {
 				archiveCollisions[key] = true
@@ -163,7 +163,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 		sorted = append(sorted, p)
 	}
 	sort.Slice(sorted, func(i, j int) bool {
-		return core.Compare(sorted[i], sorted[j], opt.IgnoreCase) < 0
+		return core.Compare(sorted[i], sorted[j], opt.IgnoreCase, opt.Latin1) < 0
 	})
 
 	for _, p := range sorted {
@@ -173,7 +173,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 			// its archive entry is still maintained.
 			continue
 		}
-		if archiveCollisions[strings.ToLower(p)] {
+		if archiveCollisions[core.FoldCase(p, opt.Latin1)] {
 			r.Updates[p] = &core.UpdateItem{Kind: core.UIError, Err: "case-insensitive archive path collision"}
 			continue
 		}

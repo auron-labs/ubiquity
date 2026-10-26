@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/scan"
@@ -229,21 +230,29 @@ func TempInfix(scope string) string {
 // the same directory (name truncated).
 func TempName(scope, abs string) string {
 	dir := filepath.Dir(abs)
-	name := filepath.Base(abs)
-	if len(name) > 120 {
-		name = name[:120]
-	}
+	name := tempBase(abs)
 	return filepath.Join(dir, fmt.Sprintf(".unison.%s%s%s.unison.tmp",
 		name, TempInfix(scope), rand.Text()))
 }
 
 // PartialName is stable across restarts; ordinary staging names remain fresh.
 func PartialName(scope, abs string) string {
-	name := filepath.Base(abs)
-	if len(name) > 120 {
-		name = name[:120]
-	}
+	name := tempBase(abs)
 	hash := fnv.New64a()
 	hash.Write([]byte(abs))
 	return filepath.Join(filepath.Dir(abs), fmt.Sprintf(".unison.%s%s%x.unison.tmp", name, TempInfix(scope), hash.Sum64()))
+}
+
+func tempBase(abs string) string {
+	name := filepath.Base(abs)
+	if len(name) > 120 {
+		limit := 120
+		if utf8.ValidString(name) {
+			for !utf8.RuneStart(name[limit]) {
+				limit--
+			}
+		}
+		name = name[:limit]
+	}
+	return name
 }
