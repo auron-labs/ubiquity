@@ -9,9 +9,9 @@ verification evidence remain in [CONTRACTS](docs/CONTRACTS.md),
 The refreshed baseline has **360 passing / 92 failing leaf checks**
 (`parity-results/run-170hbogz/`). After merge, transfer recovery and initial
 preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
-unsafe fastcheck, boolean CLI validation and silent reporting, the latest
-full run has **540 passing / 67 failing checks**
-(`parity-results/run-278i4853/`).
+unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
+input, the latest full run has **556 passing / 65 failing checks**
+(`parity-results/run-rnbn54au/`).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -92,6 +92,10 @@ Counts measure checks, not completed features or universal compatibility.
   shows an unsupported option; its name is not evidence of a default scan bug.
   Record any proposed exclusion as a pending decision instead of silently
   dropping the check.
+- [x] Share input across confirmation prompts, acknowledge first-sync archive
+  warnings before scanning, persist completed empty archives, and preserve
+  merge diagnostics on fatal input errors. Verify local/SSH buffered answers,
+  rejection, EOF, retries and existing merge PTY interactions.
 - [ ] Complete the remaining colors, diff invocation, and profile key/label
   interactions using `TestTerminalColors`, `TestTerminalDiff`, and
   `TestTerminalProfileKeyAndLabel` through real PTYs.

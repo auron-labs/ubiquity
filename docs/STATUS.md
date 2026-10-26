@@ -16,6 +16,19 @@
 
 ## In progress
 
+- **2026-10-26 shared prompt input and archive initialization**: interactive
+  first-sync warnings now require acknowledgement; EOF/refusal leaves history
+  uninitialized, and completed empty syncs persist initialization. Confirmations
+  share one reader and distinguish input failure from explicit rejection.
+  Fatal merge-confirmation input retains diagnostic files without advancing
+  archive history. The local contact banner now respects `contactquietly` too.
+  Full comparison: **556 passing / 65 failing checks**, zero skips/incomplete
+  and no new failure (`parity-results/run-rnbn54au/`). Both existing failures
+  and all 14 new local/SSH cases pass; all eight merge PTY checks remain green.
+  Host units, affected race tests, vet and Python reporting tests pass.
+  Remaining groups: configuration 17, terminal 6, moves 42. Per-item navigation,
+  raw terminal input, colors, diff and profile selection remain unfinished.
+
 - **2026-10-26 boolean CLI validation and silent reporting**: `dumbtty` is
   a boolean CLI option; malformed boolean literals fail parsing before
   opening replicas. Silent runs retain conflict rows and path errors.
