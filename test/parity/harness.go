@@ -193,6 +193,8 @@ func applyOp(t *testing.T, root string, op FileOp) {
 		must(t, os.Rename(p, dst))
 	case "xattr":
 		must(t, unix.Setxattr(p, op.Attr, []byte(op.Data), 0))
+	case "rmxattr":
+		must(t, unix.Removexattr(p, op.Attr))
 	case "acl":
 		if out, err := exec.Command("setfacl", "-m", op.Data, p).CombinedOutput(); err != nil {
 			t.Fatalf("setfacl: %v\n%s", err, out)
@@ -379,12 +381,43 @@ func runOne(t *testing.T, bin, ra, rb, st string, flags []string) (string, int) 
 }
 
 // Run executes a scenario against both binaries and compares outcomes.
+// replicaTempDir unlocks read-only fixture directories after all assertions,
+// before testing.TempDir removes the disposable replicas. It never follows links.
+func replicaTempDir(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	t.Cleanup(func() {
+		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				info, err := entry.Info()
+				if err != nil {
+					return err
+				}
+				if info.Mode().Perm()&0700 != 0700 {
+					return os.Chmod(path, info.Mode().Perm()|0700)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Errorf("unlock disposable replicas: %v", err)
+		}
+	})
+	return root
+}
+
 func Run(t *testing.T, s Scenario) {
 	t.Helper()
 	ref := refBin(t)
 	gob := goBin(t)
 
-	base := t.TempDir()
+	base := replicaTempDir(t)
 	ra1 := filepath.Join(base, "ref", "a")
 	rb1 := filepath.Join(base, "ref", "b")
 	ra2 := filepath.Join(base, "go", "a")

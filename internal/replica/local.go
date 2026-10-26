@@ -1,6 +1,7 @@
 package replica
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
 // Local is a Target over the local filesystem. Its per-path methods are
@@ -40,6 +42,14 @@ func (l *Local) Tree(subpaths []string, opt *scan.Options) (map[string]*scan.Inf
 // Lstat stats one absolute path (all attributes recorded).
 func (l *Local) Lstat(abs string) (*scan.Info, error) {
 	return scan.StatFor(abs, statOpts)
+}
+
+func (l *Local) ReadXattrs(abs string, policy xattr.Specs) (string, error) {
+	o, err := xattr.Compile(policy)
+	if err != nil {
+		return "", err
+	}
+	return xattr.Read(abs, o)
 }
 
 // Fingerprint computes the SHA-256 content digest.
@@ -163,6 +173,11 @@ func applyProps(abs string, src, dstCur core.Props, o *PropOpts) error {
 			return errWithPath("chgrp", abs, err)
 		}
 	}
+	// Props.set writes xattrs after ownership and before final permissions.
+	// A newly staged read-only file must still be writable while setting them.
+	if err := xattr.Apply(abs, src.Xattrs, o.Xattrs); err != nil {
+		return err
+	}
 	// Chown may clear setuid/setgid, so set permissions after ownership.
 	mask := o.PS.PermMask
 	if !o.DontChmod && mask != 0 {
@@ -204,7 +219,20 @@ func (l *Local) SetProps(abs string, src core.Props, o *PropOpts) (*scan.Info, e
 	if err := applyProps(abs, src, cur.Desc, o); err != nil {
 		return nil, err
 	}
-	return l.Lstat(abs)
+	options := *statOpts
+	// None means no xattr properties were requested. Preserve that archive
+	// state rather than adopting an independently observed destination set.
+	if src.Xattrs != "" {
+		options.Xattrs = o.Xattrs
+	}
+	post, err := scan.StatFor(abs, &options)
+	if err != nil {
+		return nil, err
+	}
+	if o.Xattrs.Enabled && src.Xattrs != "" && post.Desc.Xattrs != src.Xattrs {
+		return nil, fmt.Errorf("extended attributes changed while setting properties on %s", abs)
+	}
+	return post, nil
 }
 
 // TempCleanup removes stale .unison.*.unison.tmp files older than

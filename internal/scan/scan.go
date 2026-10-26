@@ -16,10 +16,12 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
+	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
 // Options controls scanning (resolved preferences).
 type Options struct {
+	Xattrs             xattr.Options
 	TrackRoot          bool   // regular-file root pairs retain the empty-path node
 	AllowMissingRoot   bool   // only established file-root pairs may be absent
 	IgnoreInodeNumbers bool   // ignoreinodenumbers
@@ -60,8 +62,9 @@ func fingerprintFor(opt *Options, abs string) (core.Fingerprint, error) {
 
 // Info is the scanned state of one path (Fileinfo.t subset).
 type Info struct {
-	PermMask     uint32 // permission bits approved for synchronization and destructive revalidation
-	ResolvedPath string // physical target when this entry was explicitly followed
+	XattrPolicy  *xattr.Specs // filter used to approve Desc.Xattrs
+	PermMask     uint32       // permission bits approved for synchronization and destructive revalidation
+	ResolvedPath string       // physical target when this entry was explicitly followed
 	// Children retains the complete scanned subtree for destructive-operation checks.
 	Children map[string]*Info
 	// Fp is the content version established by detection, never a fresh post-copy digest.
@@ -133,6 +136,17 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 		// ("not a regular file"); we mark them so detection reports Error.
 		inf.Typ = core.Absent
 		return inf, fmt.Errorf("not a regular file, directory, or symlink")
+	}
+	if opt.Xattrs.Enabled && (inf.Typ == core.File || inf.Typ == core.Dir) {
+		encoded, err := xattr.Read(abs, opt.Xattrs)
+		if err != nil {
+			return nil, err
+		}
+		inf.Desc.Xattrs = encoded
+		if inf.Desc.Xattrs != "" {
+			policy := opt.Xattrs.Specs
+			inf.XattrPolicy = &policy
+		}
 	}
 	return inf, nil
 }

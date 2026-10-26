@@ -29,6 +29,43 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Live extended attributes — 2026-10-26
+
+Final comparison: `python3 scripts/parity.py` completed with **514 passing /
+70 failing leaf checks**, zero skips/incomplete. Evidence:
+`parity-results/run-8sgwffrc/{report.json,report.md,events.jsonl,runner.log}`.
+All 24 new local/SSH `TestLiveXattrs` cases pass. Both existing failures
+(`xattrs=true` and `xattrignorenot`) are resolved, with no new failing check.
+Remaining groups: configuration 21, terminal 6, moves 42, unsafe fastcheck 1.
+
+Selected xattrs participate in scans, property comparison, copying,
+property-only updates, conflicts, direction overrides and archive reloads.
+Tests include binary/empty/large values, directory subtrees, attribute removal,
+ignored destination attributes, native profile defaults, explicit POSIX ACL
+xattrs, read-only staging, followed targets, merges and permission-failure
+retries. Source-derived namespace-marker cases also retain the pinned C-stub
+quirk and its restart/recovery behavior; initial mismatch events are retained
+as `namespace-initial-mismatch.jsonl` and `namespace-restart-mismatch.jsonl`.
+The earlier `run-jf8ajxia/` comparison (510/70) predates these final cases and
+does not qualify the final namespace/archive behavior.
+
+SQLite schema 1 upgrades transactionally to schema 2 without discarding
+existing entries. A unit regression loads old entries, saves xattrs and
+reopens the archive. Other units cover raw name bytes, namespace filters and
+concurrent source/destination attribute changes that must preserve the old
+destination. SSH protocol 0.3.0 carries attribute values and approved filters;
+older peers fail negotiation. Pkl bindings were regenerated after updating
+attribute-name descriptions and initial ignore rules.
+
+Final affected xattr/scan/propagation/state/replica/server/session race tests,
+the full host unit suite, six Python tests, vet and diff checks pass. The host
+suite records the same four optional SSH/Watchman service skips. Required
+Docker comparisons use real SSH without skips. Logs and
+`verification-snapshot.json` are retained with the final report; all 120
+compared files match the exact tested image. Watchman-rs was not requested;
+successful privileged namespace writes and non-Linux native ACLs are not
+established by this lane.
+
 ## Immutable paths and destructive metadata checks — 2026-10-26
 
 Final comparison: `python3 scripts/parity.py` completed with **488 passing /
@@ -125,7 +162,7 @@ preference beyond accepting its input. Missing consumers remain unfinished.
 | `repeat` | CLI `daemon.ParseRepeat` then scheduler; invalid-value exit fixed. |
 | `unicode` / `ignorecase` | Settings carry Unicode/Latin-1 mode through scans, reconciliation, scoped paths and patterns; pinned normalization and filename composition are verified by the Unicode slice above. |
 | `immutable`, `immutablenot` | Compiled settings reach update detection; existing archived children retain their versions without hashing, with parent overrides, scoped paths and destructive revalidation verified above. |
-| `xattrs`, `xattrignorenot` | Loaded fields have no live scan/propagation consumer; backup attribute preservation is separate. |
+| `xattrs`, `xattrignore`, `xattrignorenot` | Compiled namespace filters reach scans, comparison, property writes, revalidation, SQLite and SSH; live behavior is verified above. Backup attribute preservation remains a separate path. |
 | `batch`, `dumbtty`, `silent` | Settings and session report/confirmation paths consume them; required exit/listing behaviors still differ. |
 | `contactquietly` | Session contacting banner is restricted to remote roots; the local explicit-false check still fails. |
 | `debug`, `debugtimes`, `timers` | Copy debug has a propagation hook; other requested modules, debug timestamps and timers have no producer. |

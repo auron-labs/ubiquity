@@ -16,6 +16,17 @@
 
 ## In progress
 
+- **2026-10-26 live extended attributes**: opt-in xattrs now flow through
+  detection, reconciliation, copying, property updates, revalidation,
+  transactional SQLite schema upgrades and versioned SSH. All 24 new
+  local/SSH cases pass, including namespace defaults/overrides, binary values,
+  directory subtrees, read-only staging, POSIX ACL xattrs, followed targets,
+  merges, failed-write retries and the pinned namespace-marker quirk.
+  Full comparison: **514 passing / 70 failing checks**, zero skips/incomplete
+  (`parity-results/run-8sgwffrc/`). Both existing xattr failures are resolved;
+  no new failure. Final affected race tests, host units, Python tests and vet
+  pass. Remaining: configuration 21, terminal 6, moves 42, unsafe fastcheck 1.
+
 - **2026-10-26 immutable paths**: matching directories retain existing
   archived child versions without content hashing; additions, deletions,
   parent overrides and direct file scopes follow the pinned source.
@@ -174,9 +185,8 @@
 
 ## Next task
 
-Close the 23 remaining configuration failures before presentation-only work.
-Start with live xattrs;
-characterize `fastercheckUNSAFE` explicitly. Then
+Close the 21 remaining configuration failures before presentation-only work.
+Characterize `fastercheckUNSAFE` explicitly. Then
 complete the six remaining color/diff/profile PTY failures. Preserve the
 42 move failures for their dedicated optimization slice.
 

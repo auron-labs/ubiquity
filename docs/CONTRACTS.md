@@ -6,8 +6,9 @@ Behavioral contract for the Go port of Unison. Each rule has a stable ID
 Execution scope per docs/TODO.md: CLI, daemon, local sync, SSH sync,
 external merge commands and Linux metadata preferences. GUI, socket server,
 plugin system, legacy archive/wire compatibility and macOS resource forks
-remain excluded. Linux xattr/ACL synchronization still needs implementation
-and verification; accepting those preferences does not establish support.
+remain excluded. Linux xattr synchronization and explicit POSIX ACL xattrs
+are exercised through local and SSH workflows; other platforms' native ACL
+implementations are not established by the Linux lane.
 
 ## 1. Invocation & CLI
 
@@ -240,8 +241,42 @@ unsynced → always equal; synced → ±1s. (props.ml:496-505, 599-605)
 **C-META-3** (P1) `owner`/`group` sync uid/gid; `numericids` compares
 numerically (props.ml:281, 403, 425).
 
-**C-META-4** (P2) xattrs/acl/rsrc: opt-in prefs, no-op on this port's
-Linux scope (documented).
+**C-META-4** (P1) `xattrs` defaults to false. When enabled, selected extended
+attributes on regular files and directories participate in detection,
+reconciliation, property-only changes, copying and archives. Symlinks do not
+carry xattrs; an explicitly followed link uses the target's attributes.
+Attribute names and values are binary-safe, including empty values.
+(`props.ml:720–1088`, `props_xattr.c:268–309`.)
+
+- Ignore patterns match attribute names rather than filesystem paths. On
+  Linux `user.foo` is matched as `foo`; another namespace uses a leading `!`,
+  for example `!security.selinux`. Initial ignore rules exclude `security`,
+  `trusted` and `system.posix_acl_*` attributes even when profiles add rules.
+  `xattrignorenot` overrides these exclusions. Explicitly selecting
+  `!system.posix_acl_*` carries Linux POSIX ACL bytes through xattr sync.
+  The pinned C-stub namespace conversion also applies to a literal leading
+  `!` in a user attribute name. The `user.!literal` probe makes that set
+  appear unsupported: the initial copy omits attributes, and a restart
+  attempts a property update that fails with exit 2. Removing that attribute
+  and resolving the remaining properties restores normal synchronization.
+- Selected attributes absent at the source are removed at the destination.
+  Metadata-only updates leave ignored destination attributes untouched.
+  A content replacement uses the staged file's attributes; ignored attributes
+  are not automatically copied from the old destination.
+- Attributes are set after ownership and before final permissions. The
+  final selected attribute set is verified, including interactions with chmod.
+  Source/destination attribute versions are checked before replacement;
+  errors do not advance the corresponding archive version.
+- The port stores deterministic selected attribute sets in SQLite schema 2;
+  opening a schema-1 archive adds the column and updates its version in one
+  transaction, retaining existing entries. SSH protocol 0.3.0 carries these
+  values and their selection policy; older peers fail negotiation.
+
+The pinned Linux build's separate `acl` interface reports native ACLs
+unsupported (`props_acl.c:174–213`); POSIX ACL xattr selection above is the
+working Linux path. Resource forks remain outside the Linux scope. This does
+not establish non-Linux ACL behavior, successful privileged namespace writes,
+or every filesystem's xattr support/error behavior.
 
 ## 6. Patterns (PATHSPEC)
 
@@ -275,7 +310,7 @@ The Go tables are generated from hash-pinned upstream sources with
 `python3 scripts/generate_unicode.py | gofmt`; normal runtime use needs
 neither the reference checkout nor OCaml. The port's SSH protocol preserves
 arbitrary POSIX filename and symlink-target bytes using escaped strings,
-including its reserved prefix. Protocol version 0.2.0 requires matching
+including its reserved prefix. Protocol version 0.3.0 requires matching
 client/server versions before synchronization.
 
 ## 7. Transfers / remote (later slices)

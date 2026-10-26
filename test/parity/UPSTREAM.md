@@ -117,6 +117,15 @@ counts hashes to establish that archived immutable contents are not read.
 Destructive cases include changed permissions and selected timestamps;
 unsynchronized timestamp changes remain deletable when content is unchanged.
 
+`TestLiveXattrs` exercises local/SSH attribute creation, binary/empty/large
+values, metadata-only updates, removals, conflicts and direction overrides,
+directory subtrees, read-only staging, explicit POSIX ACL attributes, followed
+targets, merge preservation, disabled sync, ignore/override rules, native
+profile defaults and archive reloads. `rmxattr` removes attributes through the
+real filesystem. Read-only fixture directories are unlocked only after all
+assertions, before disposable-replica cleanup. Unit regressions cover raw name
+bytes, schema-1 migration and concurrent source/destination attribute changes.
+
 `TestRepeatParity` verifies a second sync in a running process.
 `TestPortDaemonConfig` exercises the executable with the port's `daemon`,
 `watchBackend`, and `watchScanInterval` settings. These extensions have no upstream
