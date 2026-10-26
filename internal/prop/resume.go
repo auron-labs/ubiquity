@@ -55,7 +55,14 @@ func copyResumable(src, dst replica.Target, srcAbs, dstAbs string, source, expec
 		if err != nil {
 			return tmp, err
 		}
-		if fp == source.Fp {
+		wanted := source.Fp
+		if source.Pseudo {
+			wanted, err = src.Fingerprint(srcAbs)
+			if err != nil {
+				return tmp, err
+			}
+		}
+		if fp == wanted {
 			return tmp, nil
 		}
 	}

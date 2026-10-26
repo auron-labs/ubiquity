@@ -8,8 +8,9 @@ verification evidence remain in [CONTRACTS](docs/CONTRACTS.md),
 
 The refreshed baseline has **360 passing / 92 failing leaf checks**
 (`parity-results/run-170hbogz/`). After merge, transfer recovery and initial
-preference fixes, Unicode comparison, immutable paths and live xattrs, the
-latest full run has **514 passing / 70 failing checks** (`parity-results/run-8sgwffrc/`).
+preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
+unsafe fastcheck, the latest full run has **538 passing / 69 failing checks**
+(`parity-results/run-l01fhnm5/`).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -86,7 +87,7 @@ Counts measure checks, not completed features or universal compatibility.
   SSH transport and source-derived local/SSH regression cases.
 - [x] Resolve the remaining upstream scenarios in the report, including any
   metadata or filesystem behavior outside the merge and move groups.
-- [ ] Characterize and resolve `fastercheckUNSAFE` explicitly. The older report
+- [x] Characterize and resolve `fastercheckUNSAFE` explicitly. The older report
   shows an unsupported option; its name is not evidence of a default scan bug.
   Record any proposed exclusion as a pending decision instead of silently
   dropping the check.

@@ -29,6 +29,40 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Explicit unsafe fastcheck — 2026-10-26
+
+Final comparison: `python3 scripts/parity.py` completed with **538 passing /
+69 failing leaf checks**, zero skips/incomplete. Evidence:
+`parity-results/run-l01fhnm5/{report.json,report.md,events.jsonl,runner.log}`.
+The existing `TestUpstreamUnsafeFastcheck` failure is resolved. Its new SSH
+counterpart, all 20 `TestUnsafeFastcheck` local/SSH cases and both generated
+configuration inputs pass. No new failing check remains. Remaining groups:
+configuration 21, terminal 6, moves 42.
+
+The exact option spelling `fastercheckUNSAFE` is now in the CLI and Pkl schema
+with default false. Detection uses typed path/length identities only for
+newly discovered regular files, including type changes to files. These
+versions persist across copies and restarts, even after disabling the flag.
+Tests exercise conservative propagation after touches, forced rehashing of
+archived files, physical path spelling, profile/CLI precedence, subtrees,
+metadata comparisons and both equal/different lengths. Copies compare real
+transferred bytes with the current source before replacement; a pseudo-key
+is not used as a content checksum. Existing pseudo destinations retain the
+source's weaker comparison behavior, while read errors and destination type
+changes remain failures. This is an explicit opt-in behavior, not a default
+scanner change or an excluded check.
+
+SQLite schema 3 stores pseudo provenance separately from digest bytes.
+Schema-1/2 upgrades preserve history and xattrs; unit tests reopen old and new
+archives and exercise hashing counts, metadata-only version retention,
+destination type checks and mismatched transferred data. Final affected
+scan/state/propagation/session/CLI race tests, full host units, six Python
+tests, vet and diff checks pass. Host units record the same four optional
+SSH/Watchman service skips; Docker comparisons use real SSH without skips.
+Validation logs and `verification-snapshot.json` are retained with the run;
+all 125 compared files match its exact tested image. Watchman-rs was not
+requested.
+
 ## Live extended attributes — 2026-10-26
 
 Final comparison: `python3 scripts/parity.py` completed with **514 passing /

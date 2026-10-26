@@ -21,6 +21,7 @@ import (
 
 // Options controls scanning (resolved preferences).
 type Options struct {
+	UnsafeNewFiles     bool // fastercheckUNSAFE: pseudo-fingerprints for newly discovered files only
 	Xattrs             xattr.Options
 	TrackRoot          bool   // regular-file root pairs retain the empty-path node
 	AllowMissingRoot   bool   // only established file-root pairs may be absent
@@ -62,6 +63,7 @@ func fingerprintFor(opt *Options, abs string) (core.Fingerprint, error) {
 
 // Info is the scanned state of one path (Fileinfo.t subset).
 type Info struct {
+	Pseudo       bool         // the detected content version is a path/length pseudo-fingerprint
 	XattrPolicy  *xattr.Specs // filter used to approve Desc.Xattrs
 	PermMask     uint32       // permission bits approved for synchronization and destructive revalidation
 	ResolvedPath string       // physical target when this entry was explicitly followed

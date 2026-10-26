@@ -15,6 +15,7 @@ func TestArchiveXattrUpgradePreservesEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := strings.Replace(schema, "  xattrs TEXT NOT NULL DEFAULT '',\n", "", 1)
+	old = strings.Replace(old, "  fp_pseudo INTEGER NOT NULL DEFAULT 0,\n", "", 1)
 	if old == schema {
 		t.Fatal("old schema fixture did not remove xattrs column")
 	}

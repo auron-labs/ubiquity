@@ -91,7 +91,8 @@ different → Updated(File, ContentsUpdated(fp,stamp)). (update.ml:1812-1843)
 
 **C-DET-5** (P0) `fastcheck` default IS true (`Default` resolves on;
 update.ml:1591-1593). `fastcheck=false` → every archived file is
-re-fingerprinted. New files always fingerprinted.
+re-fingerprinted. New files are fingerprinted unless `fastercheckUNSAFE`
+explicitly selects the exception in C-DET-14.
 
 **C-DET-6** (P1) Props-only changes (perm/owner/group/time within synced
 set) produce `Updates(File, ContentsSame)` → status PropsChanged
@@ -134,6 +135,36 @@ changes hidden during detection do not approve a changed symlink target,
 type, child subtree or synchronized property for deletion. Permission
 revalidation uses the selected permission mask; timestamp changes matter
 when `times=true`. (`update.ml:1595–1606,1917–2020,3215–3237`.)
+
+**C-DET-14** (P1) `fastercheckUNSAFE` is an opt-in boolean, default false.
+Newly discovered regular files, including replacements of another type,
+receive a path-and-length pseudo-fingerprint without reading their contents.
+The exact root-relative scan path and its spelling participate in the
+identity: case-equivalent spellings can therefore differ. Equal
+pseudo-identities still require similar
+synchronized properties, but can hide differing file contents of equal length.
+(`fingerprint.ml:24–29`, `fpcache.ml:265–329`, `update.ml:2076–2089`.)
+
+- Existing archived files retain normal fastcheck rules. Disabling fastcheck
+  computes real hashes even with this option enabled. Turning only
+  `fastercheckUNSAFE` off does not rehash unchanged pseudo-versions.
+- Pseudo-versions persist in both archives after a copy or property update.
+  A later rehash treats a real digest as a new content version, even if a file
+  was merely touched and its bytes did not change. A successful copy from a
+  real version establishes that real version at the destination.
+- A pseudo-version cannot validate destination bytes or properties by digest
+  equality; the source likewise permits content/property differences in this
+  case. Missing, unreadable or type-changed destinations still fail checking.
+  Copies from pseudo-sources compare the transferred bytes with the current
+  source, rather than treating the pseudo-identity as a cryptographic digest.
+  (`copy.ml:45–101,239–263,1290–1311`, `update.ml:3168–3204`.)
+- The port records an explicit pseudo marker in SQLite schema 3, separately
+  from its fingerprint bytes. Schema-1 and schema-2 upgrades retain existing
+  history and xattrs; prior entries default to genuine content fingerprints.
+
+This option intentionally weakens detection for new files. It is not a change
+to the default scanner and does not establish that equal pseudo-versions have
+equal contents.
 
 ## 3. Reconcile
 
@@ -267,9 +298,10 @@ Attribute names and values are binary-safe, including empty values.
   final selected attribute set is verified, including interactions with chmod.
   Source/destination attribute versions are checked before replacement;
   errors do not advance the corresponding archive version.
-- The port stores deterministic selected attribute sets in SQLite schema 2;
-  opening a schema-1 archive adds the column and updates its version in one
-  transaction, retaining existing entries. SSH protocol 0.3.0 carries these
+- The port stores deterministic selected attribute sets introduced in SQLite
+  schema 2. Current schema 3 also records pseudo-fingerprint provenance;
+  schema-1/2 upgrades are transactional and retain existing entries and xattrs.
+  SSH protocol 0.3.0 carries these
   values and their selection policy; older peers fail negotiation.
 
 The pinned Linux build's separate `acl` interface reports native ACLs

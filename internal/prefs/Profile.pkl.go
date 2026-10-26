@@ -92,6 +92,10 @@ type Profile struct {
 	// Fast update detection: "default" resolves to true.
 	Fastcheck tristate.TriState `pkl:"fastcheck"`
 
+	// UNSAFE: identify newly discovered files by path and length without hashing.
+	// Same-size differing creations can be treated as equal. Default is false.
+	FastercheckUNSAFE bool `pkl:"fastercheckUNSAFE"`
+
 	// Identify upper/lowercase filenames: "default" resolves per platform.
 	Ignorecase tristate.TriState `pkl:"ignorecase"`
 

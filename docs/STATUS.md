@@ -16,6 +16,17 @@
 
 ## In progress
 
+- **2026-10-26 explicit unsafe fastcheck**: `fastercheckUNSAFE` is implemented
+  as an opt-in, default-false preference. New files receive typed path/length
+  identities; copies still verify transferred bytes against the current
+  source. Pseudo provenance persists in schema-3 archives, with transactional
+  schema-1/2 upgrades. The original failure, its SSH counterpart, 20 new
+  local/SSH cases and both configuration inputs pass. Full comparison:
+  **538 passing / 69 failing checks**, zero skips/incomplete
+  (`parity-results/run-l01fhnm5/`). No new failure. Final affected race tests,
+  host units, Python tests and vet pass. Remaining: configuration 21,
+  terminal 6, moves 42. No default-scan change or scope exclusion was used.
+
 - **2026-10-26 live extended attributes**: opt-in xattrs now flow through
   detection, reconciliation, copying, property updates, revalidation,
   transactional SQLite schema upgrades and versioned SSH. All 24 new
@@ -186,8 +197,9 @@
 ## Next task
 
 Close the 21 remaining configuration failures before presentation-only work.
-Characterize `fastercheckUNSAFE` explicitly. Then
-complete the six remaining color/diff/profile PTY failures. Preserve the
+Resolve batch/dumb-TTY/silent exit and listing behavior, then the remaining
+configuration consumers. Complete the six color/diff/profile PTY failures.
+Preserve the
 42 move failures for their dedicated optimization slice.
 
 ## Environment notes
