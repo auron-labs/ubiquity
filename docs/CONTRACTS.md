@@ -21,6 +21,10 @@ Bools take no arg (`-auto`) or an attached value (`-auto=false`); a
 separate arg is NOT consumed (`uarg.ml:100-104`). Non-bools take
 `-name v` or `-name=v`. List prefs repeat and accumulate into the
 profile's list; scalars override.
+Boolean CLI values are exactly `true` or `false`; `dumbtty` is a boolean,
+so `-dumbtty=default` is a usage error. Tri-state values also accept
+`default`. The Pkl `dumbtty` sentinel `"default"` selects its automatic
+environment default; it does not add a CLI boolean literal.
 
 **C-CLI-3** (P1) Unknown option, missing argument, or wrong argument type
 → usage message + `exit 2` (`uarg.ml:57-72`, `prefs.ml:607-613`).
@@ -33,6 +37,9 @@ of scope). (`main.ml:180-300`)
 **C-CLI-5** (P1) Exit codes: 0 ok, 1 some items skipped (incl.
 unresolved conflicts), 2 non-fatal failure, 3 fatal. Combined via
 `exitCode (anySkipped, anyFailure)` (`uicommon.ml:1213-1222`).
+Silent mode suppresses normal progress and successful decision rows, while
+unresolved conflicts and path errors remain visible (`uitext.ml:418-425,
+568-581`).
 
 **C-CLI-6** (P2) Profiles live in the state dir (`$UNISON` or
 `~/.unison`): reference reads `<name>.prf`; **this port reads

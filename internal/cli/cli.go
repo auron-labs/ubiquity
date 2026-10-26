@@ -51,11 +51,11 @@ var flagSpecs = []spec{
 	{"ignorearchives", kBool}, {"ignorelocks", kBool}, {"showarchive", kBool},
 	{"ignoreinodenumbers", kBool}, {"watch", kBool}, {"backups", kBool},
 	{"log", kBool}, {"debugtimes", kBool}, {"timers", kBool},
-	{"daemon", kBool},
+	{"daemon", kBool}, {"dumbtty", kBool},
 	{"fastercheckUNSAFE", kBool},
 	// schema prefs (tri-state)
 	{"fastcheck", kTri}, {"ignorecase", kTri}, {"unicode", kTri},
-	{"links", kTri}, {"rsrc", kTri}, {"dumbtty", kTri}, {"color", kTri},
+	{"links", kTri}, {"rsrc", kTri}, {"color", kTri},
 	// schema prefs (int)
 	{"perms", kInt}, {"maxsizethreshold", kInt}, {"copythreshold", kInt},
 	{"copymax", kInt}, {"maxthreads", kInt}, {"maxbackups", kInt},
@@ -144,6 +144,9 @@ type recValue struct {
 }
 
 func (v recValue) Set(s string) error {
+	if s != "true" && s != "false" && !(v.tri && s == "default") {
+		return &ArgError{fmt.Sprintf("wrong argument `%s'; option `%s' expects a boolean", s, v.name)}
+	}
 	*v.vals = append(*v.vals, s)
 	return nil
 }
@@ -295,7 +298,7 @@ func Parse(argv []string) (*Parsed, error) {
 			bucket := bucketFor(canon)
 			switch kind {
 			case kBool, kTri:
-				fs.Var(recValue{name: canon, vals: bucket}, alias, "")
+				fs.Var(recValue{name: canon, vals: bucket, tri: kind == kTri}, alias, "")
 				fs.Lookup(alias).NoOptDefVal = "true"
 			default:
 				fs.Var(strValue{name: canon, vals: bucket, kind: kind}, alias, "")

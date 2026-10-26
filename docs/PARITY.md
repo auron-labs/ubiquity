@@ -29,6 +29,29 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Boolean CLI validation and silent reporting — 2026-10-26
+
+Full comparison: **540 passing / 67 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-278i4853/{report.json,report.md,events.jsonl,runner.log}`.
+The runner completed with exit 1 for the remaining known failures.
+Compared with `run-l01fhnm5`, the two resolved failures are
+`TestConfigParity/dumbtty/-dumbtty=default` and
+`TestConfigParity/silent/-silent=true`; no new failure was introduced.
+Remaining groups: configuration 19, terminal 6, moves 42.
+
+The source declares `dumbtty` with `Prefs.createBool` (`uitext.ml:25-41`)
+and parses attached boolean values with `bool_of_string`
+(`ubase/uarg.ml:101-104`). CLI boolean validation now rejects other literals
+before opening replicas; Pkl's automatic `dumbtty` default remains available.
+Conflict and problem rows use the source's unconditional display behavior
+even in silent mode (`uitext.ml:418-425`). Focused parser and report tests,
+all five dumb-TTY/silent configuration inputs, host unit tests, affected
+race-enabled CLI/session tests, vet and six Python report tests pass.
+Host optional SSH/Watchman integrations remain unavailable; the Docker
+comparison used real loopback SSH and had no skips. Interactive startup
+warnings and shared prompt handling are still pending.
+
 ## Explicit unsafe fastcheck — 2026-10-26
 
 Final comparison: `python3 scripts/parity.py` completed with **538 passing /

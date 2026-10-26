@@ -9,8 +9,9 @@ verification evidence remain in [CONTRACTS](docs/CONTRACTS.md),
 The refreshed baseline has **360 passing / 92 failing leaf checks**
 (`parity-results/run-170hbogz/`). After merge, transfer recovery and initial
 preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
-unsafe fastcheck, the latest full run has **538 passing / 69 failing checks**
-(`parity-results/run-l01fhnm5/`).
+unsafe fastcheck, boolean CLI validation and silent reporting, the latest
+full run has **540 passing / 67 failing checks**
+(`parity-results/run-278i4853/`).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.

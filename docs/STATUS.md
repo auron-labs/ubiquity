@@ -16,6 +16,16 @@
 
 ## In progress
 
+- **2026-10-26 boolean CLI validation and silent reporting**: `dumbtty` is
+  a boolean CLI option; malformed boolean literals fail parsing before
+  opening replicas. Silent runs retain conflict rows and path errors.
+  Both previously failing comparisons pass. Full comparison: **540 passing /
+  67 failing checks**, zero skips/incomplete and no new failures
+  (`parity-results/run-278i4853/`). Host units, affected race tests, vet and
+  all six Python reporting tests pass. Remaining groups: configuration 19,
+  terminal 6, moves 42. Shared interactive input and startup warnings remain
+  unfinished.
+
 - **2026-10-26 explicit unsafe fastcheck**: `fastercheckUNSAFE` is implemented
   as an opt-in, default-false preference. New files receive typed path/length
   identities; copies still verify transferred bytes against the current
