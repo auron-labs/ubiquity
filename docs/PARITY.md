@@ -5,6 +5,16 @@ Rule-to-test mapping, executed results, and evidence. Reference: Unison v2.53.8
 
 ## Harness
 
+Baseline refresh started 2026-10-26 from clean revision
+`1f77c1c94a07c62f5865e8a1fe7b5cb8ba7b32e2`. Host: unprivileged UID 1000,
+Linux amd64, Go 1.26.0, Python 3.12.3, Git 2.43.0, OpenSSH 9.6p1,
+Docker client/server 29.9.2. The disposable reference checkout was verified
+at `36bdb88f96477d121d5d7b49a93fc5e316b6534c` (v2.53.8).
+`python3 scripts/parity.py` is building the isolated comparison environment;
+diagnostics and eventual reports are in `parity-results/run-170hbogz/`.
+This pending run establishes no passing behavior yet. Watchman-rs was not
+requested for this baseline; its optional qualification remains separate.
+
 `test/parity/`: one scenario corpus (`corpus_test.go`), two runners in
 `harness.go`. Each scenario builds independent trees for ref and Go
 binaries, applies identical edits, runs both with `-batch -ui text

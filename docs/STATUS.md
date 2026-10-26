@@ -16,6 +16,12 @@
 
 ## In progress
 
+- **2026-10-26 baseline refresh**: recorded clean starting revision,
+  host toolchains and pinned reference in [PARITY.md](PARITY.md).
+  Full Docker comparison started with evidence retained under
+  `parity-results/run-170hbogz/`; results are pending. Historical failure
+  counts remain historical until this run finishes.
+
 - **2026-10-23 Watchman-rs follow-up**: built the supplied clean checkout
   `7205acf8b1292222be719673d8a09800437d8ffb`. `--watchman-src` now builds it
   inside the parity environment and requires three real event/synchronization/
