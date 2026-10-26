@@ -149,9 +149,6 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	if prof.Dontchmod && prof.Perms != 0 {
 		return nil, fmt.Errorf("If the 'dontchmod' preference is set, the 'perms' preference should be 0")
 	}
-	if (prof.Prefer == "older" || prof.Prefer == "newer") && !prof.Times {
-		return nil, fmt.Errorf("prefer=older/newer requires times=true")
-	}
 	if prof.Backups {
 		if len(prof.Backup) != 0 || len(prof.Backupnot) != 0 {
 			return nil, fmt.Errorf("both old 'backups' preference and new 'backup' preference are set")

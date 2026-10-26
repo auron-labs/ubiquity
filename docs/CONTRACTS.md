@@ -3,10 +3,11 @@
 Behavioral contract for the Go port of Unison. Each rule has a stable ID
 (`C-*`), Given→When→Then form, reference implementation citation
 (`.ref/unison-src/src/`, v2.53.8 = `36bdb88f`), priority, and test links.
-Scope per plan.md: CLI, daemon, local sync, SSH sync. Out of scope: GUI,
-socket server, plugin system, legacy archive/wire compat, merges via
-external command (P3 — deferred), macOS resource forks / xattr / ACL
-(Linux-only scope: prefs accepted, sync is no-op).
+Execution scope per docs/TODO.md: CLI, daemon, local sync, SSH sync,
+external merge commands and Linux metadata preferences. GUI, socket server,
+plugin system, legacy archive/wire compatibility and macOS resource forks
+remain excluded. Linux xattr/ACL synchronization still needs implementation
+and verification; accepting those preferences does not establish support.
 
 ## 1. Invocation & CLI
 
@@ -51,6 +52,22 @@ fatal error.
 `showArchiveName`→`showarchive`, `host`→`listen`, `testServer`→`testserver`,
 `moves-experimental`→`movesExperimental`, `watchBackend`→`watchbackend`,
 `watchScanInterval`→`watchscaninterval`, `clientHostName`→`clienthostname`.
+
+**C-CLI-10** (P1) `fat=true` changes defaults to `perms=0`,
+`dontchmod=true`, `ignorecase=true`, `links=false`, and
+`ignoreinodenumbers=true`. Explicit profile and CLI values for those
+preferences, including `false` or `default`, override the FAT defaults.
+CLI `fat` overrides must take effect before derived profile defaults are
+evaluated. (uicommon.ml:852–859)
+
+Target: derived defaults in `pkl/Unison.pkl`, CLI FAT evaluation in
+`internal/prefs/load.go`, then normal settings resolution in `session.Load`.
+`TestFATProfileDefaults` exercises native profiles, CLI enable/disable and
+explicit default-valued overrides locally and over SSH.
+
+**C-CLI-11** (P1) Invalid `repeat` specifications fail initialization with
+exit 3. This differs from recoverable propagation failures (exit 2).
+The real CLI `repeat/no-such-interval` checks establish this behavior.
 
 ## 2. Update detection (scan)
 
@@ -138,15 +155,26 @@ globals per path; forcepartial before preferpartial.
 (recon.ml:202-219, 371-378)
 
 **C-REC-18** (P0) `prefer newer|older` compares mtimes; equal mtimes →
-no-op (still conflict); Deleted side → only applied on conflicts;
-requires `times=true` else fatal. Root spec = exact root string, or
+no-op (still conflict); Deleted side → only applied on conflicts.
+`newer` is valid without `times`; only `older` requires `times=true`,
+otherwise the real CLI fails initialization with exit 3. The same rules
+apply to force/prefer partials. Root spec = exact root string, or
 unique prefix/suffix, or remote hostname prefix; ambiguous → fatal.
 (recon.ml:26-108, 383-414)
 
 **C-REC-19** (P1) After direction resolution, `nodeletion`/`noupdate`/
 `nocreation` (per root spec) and `maxsizethreshold` (size >= pref*1000,
 updates+creations only) demote the item back to Conflict.
+Cancellation preferences identify roots; `true` is not a boolean alias for
+both roots. Size filtering uses property lengths: regular files use byte
+length, directories use 0, and symlinks use the dummy length -1. Thus a zero
+threshold blocks file/directory copy items and permits symbolic links.
 (recon.ml:317-346, 348-378)
+
+Evidence: `TestTimeDirectionPreferences` has 16 local/SSH checks;
+`TestSizeThresholdNodeTypes` independently asserts file/directory absence and
+the exact symlink target. Existing atomic-directory `force newer` and
+cancellation configuration checks also pass. See `run-vqtjlbeg/` in PARITY.
 
 **C-REC-20** (P0) confirmbigdel (default true): if any requested sync
 path was emptied on one side but not the other — batch → message +

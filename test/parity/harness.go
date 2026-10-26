@@ -89,7 +89,7 @@ type MoveCheck struct {
 type FileCheck struct {
 	Side int // 1/2 = replica; 3 = central backup; 4 = state; 5 = SSH server backup
 	Path string
-	Kind string // file | match | directory | absent
+	Kind string // file | match | directory | symlink | absent
 	Data string // expected file content (or regexp for match); empty file data checks existence only
 }
 
@@ -601,6 +601,15 @@ func checkFiles(t *testing.T, checks []FileCheck, ra, rb, st string) {
 			continue
 		}
 		switch check.Kind {
+		case "symlink":
+			if info.Mode()&os.ModeSymlink == 0 {
+				t.Errorf("%s: expected symbolic link", p)
+				continue
+			}
+			target, err := os.Readlink(p)
+			if err != nil || target != check.Data {
+				t.Errorf("%s: link target=%q err=%v, want %q", p, target, err, check.Data)
+			}
 		case "directory":
 			if !info.IsDir() {
 				t.Errorf("%s: expected directory", p)

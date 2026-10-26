@@ -16,6 +16,16 @@
 
 ## In progress
 
+- **2026-10-26 preference defaults/validation**: native Pkl and CLI FAT
+  defaults now preserve explicit overrides; `newer` works without `times`,
+  `older` still requires it, cancellation values identify roots, invalid
+  `repeat` exits 3, and size limits use logical property lengths. Full
+  comparison: **438 passing / 76 failing leaf checks**, zero skips/incomplete
+  (`parity-results/run-vqtjlbeg/`). All 26 new local/SSH cases pass. Ten
+  existing failures are resolved, including both remaining atomic-directory
+  scenarios; no new failure. Remaining groups: configuration 27, terminal 6,
+  moves 42, unsafe fastcheck 1. Preference consumer tracing is in PARITY.
+
 - **2026-10-26 interrupted-transfer recovery**: both reference/port external
   and built-in resume checks pass, including real SSH and local bypass.
   Remote transfers retain stable partial files, select `copyprogrest`, verify
@@ -143,9 +153,9 @@
 
 ## Next task
 
-Close the 35 configuration failures and two other upstream failures before
-presentation-only work. Start with Unicode folding, FAT semantics and atomic
-directory `force newer`; characterize `fastercheckUNSAFE` explicitly. Then
+Close the 27 remaining configuration failures before presentation-only work.
+Start with Unicode/Latin-1 comparison, immutable paths and live xattrs;
+characterize `fastercheckUNSAFE` explicitly. Then
 complete the six remaining color/diff/profile PTY failures. Preserve the
 42 move failures for their dedicated optimization slice.
 

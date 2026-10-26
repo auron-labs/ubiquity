@@ -29,6 +29,59 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Preference defaults and validation — 2026-10-26
+
+Final slice comparison: `python3 scripts/parity.py` produced **438 passing /
+76 failing leaf checks**, zero skipped/incomplete. Evidence:
+`parity-results/run-vqtjlbeg/{report.json,report.md,events.jsonl,runner.log}`.
+All 16 time-direction, eight FAT profile/CLI and two size-limit node-type
+checks pass through the real local/SSH CLIs. Ten existing failures are
+resolved relative to `run-q050e3_h/`: FAT (three), boolean-looking cancellation
+selectors (three), zero size threshold (one), invalid repeat (one), and
+atomic-directory `force newer` (two). No new failure remains. Remaining:
+configuration 27, terminal 6, moves 42, unsafe fastcheck 1.
+
+FAT defaults are Pkl expressions rather than post-load value guesses, so an
+explicit profile `false` is preserved. CLI FAT values are supplied before
+Pkl evaluation; profiles without a file use the same derived defaults before
+CLI overrides. Bindings were regenerated with Pkl 0.32.1 and pkl.golang
+0.14.0; the generated types are unchanged because only defaults changed.
+Host session/preferences/reconciliation/CLI race tests, `go vet ./...` and
+`git diff --check` passed. Logs and source/image fingerprints are retained
+with the final run. No optional Watchman-rs qualification is claimed.
+
+### Configuration consumer trace
+
+The 35 pre-slice configuration failures are enumerated by exact test name in
+`run-q050e3_h/report.json`; the current 27 are in `run-vqtjlbeg/report.json`.
+Shared path: `internal/cli/cli.go` registers/canonicalizes flags;
+`prefs.LoadProfile` evaluates the native Pkl profile then `ApplyCLI` appends
+lists/overrides scalars via generated property tags; `session.Load` builds
+scanner, reconciler and propagation settings. The table traces each failed
+preference beyond accepting its input. Missing consumers remain unfinished.
+
+| Preferences | Actual consumer and current result |
+| --- | --- |
+| `fat` | Pkl derived defaults and `prefs.LoadProfile`, then normal settings consumers; fixed and verified. |
+| `nodeletion`, `noupdate`, `nocreation` | `recon.ValidateOptions` and `shouldCancel`; root selection validated before scanning, fixed. |
+| `maxsizethreshold` | `recon.shouldCancel`; property lengths replace raw filesystem directory sizes, fixed. |
+| `repeat` | CLI `daemon.ParseRepeat` then scheduler; invalid-value exit fixed. |
+| `unicode` / `ignorecase` | Settings resolve case sensitivity but discard `unicode`; scan/reconcile/pattern folding always uses Unicode lowercase. Latin-1 behavior is missing. |
+| `immutable`, `immutablenot` | Loaded profile fields have no scan/detection consumer. |
+| `xattrs`, `xattrignorenot` | Loaded fields have no live scan/propagation consumer; backup attribute preservation is separate. |
+| `batch`, `dumbtty`, `silent` | Settings and session report/confirmation paths consume them; required exit/listing behaviors still differ. |
+| `contactquietly` | Session contacting banner is restricted to remote roots; the local explicit-false check still fails. |
+| `debug`, `debugtimes`, `timers` | Copy debug has a propagation hook; other requested modules, debug timestamps and timers have no producer. |
+| `log`, `logfile` | Loaded fields have no action-log writer. |
+| `sortbysize`, `sortfirst`, `sortlast`, `sortnewfirst` | Loaded fields have no listing-order consumer; reconciliation currently supplies its own fixed order. |
+| `rootalias`, `showarchive`, `clientHostName` | Loaded fields have no archive-name/alias consumer. |
+| `addversionno` | Forwarded to SSH options but remote executable renaming is a no-op. |
+| `sshargs` | SSH argument parser honors shell quoting; the pinned reference rejects the quoted-option probe. Source-compatible splitting still needs characterization/fixing. |
+
+The two other upstream failures are now resolved: both atomic-directory
+`force newer` cases pass. The separate unsafe-fastcheck check and move groups
+remain unfinished; passing reference-only selftests do not resolve them.
+
 ## Interrupted-transfer recovery — 2026-10-26
 
 `python3 scripts/parity.py` after the final production change produced **402
