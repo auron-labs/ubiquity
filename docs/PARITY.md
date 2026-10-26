@@ -29,6 +29,36 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Immutable paths and destructive metadata checks — 2026-10-26
+
+Final comparison: `python3 scripts/parity.py` completed with **488 passing /
+72 failing leaf checks**, zero skips/incomplete. Evidence:
+`parity-results/run-qhot5i8p/{report.json,report.md,events.jsonl,runner.log}`.
+Both existing `immutable`/`immutablenot` failures are resolved. All 22 new
+local/SSH `TestImmutablePaths` cases pass, with no new failure. Remaining:
+configuration 23, terminal 6, moves 42, unsafe fastcheck 1.
+
+Detection skips hashing existing archived children of a matching directory,
+including child subtrees and symlinks. It still detects additions/deletions,
+honors a parent-directory override and directly selected file paths, and
+retains archive versions for subsequent normal scans. Before destructive
+propagation, approved snapshots retain archived content, targets, types and
+synchronized properties. Permission masks travel with local/SSH snapshots;
+revalidation checks selected permissions and ownership. Tests reject changed
+permissions, selected timestamps, symlink targets, types and child subtrees,
+while allowing unsynchronized timestamps and source-compatible one-second
+rounding differences. A unit regression counts hashes and verifies that
+skipped versions do not refresh the archive.
+
+Final affected scan/propagation/session/replica race tests, the full host unit
+suite, `go vet ./...` and `git diff --check` pass. The host unit suite records
+the same four optional SSH/Watchman service skips; required Docker comparisons
+use real SSH without skips. Logs and `verification-snapshot.json` are retained
+with the final report; all 115 compared files match the tested image.
+Intermediate runs `run-sgxdmdfp/` (480/72) and `run-oqutitlp/` (486/72)
+precede the final metadata/timestamp-boundary cases and do not qualify the
+final source. Watchman-rs was not requested.
+
 ## Unicode and Latin-1 comparison — 2026-10-26
 
 `python3 scripts/parity.py` completed with **464 passing / 74 failing leaf
@@ -94,7 +124,7 @@ preference beyond accepting its input. Missing consumers remain unfinished.
 | `maxsizethreshold` | `recon.shouldCancel`; property lengths replace raw filesystem directory sizes, fixed. |
 | `repeat` | CLI `daemon.ParseRepeat` then scheduler; invalid-value exit fixed. |
 | `unicode` / `ignorecase` | Settings carry Unicode/Latin-1 mode through scans, reconciliation, scoped paths and patterns; pinned normalization and filename composition are verified by the Unicode slice above. |
-| `immutable`, `immutablenot` | Loaded profile fields have no scan/detection consumer. |
+| `immutable`, `immutablenot` | Compiled settings reach update detection; existing archived children retain their versions without hashing, with parent overrides, scoped paths and destructive revalidation verified above. |
 | `xattrs`, `xattrignorenot` | Loaded fields have no live scan/propagation consumer; backup attribute preservation is separate. |
 | `batch`, `dumbtty`, `silent` | Settings and session report/confirmation paths consume them; required exit/listing behaviors still differ. |
 | `contactquietly` | Session contacting banner is restricted to remote roots; the local explicit-false check still fails. |

@@ -119,6 +119,21 @@ the run aborts (update.ml:1478).
 **C-DET-12** (P2) Scan errors become per-path update errors → Problem
 items "[root n]: msg" (recon.ml:450-467).
 
+**C-DET-13** (P1) When scanning the children of a directory matching
+`immutable` and not `immutablenot`, an existing archived child retains its
+archived version without content hashing. This includes an archived child
+directory's entire subtree and archived symlinks, not just regular files.
+New or deleted immediate children are still detected. The override matches
+the parent directory being scanned; excluding an existing child directory
+does not make the parent traverse it. Explicitly selecting a file with
+`path` starts detection at that file and bypasses its parent's immutable
+rule. Disabling the preference resumes comparison against the retained
+archive. Destructive propagation still verifies the expected version;
+changes hidden during detection do not approve a changed symlink target,
+type, child subtree or synchronized property for deletion. Permission
+revalidation uses the selected permission mask; timestamp changes matter
+when `times=true`. (`update.ml:1595–1606,1917–2020,3215–3237`.)
+
 ## 3. Reconcile
 
 Matrix (recon.ml:556-760). `u1`, `u2` are the two sides' update items at
