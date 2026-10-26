@@ -64,7 +64,7 @@ Exit status is 0 only when every check passes, 1 for failed checks, and 2 for
 incomplete execution (including skipped SSH checks). Build/setup failures also
 produce a report; see `runner.log` for their diagnostics.
 
-The suite includes the local/SSH corpus, explicit inputs for all 98 config fields,
+The suite includes the local/SSH corpus, explicit inputs for all 99 config fields,
 upstream-derived regression cases, repeat/daemon checks, and all 36 pairs of six
 post-sync states for one path, followed by another sync to check archive history.
 The inventory guard fails when a profile field has no test input. See

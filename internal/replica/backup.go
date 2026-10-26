@@ -28,38 +28,11 @@ func (l *Local) Backup(root, path, abs string, o BackupOptions) error {
 	if err != nil {
 		return err
 	}
-	dir := root
-	if path == "" {
-		path = filepath.Base(root)
-		dir = filepath.Dir(root)
+	dir, path, err := backupLocation(root, path, o)
+	if err != nil {
+		return err
 	}
-	if o.Location == "central" {
-		dir = os.Getenv("UNISONBACKUPDIR")
-		if dir == "" {
-			dir = os.Getenv("UNISONMIRRORDIR")
-		}
-		if dir == "" {
-			dir = o.Directory
-		}
-		if dir == "" {
-			dir = os.Getenv("UNISON")
-			if dir == "" {
-				home, e := os.UserHomeDir()
-				if e != nil {
-					return e
-				}
-				dir = filepath.Join(home, ".unison")
-			}
-			dir = filepath.Join(dir, "backup")
-		}
-	}
-	name := func(p string, version int) string {
-		if version == 0 && o.Location == "central" {
-			return filepath.Join(dir, p)
-		}
-		replace := func(s string) string { return strings.ReplaceAll(s, "$VERSION", fmt.Sprint(version)) }
-		return filepath.Join(dir, filepath.Dir(p), replace(o.Prefix)+filepath.Base(p)+replace(o.Suffix))
-	}
+	name := func(p string, version int) string { return backupName(dir, p, version, o) }
 	var rotate func(string, int) error
 	rotate = func(p string, version int) error {
 		n := name(p, version)
@@ -145,6 +118,52 @@ func (l *Local) Backup(root, path, abs string, o BackupOptions) error {
 		return err
 	}
 	return copyBackup(abs, dst)
+}
+
+func backupLocation(root, path string, o BackupOptions) (string, string, error) {
+	dir := root
+	if path == "" {
+		path = filepath.Base(root)
+		dir = filepath.Dir(root)
+	}
+	if o.Location == "central" {
+		dir = os.Getenv("UNISONBACKUPDIR")
+		if dir == "" {
+			dir = os.Getenv("UNISONMIRRORDIR")
+		}
+		if dir == "" {
+			dir = o.Directory
+		}
+		if dir == "" {
+			dir = os.Getenv("UNISON")
+			if dir == "" {
+				home, e := os.UserHomeDir()
+				if e != nil {
+					return "", "", e
+				}
+				dir = filepath.Join(home, ".unison")
+			}
+			dir = filepath.Join(dir, "backup")
+		}
+	}
+	return dir, path, nil
+}
+
+func backupName(dir, path string, version int, o BackupOptions) string {
+	if version == 0 && o.Location == "central" {
+		return filepath.Join(dir, path)
+	}
+	replace := func(s string) string { return strings.ReplaceAll(s, "$VERSION", fmt.Sprint(version)) }
+	return filepath.Join(dir, filepath.Dir(path), replace(o.Prefix)+filepath.Base(path)+replace(o.Suffix))
+}
+
+// BackupPath resolves a retained version on this host, including environment overrides.
+func BackupPath(root, path string, version int, o BackupOptions) (string, error) {
+	dir, path, err := backupLocation(root, path, o)
+	if err != nil {
+		return "", err
+	}
+	return backupName(dir, path, version, o), nil
 }
 
 func copyBackup(src, dst string) (err error) {
