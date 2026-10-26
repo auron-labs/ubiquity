@@ -48,6 +48,7 @@ type Expect struct {
 
 type Step struct {
 	Name   string
+	Input  string
 	Ops    []FileOp // edits applied between runs
 	Flags  []string
 	Expect Expect
@@ -345,7 +346,7 @@ func runEnvironment(state string, flags []string) []string {
 
 // runOne executes binary on roots, returns stdout+stderr and exit code.
 // Flag tokens "@A"/"@B" expand to that binary's root paths.
-func runOne(t *testing.T, bin, ra, rb, st string, flags []string) (string, int) {
+func runOne(t *testing.T, bin, ra, rb, st string, flags []string, input ...string) (string, int) {
 	t.Helper()
 	exp := make([]string, len(flags))
 	for i, f := range flags {
@@ -361,6 +362,9 @@ func runOne(t *testing.T, bin, ra, rb, st string, flags []string) (string, int) 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
+	if len(input) > 0 {
+		cmd.Stdin = strings.NewReader(input[0])
+	}
 	cmd.Dir = st
 	cmd.WaitDelay = time.Second
 	cmd.Env = runEnvironment(st, flags)
@@ -452,8 +456,8 @@ func Run(t *testing.T, s Scenario) {
 		movesGo := captureMoves(t, step.Moves, ra2, rb2)
 		applyOps(ra1, rb1, step.Ops)
 		applyOps(ra2, rb2, step.Ops)
-		outRef, codeRef := runOne(t, ref, ra1, rb1, st1, step.Flags)
-		outGo, codeGo := runOne(t, gob, ra2, rb2, st2, step.Flags)
+		outRef, codeRef := runOne(t, ref, ra1, rb1, st1, step.Flags, step.Input)
+		outGo, codeGo := runOne(t, gob, ra2, rb2, st2, step.Flags, step.Input)
 		checkOutput(t, step.OutputChecks, outRef, "ref")
 		checkOutput(t, step.OutputChecks, outGo, "go")
 		refAudit()

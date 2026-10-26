@@ -74,7 +74,7 @@ func sshAvail() bool {
 // runOneSSH runs bin with root A local and root B given as an ssh://
 // URI naming remotePath on localhost. serverCmd is the binary's own
 // path (each binary appends its server flag itself).
-func runOneSSH(t *testing.T, bin, ra, remoteURI, st, serverCmd string, flags []string) (string, int) {
+func runOneSSH(t *testing.T, bin, ra, remoteURI, st, serverCmd string, flags []string, input ...string) (string, int) {
 	t.Helper()
 	// Loopback servers need their own state and backup paths; SSH does not
 	// forward the client's UNISON environment by default.
@@ -116,6 +116,9 @@ func runOneSSH(t *testing.T, bin, ra, remoteURI, st, serverCmd string, flags []s
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
+	if len(input) > 0 {
+		cmd.Stdin = strings.NewReader(input[0])
+	}
 	cmd.Dir = st
 	cmd.WaitDelay = time.Second
 	cmd.Env = runEnvironment(st, flags)
@@ -185,8 +188,8 @@ func RunSSH(t *testing.T, s Scenario) {
 		movesGo := captureMoves(t, step.Moves, ra2, rb2)
 		applyOps(ra1, rb1, step.Ops)
 		applyOps(ra2, rb2, step.Ops)
-		outRef, codeRef := runOneSSH(t, ref, ra1, refURI, st1, ref, step.Flags)
-		outGo, codeGo := runOneSSH(t, gob, ra2, goURI, st2, gob, step.Flags)
+		outRef, codeRef := runOneSSH(t, ref, ra1, refURI, st1, ref, step.Flags, step.Input)
+		outGo, codeGo := runOneSSH(t, gob, ra2, goURI, st2, gob, step.Flags, step.Input)
 		checkOutput(t, step.OutputChecks, outRef, "ref")
 		checkOutput(t, step.OutputChecks, outGo, "go")
 		refAudit()

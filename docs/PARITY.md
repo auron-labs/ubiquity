@@ -29,6 +29,34 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Shared prompt input and archive initialization — 2026-10-26
+
+Full comparison: **556 passing / 65 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-rnbn54au/{report.json,report.md,events.jsonl,runner.log}`.
+The runner completed with exit 1 for known remaining failures. Relative to
+`run-278i4853`, the resolved failures are `TestConfigParity/batch/-batch=false`
+and `TestConfigParity/contactquietly/-contactquietly=false`; there are no new
+failures. Remaining groups: configuration 17, terminal 6, moves 42.
+
+All six `TestTextInputInitialization` local/SSH cases pass: EOF and refusal
+before first synchronization, acceptance, persistent empty/identical archives,
+and the `ignorearchives` exemption. All eight `TestTextInputBufferedMerge`
+cases pass: separate-line and same-line answers, rejection, fatal EOF, retained
+diagnostics and a retry proving that original archive history remains intact.
+Source `uitext.ml` reads command characters from a persistent buffer, and
+`files.ml` retains merge working files when fatal input bypasses its normal
+cleanup. Those behaviors are exercised through real CLI pipes, with exact
+exit codes, filesystem comparisons and explicit file-content checks.
+All eight existing merge PTY checks still pass.
+
+Host `go test ./internal/... ./cmd/...`, race-enabled session/state tests,
+`go vet ./...` and all six Python report tests pass. Optional host integrations
+remain unavailable; Docker used unprivileged disposable replicas and real
+loopback SSH with no skipped checks. Per-item navigation, raw terminal input,
+colors, diff and profile selection remain pending; these results do not claim
+complete text-UI parity.
+
 ## Boolean CLI validation and silent reporting — 2026-10-26
 
 Full comparison: **540 passing / 67 failing leaf checks**, zero skips or

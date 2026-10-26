@@ -77,6 +77,15 @@ explicit default-valued overrides locally and over SSH.
 exit 3. This differs from recoverable propagation failures (exit 2).
 The real CLI `repeat/no-such-interval` checks establish this behavior.
 
+**C-CLI-12** (P1) When no archive exists, display the first-sync warning
+even in silent mode. Interactive runs must acknowledge it before scanning;
+EOF or an explicit refusal exits 3 without establishing history. A completed
+empty sync establishes history too. `ignorearchives` suppresses this warning.
+Read prompt commands from one shared input stream; dumb-TTY input lines
+provide individual command characters, including buffered responses for
+later prompts. EOF is fatal rather than an implicit negative answer
+(`uitext.ml:216-291,1014-1035`, `update.ml:1373-1405`).
+
 ## 2. Update detection (scan)
 
 **C-DET-1** (P0) The archive stores per path: file → {props, fingerprint,
@@ -480,7 +489,8 @@ Reference: pinned `src/globals.ml:305–307`, `src/files.ml:1071–1106,
   advance the corresponding archive only after successful replacement.
   Remove merge temporary files on normal completion, rejection and transient
   failure unless `keeptempfilesaftermerge` is set; fatal invalid-output cases
-  retain diagnostics as described above. Preserve concurrent-change checks.
+  and fatal confirmation-input errors retain diagnostics as described above.
+  Preserve concurrent-change checks.
 
 Target: `internal/session/merge.go`, reached from `propagateItem`, uses the
 existing replica and verified replacement operations. Backup naming is shared
