@@ -6,8 +6,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"sync"
+	"syscall"
 	"unicode/utf8"
+	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
@@ -26,6 +30,18 @@ type textInput struct {
 type terminalInput struct {
 	ctx  context.Context
 	file *os.File
+}
+
+// Keep the kernel action opaque: only the all-zero SIG_DFL action is built
+// here. Go's signal.Reset leaves its ignoring handler installed for SIGTSTP.
+type terminalSignalAction [16]uint64
+
+func terminalSigaction(sig syscall.Signal, action, previous *terminalSignalAction) error {
+	_, _, err := unix.RawSyscall6(unix.SYS_RT_SIGACTION, uintptr(sig), uintptr(unsafe.Pointer(action)), uintptr(unsafe.Pointer(previous)), 8, 0, 0)
+	if err != 0 {
+		return err
+	}
+	return nil
 }
 
 func (in terminalInput) Read(b []byte) (int, error) {
@@ -57,9 +73,65 @@ func newTextInput(ctx context.Context, out io.Writer, raw bool) (*textInput, fun
 			state.Cc[unix.VMIN], state.Cc[unix.VTIME] = 1, 0
 			if unix.IoctlSetTermios(int(os.Stdin.Fd()), unix.TCSETS, &state) == nil {
 				in.raw = true
-				restore = func() { _ = unix.IoctlSetTermios(int(os.Stdin.Fd()), unix.TCSETS, old) }
-				in.restoreTerm = restore
-				in.resumeTerm = func() { _ = unix.IoctlSetTermios(int(os.Stdin.Fd()), unix.TCSETS, &state) }
+				var mu sync.Mutex
+				active := true
+				set := func(raw bool) {
+					term := old
+					if raw {
+						term = &state
+					}
+					_ = unix.IoctlSetTermios(int(os.Stdin.Fd()), unix.TCSETS, term)
+				}
+				in.restoreTerm = func() {
+					mu.Lock()
+					defer mu.Unlock()
+					active = false
+					set(false)
+				}
+				in.resumeTerm = func() {
+					mu.Lock()
+					defer mu.Unlock()
+					active = true
+					set(true)
+				}
+				signals := make(chan os.Signal, 2)
+				done, stopped := make(chan struct{}), make(chan struct{})
+				var goStop, defaultAction terminalSignalAction
+				signal.Notify(signals, syscall.SIGTSTP, syscall.SIGCONT)
+				if err := terminalSigaction(syscall.SIGTSTP, nil, &goStop); err != nil {
+					signal.Stop(signals)
+					in.restoreTerm()
+					in.raw, in.restoreTerm, in.resumeTerm = false, nil, nil
+					return in, func() {}
+				}
+				go func() {
+					defer close(stopped)
+					for {
+						select {
+						case <-done:
+							return
+						case sig := <-signals:
+							mu.Lock()
+							if sig == syscall.SIGTSTP {
+								set(false)
+								if terminalSigaction(syscall.SIGTSTP, &defaultAction, nil) == nil {
+									_ = syscall.Kill(os.Getpid(), syscall.SIGTSTP)
+								}
+							} else {
+								_ = terminalSigaction(syscall.SIGTSTP, &goStop, nil)
+								set(active)
+							}
+							mu.Unlock()
+						}
+					}
+				}()
+				restore = func() {
+					close(done)
+					<-stopped
+					signal.Stop(signals)
+					_ = terminalSigaction(syscall.SIGTSTP, &goStop, nil)
+					in.restoreTerm()
+				}
 			}
 		}
 	}
