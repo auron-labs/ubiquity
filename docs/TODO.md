@@ -12,9 +12,9 @@ preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
 unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
 input, core terminal interaction, colors, diffs, profile selection, sorting and
 matching selectors, terminal job control, archive identity preferences and
-permanent ignores, action logging, SSH launch preferences, diagnostics and move
-grouping/fallback, the latest full run has **1,167 passing / 34 failing checks**
-(`parity-results/run-3s0z_dm9/`). All remaining failing checks concern native moves.
+permanent ignores, action logging, SSH launch preferences, diagnostics and native
+moves, the latest full run has **1,211 passing / 0 failing checks**
+(`parity-results/run-bagme4j6/`). Scope closure and final audit gates remain open.
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -148,11 +148,11 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Implement source candidate grouping and ordered compound copy/delete
   fallback, including conflict anchors, overrides, reloads and current-name
   diff/details. Preserve native-move identity failures for the next stage.
-- [ ] Implement the missing behavior while retaining conflict handling,
+- [x] Implement the missing behavior while retaining conflict handling,
   concurrent-change checks, and safe fallback when a move is unavailable.
-- [ ] Pass the existing move scenarios, including decision counts and preserved
+- [x] Pass the existing move scenarios, including decision counts and preserved
   file identity where asserted, plus affected safety regressions.
-- [ ] Run the full comparison and record remaining failures without weakening
+- [x] Run the full comparison and record remaining failures without weakening
   identity or content checks to obtain a pass.
 
 ## 6. Close scope and compatibility decisions

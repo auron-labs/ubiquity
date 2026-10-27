@@ -29,6 +29,45 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Native moves — 2026-10-27
+
+The four native propagation/reversion cases now use destination renames and
+preserve identity. Noneligible cases retain the ordered compound fallback;
+only a structured cross-device EXDEV selects fallback after a rename attempt.
+Other rename failures preserve the old data/history. Safe replacement verifies
+approved snapshots and retains incompatible targets through rollback staging.
+The previous common subtree is relocated independently for both replica
+orientations before setting root properties, so property failure retains the
+completed rename and changed directory-child properties remain pending.
+
+Focused local/SSH metadata comparisons pass: root-only directory properties,
+next-sync child changes, forced reversion, file mode/time changes, selected-path
+parent permissions/xattrs, and the Source decomposed-name failure after a
+completed NFC rename. Positive inode checks remain enabled. Host regressions
+also cover reversed roots, post-scan edits, EXDEV versus permission failure,
+and history retained after property failure. Wire tests preserve existing
+ENOENT/EACCES predicates and typed EXDEV; arbitrary error text cannot select
+fallback. Protocol 0.6.0 requires matching updated Go peers.
+
+Host `go build ./cmd/unison`, `go test -race ./internal/... ./cmd/...`
+(with `PKL_EXEC=.ref/pkl`), `go vet ./...`, six Python report tests and
+`git diff --check` pass. Actual cross-device filesystems are not exercised by
+the injected-error regression. Optional Watchman-rs was not requested.
+
+The earlier full run `parity-results/run-_imk64oz/` passed **1,209 checks**,
+zero failures/skips/incomplete, resolving all 34 previous native-move failures.
+It predates the selected-path parent-xattr fix and final safety-test additions;
+it does not qualify those later changes. The final run in
+`parity-results/run-bagme4j6/` passed **1,211 checks**, zero failures, skips
+or incomplete checks. It retains `report.json`, `report.md`, `events.jsonl`
+and `runner.log`. Execution used disposable replicas/state, an unprivileged
+Linux user, real loopback SSH and disabled external runtime networking.
+Its image is
+`sha256:65c5983f35f428184eea832a35e0eae2b8a979dc0ad50f1717e8fd557455b52c`.
+All 177 compared source/harness files match; SHA-256 source digest
+`b42a0d173b198cdc6175dd6f6f38fdc4005e3ee1ea6fad79db6d50c55446dbc0`
+is retained in `source-fingerprint.json` beside the report.
+
 ## Move grouping and compound fallbacks — 2026-10-27
 
 Full comparison: **1,167 passing / 34 failing leaf checks**, zero skips or

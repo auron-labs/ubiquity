@@ -943,6 +943,9 @@ func logOp(arch *state.Archive, it core.ReconItem, r *prop.Result) {
 	if it.Move != nil && it.Direction != core.Conflict && it.Direction != core.MergeDir && it.Problem == "" {
 		action = "copy+delete"
 	}
+	if r.Moved {
+		action = "move"
+	}
 	if action == "copy" {
 		switch {
 		case src.Status == core.Deleted || src.Typ == core.Absent:
@@ -972,7 +975,7 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 	// Deferred so all return paths are covered exactly once.
 	defer func() { logOp(arch, it, &r) }()
 	if it.Move != nil && it.Problem == "" && it.Direction != core.Conflict && it.Direction != core.MergeDir {
-		return propagateMoveFallback(ctx, s, t1, t2, it, snap1, snap2, arch)
+		return propagateMove(ctx, s, t1, t2, it, snap1, snap2, arch)
 	}
 	return propagatePlainItem(ctx, s, t1, t2, it, snap1, snap2, arch)
 }

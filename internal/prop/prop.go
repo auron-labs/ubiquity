@@ -46,6 +46,7 @@ type Options struct {
 
 // Result of one propagated item.
 type Result struct {
+	Moved   bool // native rename completed; distinct from a compound fallback
 	Path    string
 	OK      bool
 	Skipped bool // conflict/problem — not attempted

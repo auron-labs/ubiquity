@@ -16,6 +16,21 @@
 
 ## In progress
 
+- **2026-10-27 native moves**: the four native propagation/reversion cases
+  preserve inode identity and relocate common archive history before applying
+  root properties. Only typed EXDEV selects copy/delete fallback; other rename
+  failures stop safely. Directory-child properties remain pending for the next
+  sync. Selected-path parent permissions/xattrs and Source's decomposed-name
+  post-rename failure are covered locally and over SSH. Protocol 0.6.0 requires
+  matching Go peers. Full comparison: **1,211 passing / 0 failing checks**,
+  zero skips/incomplete (`parity-results/run-bagme4j6/`). All 177 compared
+  source/harness files match the image. Full host race tests, build, vet,
+  six Python tests and diff checks pass, including reversed-root history,
+  post-scan edits and injected rename/property failures. Actual cross-device
+  filesystems and optional Watchman-rs are not qualified. Scope closure and
+  final completion/push gates remain open; a green corpus is not universal
+  compatibility.
+
 - **2026-10-27 move grouping and compound fallback**: creates/deletes now
   form one decision before overrides, with source conflict anchoring,
   annotations, time choices and current-name diff/details. Ordered ordinary
