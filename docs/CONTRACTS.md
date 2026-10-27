@@ -214,7 +214,8 @@ Bind upgraded names transactionally without changing replica orientation.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
 replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
-current protocol 0.5.0 also requires the matching pattern semantics below.
+current protocol 0.6.0 also requires matching pattern semantics and structured
+cross-device rename errors.
 Older peers fail negotiation.
 
 **C-CLI-19** (P1) Text-UI `I`, `N`, `E` add literal path, basename and
@@ -468,9 +469,8 @@ recon.ml:783-790)
 unresolved conflicts are skipped, not propagated. (transport.ml
 dispatch)
 
-Experimental-move rules below are characterized requirements. Recognition,
-grouping and compound copy/delete fallback are implemented; native renaming
-and common-history relocation remain pending the next move slice.
+Experimental-move rules below are implemented, including native renaming,
+common-history relocation and ordered compound copy/delete fallback.
 
 **C-MOVE-1** (P1) With `moves-experimental=false`, leave normal reconciliation
 unchanged. When enabled, pair creates and deletes within each replica before
@@ -524,6 +524,13 @@ Directory moves update only root properties: retain old child-property history
 so differing child properties propagate on the next sync
 (`files.ml:781-934`). Targets: `core/types.go`, `recon/recon.go`, move helpers,
 `session/session.go`, `prop/replace.go`, `replica` error transport, `state`.
+
+In Unicode-insensitive mode, Source normalizes a new destination basename to
+NFC but applies properties through the original spelling. A decomposed new
+basename can therefore fail with exit 2 after the rename; the next sync settles
+without repeating it. Preserve this observable failure and completed history.
+Protocol 0.6.0 transports `EXDEV` as a structured error; error text alone must
+never authorize a copy/delete fallback.
 
 ## 4. Propagation
 
@@ -593,7 +600,7 @@ Attribute names and values are binary-safe, including empty values.
 - The port stores deterministic selected attribute sets introduced in SQLite
   schema 2. Current schema 3 also records pseudo-fingerprint provenance;
   schema-1/2 upgrades are transactional and retain existing entries and xattrs.
-  SSH protocol 0.5.0 carries these
+  SSH protocol 0.6.0 carries these
   values and their selection policy; older peers fail negotiation.
 
 The pinned Linux build's separate `acl` interface reports native ACLs
@@ -638,7 +645,7 @@ The Go tables are generated from hash-pinned upstream sources with
 `python3 scripts/generate_unicode.py | gofmt`; normal runtime use needs
 neither the reference checkout nor OCaml. The port's SSH protocol preserves
 arbitrary POSIX filename and symlink-target bytes using escaped strings,
-including its reserved prefix. Protocol version 0.5.0 requires matching
+including its reserved prefix. Protocol version 0.6.0 requires matching
 client/server versions before synchronization.
 
 ## 7. Transfers / remote (later slices)

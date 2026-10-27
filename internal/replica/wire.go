@@ -1,8 +1,10 @@
 package replica
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"syscall"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
@@ -34,7 +36,7 @@ import (
 
 const wireChunk = 256 * 1024
 
-const ProtocolVersion = "unison-rs/0.5.0"
+const ProtocolVersion = "unison-rs/0.6.0"
 
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.
@@ -310,6 +312,8 @@ func wireError(r *WireResponse) error {
 		return &os.PathError{Op: "remote", Path: msg, Err: os.ErrNotExist}
 	case "EACCES":
 		return &os.PathError{Op: "remote", Path: msg, Err: os.ErrPermission}
+	case "EXDEV":
+		return &os.PathError{Op: "remote", Path: msg, Err: syscall.EXDEV}
 	default:
 		return fmt.Errorf("%s", msg)
 	}
@@ -318,6 +322,8 @@ func wireError(r *WireResponse) error {
 // WireErrCode maps a local error to a wire code.
 func WireErrCode(err error) string {
 	switch {
+	case errors.Is(err, syscall.EXDEV):
+		return "EXDEV"
 	case os.IsNotExist(err):
 		return "ENOENT"
 	case os.IsPermission(err):

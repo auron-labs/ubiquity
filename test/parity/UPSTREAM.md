@@ -55,6 +55,16 @@ operations, even when runs happen within the same timestamp second. Positive
 move checks also require preserved file identity. All move fixtures remain on
 one filesystem, so cross-device copy fallbacks do not enter these counts.
 
+`TestNativeMoveMetadata` and its SSH counterpart additionally check root-only
+directory properties, child-property propagation on the next sync, forced
+reversion, file timestamps, selected-path parent permissions/xattrs, and the
+reference's post-rename decomposed-name failure. Session regressions retain
+identity/history across reversed roots, reject post-scan edits, distinguish
+EXDEV fallback from permission errors, and retain relocated common history
+after a property failure. Wire tests preserve typed EXDEV without interpreting
+error text as an errno; actual cross-device filesystems are not exercised by
+these fixtures.
+
 The adapted upstream test files carry their original GPL-3.0-or-later attribution.
 The license text is in [LICENSE.upstream](LICENSE.upstream).
 
