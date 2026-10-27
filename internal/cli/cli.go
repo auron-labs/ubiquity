@@ -9,9 +9,9 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/spf13/pflag"
@@ -89,7 +89,7 @@ var flagSpecs = []spec{
 	{"selftest", kBool}, {"testserver", kBool}, {"i", kBool},
 	{"dumparchives", kBool}, {"prefsman", kString}, {"prefsdocs", kBool},
 	{"source", kString}, {"include", kString},
-	{"help", kBool}, {"usage", kBool},
+	{"help", kBool},
 	// internal pseudo-prefs accepted silently
 	{"links-aux", kBool}, {"rsrc-aux", kBool}, {"unicodeenc", kBool},
 	{"unicodecs", kBool}, {"somehostisinsensitive", kBool},
@@ -135,6 +135,9 @@ var removed = map[string]string{
 // ArgError is a command-line usage error (exit 2).
 type ArgError struct{ Msg string }
 
+// ErrHelpRequested stops parsing at Source's special -help option.
+var ErrHelpRequested = errors.New("help requested")
+
 func (e *ArgError) Error() string { return e.Msg }
 
 // recValue collects values per flag for CliOverrides.
@@ -145,6 +148,10 @@ type recValue struct {
 }
 
 func (v recValue) Set(s string) error {
+	if v.name == "help" {
+		*v.vals = append(*v.vals, s)
+		return ErrHelpRequested
+	}
 	if s != "true" && s != "false" && !(v.tri && s == "default") {
 		return &ArgError{fmt.Sprintf("wrong argument `%s'; option `%s' expects a boolean", s, v.name)}
 	}
@@ -194,7 +201,7 @@ var cliOnly = map[string]bool{
 	"socket": true, "listen": true, "selftest": true, "testserver": true,
 	"i": true, "dumparchives": true, "prefsman": true, "prefsdocs": true,
 	"source": true, "include": true,
-	"help": true, "usage": true,
+	"help": true,
 	// pseudo-prefs: accepted but not applied to schema
 	"links-aux": true, "rsrc-aux": true, "unicodeenc": true,
 	"unicodecs": true, "somehostisinsensitive": true,
@@ -232,16 +239,31 @@ var argKinds = func() map[string]flagKind {
 
 // preprocess converts Unison's single-dash long options into pflag's
 // double-dash form: "-name" -> "--name", "-name=v" -> "--name=v".
-// "--" and already-double-dash args pass through. A separate-argument
+// Source rejects bare dashes and GNU double-dash options. Preserve their
+// spellings while pflag rejects them, so earlier help/errors still win.
+// A separate-argument
 // value after a kString/kInt/kList flag is passed through verbatim —
 // "-sshargs -C" keeps the "-C" (C-CLI-2: non-bool prefs take `-name v`).
-func preprocess(argv []string) []string {
+func preprocess(argv []string) ([]string, map[string]string) {
 	out := make([]string, 0, len(argv))
+	rejected := map[string]string{}
 	expectValue := false
 	for _, a := range argv {
 		if expectValue {
 			out = append(out, a)
 			expectValue = false
+			continue
+		}
+		if a == "-" || strings.HasPrefix(a, "--") {
+			encoded := "-" + a
+			if a == "-" {
+				encoded = "---"
+			}
+			if _, exists := rejected[encoded]; !exists {
+				name, _, _ := strings.Cut(a, "=")
+				rejected[encoded] = name
+			}
+			out = append(out, encoded)
 			continue
 		}
 		if len(a) > 1 && a[0] == '-' && a[1] != '-' {
@@ -257,7 +279,7 @@ func preprocess(argv []string) []string {
 			out = append(out, a)
 		}
 	}
-	return out
+	return out, rejected
 }
 
 // Parse parses argv (excluding argv[0]).
@@ -307,15 +329,24 @@ func Parse(argv []string) (*Parsed, error) {
 		}
 	}
 
-	if err := fs.Parse(preprocess(argv)); err != nil {
+	prepared, rejected := preprocess(argv)
+	if err := fs.Parse(prepared); err != nil {
+		if values := vals["help"]; values != nil && len(*values) != 0 {
+			return nil, ErrHelpRequested
+		}
 		if err == pflag.ErrHelp {
 			return nil, &ArgError{"usage requested"}
 		}
 		// Map pflag errors to Unison-style messages.
 		msg := err.Error()
+		if encoded, ok := strings.CutPrefix(msg, "bad flag syntax: "); ok {
+			if name, found := rejected[encoded]; found {
+				return nil, &ArgError{fmt.Sprintf("unknown option `%s'", name)}
+			}
+		}
 		if strings.HasPrefix(msg, "unknown flag:") {
 			name := strings.TrimSpace(strings.TrimPrefix(msg, "unknown flag:"))
-			name = strings.TrimPrefix(name, "-")
+			name = strings.TrimPrefix(name, "--")
 			if r, ok := removed[name]; ok {
 				return nil, &ArgError{r}
 			}
@@ -364,7 +395,7 @@ func Fatalf(w io.Writer, format string, args ...interface{}) int {
 
 const core_ExitFatal = 3
 
-// Usage prints a minimal usage message (full docs come later).
+// Usage prints the synopsis; Help adds options and aliases.
 func Usage(w io.Writer) {
 	fmt.Fprint(w, `Usage: unison [options] [root1 root2]
    or: unison [options] profile-name
@@ -372,5 +403,4 @@ func Usage(w io.Writer) {
 Synchronize two filesystem roots (local paths or ssh://[user@]host/path).
 Run "unison -doc all" for the manual or see docs/CONTRACTS.md.
 `)
-	_ = os.Stdout
 }

@@ -38,9 +38,13 @@ func run() int {
 	}
 	parsed, err := cli.Parse(os.Args[1:])
 	if err != nil {
+		if errors.Is(err, cli.ErrHelpRequested) {
+			cli.Help(os.Stdout)
+			return 2
+		}
 		if ae, ok := err.(*cli.ArgError); ok {
 			fmt.Fprintf(os.Stderr, "unison: %s.\n", ae.Msg)
-			cli.Usage(os.Stderr)
+			cli.Help(os.Stdout)
 			return 2
 		}
 		fmt.Fprintln(os.Stderr, err)
@@ -54,10 +58,6 @@ func run() int {
 	}
 	if v, ok := early["doc"]; ok {
 		return printDoc(v)
-	}
-	if _, ok := early["help"]; ok {
-		cli.Usage(os.Stdout)
-		return 0
 	}
 	stateDir := prefs.StateDir()
 	if err := os.MkdirAll(stateDir, 0700); err != nil {
@@ -139,15 +139,6 @@ func printDoc(args []string) int {
 	if len(args) > 0 {
 		topic = args[0]
 	}
-	switch topic {
-	case "topics":
-		fmt.Println("Documentation topics:")
-		fmt.Println("          all  the full manual")
-		fmt.Println("       topics  this list")
-	case "all":
-		fmt.Println("(port in progress — see docs/CONTRACTS.md for the behavior contract)")
-	default:
-		fmt.Printf("Documentation topic %s not recognized.\n", topic)
-	}
+	cli.Documentation(os.Stdout, topic)
 	return 0
 }
