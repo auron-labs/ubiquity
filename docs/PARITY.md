@@ -29,6 +29,32 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Default-profile persistence — 2026-10-27
+
+Full comparison: **1,221 passing / 0 failing checks**, zero skips or incomplete
+checks. Evidence:
+`parity-results/run-7wfl1m_a/{report.json,report.md,events.jsonl,runner.log}`.
+All ten new executable checks pass, as do the existing profile-selection,
+FAT-default and real-terminal workflows.
+
+Fallback invocation creates a private native `default.pkl` before validating
+roots. The file amends a content-addressed embedded schema; CLI values remain
+temporary. Existing files are not replaced, and a later interactive chooser
+loads saved edits and roots locally or through real SSH. Creation failures
+are fatal. Explicitly naming a missing `default` remains exit 1 with no new
+profile. Unit regressions verify permissions, schema validity, saved/temporary
+values and failure without changing an existing blocking file.
+
+Host build, affected race tests (`prefs`, `session`, `cmd/unison`), vet and
+diff checks pass. The image is
+`sha256:84511c7854867a676695dd037975ef5e256ed38924151fe3a0f9f2fbdf317b02`.
+All 179 compared source/harness files match, with SHA-256 source digest
+`dc503e3d832aa58636c93123701420012ef719ac2561686dead132c2bb7f99e9`
+retained in `source-fingerprint.json`. Execution used disposable replicas/state,
+an unprivileged Linux user, real loopback SSH and disabled external networking.
+The Pkl-format decision and remaining public-surface/final-audit gates remain
+open. Optional Watchman-rs was not requested.
+
 ## Native moves — 2026-10-27
 
 The four native propagation/reversion cases now use destination renames and

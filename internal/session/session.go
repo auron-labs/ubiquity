@@ -130,6 +130,12 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	if selected != "" {
 		profile = selected
 	}
+	if len(pos) == 1 || len(pos) == 3 {
+		path := prefs.ProfilePath(stateDir, profile)
+		if _, err := os.Stat(path); err != nil {
+			return nil, &prefs.ProfileNotFoundError{Profile: profile, Path: path}
+		}
+	}
 	prof, err := prefs.LoadProfile(ctx, stateDir, profile, ov)
 	if err != nil {
 		return nil, err

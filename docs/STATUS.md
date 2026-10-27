@@ -16,6 +16,18 @@
 
 ## In progress
 
+- **2026-10-27 default-profile persistence**: fallback invocation now creates
+  a private `default.pkl` backed by a local embedded schema before root
+  validation. It retains existing profiles and leaves CLI values temporary;
+  saved edits and roots work after restart and through interactive selection.
+  Explicitly naming a missing `default` still exits 1; creation failures are
+  fatal. Full comparison: **1,221 passing / 0 failing checks**, zero skips or
+  incomplete checks (`parity-results/run-7wfl1m_a/`). All ten added executable
+  checks pass; all 179 compared source/harness files match the image. Host
+  build, affected race tests, vet and diff checks pass. This resolves D-1's
+  ordinary persistence gap, while native Pkl syntax and scope/final-audit
+  decisions remain open.
+
 - **2026-10-27 native moves**: the four native propagation/reversion cases
   preserve inode identity and relocate common archive history before applying
   root properties. Only typed EXDEV selects copy/delete fallback; other rename

@@ -12,9 +12,10 @@ preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
 unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
 input, core terminal interaction, colors, diffs, profile selection, sorting and
 matching selectors, terminal job control, archive identity preferences and
-permanent ignores, action logging, SSH launch preferences, diagnostics and native
-moves, the latest full run has **1,211 passing / 0 failing checks**
-(`parity-results/run-bagme4j6/`). Scope closure and final audit gates remain open.
+permanent ignores, action logging, SSH launch preferences, diagnostics, native
+moves and default-profile persistence, the latest full run has **1,221 passing /
+0 failing checks** (`parity-results/run-7wfl1m_a/`). Scope closure and final audit
+gates remain open.
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -157,6 +158,10 @@ Counts measure checks, not completed features or universal compatibility.
 
 ## 6. Close scope and compatibility decisions
 
+- [x] Create the ordinary default native profile before root validation,
+  without saving CLI values or replacing existing files. Verify restart,
+  interactive selection, local/SSH roots, explicit missing-profile behavior
+  and write failures against the reference.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.

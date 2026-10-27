@@ -50,6 +50,9 @@ unresolved conflicts and path errors remain visible (`uitext.ml:418-425,
 `<name>.pkl`** (documented difference — see §8). An existing filename is
 used before adding the suffix, including extensionless files. Missing named
 profiles exit 1 (`prefs.ml:29-32`, `uicommon.ml:1205-1210`).
+Fallback invocation creates the default native profile before root validation;
+explicitly naming a missing `default` profile still exits 1. See D-1 for the
+native file's persistence and failure behavior.
 
 **C-CLI-7** (P2) Root syntax: `path`, `file://path`, `ssh://[user@]host[:port]/path`.
 `socket://` rejected (out of scope). (`clroot.ml:239-272`)
@@ -139,7 +142,8 @@ preserve buffered commands for the subsequent synchronization prompts
 (`uitext.ml:1560-1674`, `uicommon.ml:873-938`).
 
 Target: `internal/session/profiles.go` and `cmd/unison/main.go`.
-Profile storage/default-file creation remains a D-1 acceptance question.
+Fallback invocation creates a default native profile as described in C-CLI-6;
+the Pkl storage format remains the D-1 difference.
 
 **C-CLI-15** (P1) Stable reconciliation ordering compares, in order:
 conflicts/problems first; partial errors first; `sortfirst` matches first;
@@ -822,15 +826,14 @@ claim every external program, metadata combination or filesystem fault is tested
 D-10 is resolved: `addversionno` now selects an application-version-suffixed
 remote executable, independently of wire compatibility (C-XFER-2).
 
-D-1 has an unresolved persistence consequence: with no default profile,
-upstream creates an empty `default.prf`; this port currently uses compiled defaults
-without creating `default.pkl`. Permanent-ignore commands now create a valid
-Pkl profile on demand; ordinary fallback runs still do not. A later `-i`
-therefore does not gain a new default-profile entry from that fallback run.
-The fallback synchronization
-checks do not qualify equivalent profile-file creation. This requires an
-implementation or explicit acceptance during the scope audit, not an assumed
-exclusion.
+D-1 retains native configuration syntax, while default-file persistence now
+follows the reference lifecycle. Fallback invocation creates `default.pkl`
+with mode 0600 and an amendment of a content-addressed embedded schema before
+root validation. Command-line values are not saved. A later `-i` can select
+the file and load user edits. Existing profiles are not replaced. Creation
+failure is fatal; explicitly naming a missing `default` profile still exits 1
+without creating it (`uicommon.ml:1021-1040,1205-1210`). Local/SSH CLI tests
+and Pkl persistence regressions exercise this behavior.
 
 ## 9. `.prf` → Pkl mapping
 
