@@ -449,7 +449,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 	if s.Prof.Showarchive {
 		showArchiveNames(out, names)
 	}
-	archPath, err := identityArchivePath(s, names)
+	archPath, legacyRoots, err := identityArchivePath(s, names)
 	if err != nil {
 		fmt.Fprintln(errw, err)
 		return core.ExitFatal
@@ -464,7 +464,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 		return core.ExitFatal
 	}
 	defer arch.Close()
-	if err := arch.BindRoots(names[0], names[1], s.Root1, s.Root2); err != nil {
+	if err := arch.BindRoots(names[0], names[1], legacyRoots[0], legacyRoots[1]); err != nil {
 		fmt.Fprintln(errw, err)
 		return core.ExitFatal
 	}

@@ -178,6 +178,10 @@ Counts measure checks, not completed features or universal compatibility.
   missing Unix HOME startup behavior. Verify local/SSH failure boundaries,
   server exit codes, early help/version checks, backup contents and override
   precedence with real executables, then complete the full comparison.
+- [x] Reuse native legacy histories relocated before their first canonical
+  upgrade through validated old-path aliases. Preserve deletion history,
+  reversal, restart, database/WAL identity and crossed-alias orientation;
+  reject duplicates before changes and record SSH-address migration limits.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.

@@ -205,6 +205,13 @@ preference. A passing reference-only check is not evidence of port parity.
 
 ## Scope and platform differences
 
+The legacy relocation variants of `TestArchiveIdentityPreferences` retain
+upstream's own archives while restoring the port's pre-upgrade hashed filename
+and raw-root metadata. Moving one/both roots, reversal, deletion propagation,
+database inode and restart are checked through local/SSH CLIs. Native unit
+tests separately retain an open WAL observer and reject ambiguous histories.
+They do not qualify old SSH connection-address changes or OCaml archive reuse.
+
 `TestEmptyUnisonEnvironment`, `TestEmptyBackupEnvironment` and
 `TestMissingHomeEnvironment` separately launch both executables. They check
 empty state paths before local/SSH synchronization or server startup, empty

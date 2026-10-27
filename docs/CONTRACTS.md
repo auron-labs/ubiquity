@@ -221,6 +221,16 @@ Legacy Go archives without host identities adopt the first successful run's
 canonical identities. Retain their database/WAL paths and create a canonical
 filename symlink to the existing file; SQLite resolves it to the same WAL.
 Bind upgraded names transactionally without changing replica orientation.
+When roots were relocated before their first upgrade, derive legacy root-path
+candidates from canonical identities after aliasing. Retain the current SSH
+connection address when reconstructing an old remote URI. Validate stored
+root metadata before adopting a candidate; explicit old paths take precedence
+when crossed aliases determine replica orientation. Moving either or both
+roots, reversing order, restarting and preserving an open WAL observer are
+qualified. Old SSH usernames/connection hostnames/ports cannot be inferred
+from host/path archive aliases; changing those before upgrade, or arbitrary
+aliases that do not encode the old paths, remains unqualified. This is native
+Go migration, not OCaml archive interchange.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
 replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
