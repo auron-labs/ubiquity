@@ -15,9 +15,9 @@ matching selectors, terminal job control, archive identity preferences and
 permanent ignores, action logging, SSH launch preferences, diagnostics, native
 moves, default-profile persistence, remote command text and Source pattern
 grammar, native diagnostics, directory roots and preference-file actions, the
-latest completed full run has **1,596 passing / 0 failing checks**
-(`parity-results/run-b9vi8ma8/`). Remaining preference consumers, scope closure and final audit
-gates remain open.
+latest completed full run has **1,610 passing / 0 failing checks**
+(`parity-results/run-esumcy5d/`). Ownership and private-option changes have
+focused passing evidence; their complete runs and final audit gates remain open.
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -224,21 +224,21 @@ Counts measure checks, not completed features or universal compatibility.
   lock before data changes; document centralized-history consequences.
 - [x] Reject Source-private negotiation preferences and invented compatibility
   names at the public CLI, with reference/port startup comparisons.
-- [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
+- [x] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.
   Include raw `servercmd` command strings/quoting versus the current executable-
   path contract, ordinary default-profile creation, and legacy archive histories
   relocated before their first canonical-identity upgrade.
-- [ ] Give each discovered in-scope behavior an implementation and executable
+- [x] Give each discovered in-scope behavior an implementation and executable
   check, or an explicit unresolved status. Distinguish option inventory,
   reference-only selftests, and actual differential evidence.
-- [ ] Document concrete consequences of the differences in CONTRACTS §8,
+- [x] Document concrete consequences of the differences in CONTRACTS §8,
   including Pkl profiles, SQLite archives, SSH protocol/root semantics, and
   transfer differences. Prepare specific acceptance choices for the user;
   complete independent implementation and verification while decisions remain
   pending. Do not assume approval or require it for routine work.
-- [ ] Reconcile stated platform support with actual evidence. Record GUI,
+- [x] Reconcile stated platform support with actual evidence. Record GUI,
   socket transport, cross-implementation archive/wire compatibility, and other
   untested or excluded dimensions accurately; do not add platform requirements
   that the declared scope does not need.

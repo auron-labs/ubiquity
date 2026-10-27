@@ -5,6 +5,28 @@ Rule-to-test mapping, executed results, and evidence. Reference: Unison v2.53.8
 
 ## Harness
 
+Public-surface completion follow-up (2026-10-27): retry and archive-locking
+run `parity-results/run-esumcy5d/` completes with **1,610 passed, zero failed,
+skipped or incomplete**, actual runner exit 0. Its environment records commit
+`d3cadf86c543cae653ebb77da1c9de2f03af7877` and Docker image
+`sha256:94d66e65459df8516133b5beb5e12a6bd284f35ea82beda45cbdea35f959fee3`.
+The interrupted earlier retry run `run-84s7n3so` retains 1,580 passed and one
+incomplete check, no terminal package result, and a recovered incomplete
+report; it does not qualify source.
+
+Named ownership adds 24 distinct-UID/GID namespace comparisons; all 85
+focused ownership/upstream local/SSH checks pass. Four default/false name
+cases fail against the earlier binary. Private-option cleanup adds 34
+reference/port refusal checks; all 62 focused refusal/manual checks pass.
+Full runs `run-lhudgfgx` and `run-s7vwx_1w` remain pending. Their retained
+source fingerprints match 232 and 233 files respectively against their
+committed source and frozen Docker images. The later final snapshot digest
+is `3a2107df7a2962f9422cdaeeed99f39182a8d9bf3d0f2555e3d0110c0280a301`;
+the host runner remains
+`968ececab51db826cc19b913f4d1cfb2f714eb3fea583ef7708d8b3b8b8d434b`.
+Pending execution is not passing evidence. See [SCOPE-AUDIT](SCOPE-AUDIT.md)
+for the public inventory, consumer audit and concrete adoption choices.
+
 Baseline refresh started 2026-10-26 from clean revision
 `1f77c1c94a07c62f5865e8a1fe7b5cb8ba7b32e2`. Host: unprivileged UID 1000,
 Linux amd64, Go 1.26.0, Python 3.12.3, Git 2.43.0, OpenSSH 9.6p1,
