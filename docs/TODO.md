@@ -186,6 +186,10 @@ Counts measure checks, not completed features or universal compatibility.
   options, aliases and embedded schema. Match Source help exit/ordering and
   output streams, reject unsupported option prefixes/`-usage`, preserve literal
   values, and verify early commands avoid state creation and Pkl evaluation.
+- [x] Implement connection-only `testserver` semantics, alias/false precedence,
+  quiet status, validation failures and repeat bypass without archive or data
+  changes. Verify history survives restart and socket-only listeners remain
+  inactive in ordinary local/SSH synchronization.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.

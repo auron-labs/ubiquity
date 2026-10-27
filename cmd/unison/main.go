@@ -115,6 +115,10 @@ func run() int {
 	if s == nil {
 		return 0
 	}
+	if values := early["testserver"]; len(values) > 0 && values[len(values)-1] == "true" {
+		s.TestServer = true
+		return session.Run(ctx, s, os.Stdout, os.Stderr)
+	}
 	if s.Prof.Daemon || s.Prof.Repeat != "" {
 		poll, err := daemon.ParseRepeat(s.Prof.Repeat)
 		if err != nil {

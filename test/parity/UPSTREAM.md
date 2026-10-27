@@ -205,6 +205,13 @@ preference. A passing reference-only check is not evidence of port parity.
 
 ## Scope and platform differences
 
+`TestConnectionOnlyMode`, `TestConnectionOnlyValidation` and
+`TestConnectionOnlyFailedServer` verify connection-only exit boundaries,
+configuration/transport failures, quiet status, unchanged files/history and
+ordinary restart through local/SSH CLIs. `TestListenWithoutSocket` checks the
+listener preference is inactive in ordinary synchronization, matching Source;
+it does not establish socket transport support.
+
 `TestHelpCommandOrdering` checks special help parsing, literal values, rejected
 prefixes, diagnostics/usage streams and absence of state creation through both
 executables. `TestDocumentationTopics` covers all eleven upstream section names

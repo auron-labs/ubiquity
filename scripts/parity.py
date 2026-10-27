@@ -122,7 +122,7 @@ def main():
                 if watchman_src:
                     checked(["cargo", "build", "--locked", "--bin", "watchman"], log, cwd=watchman_src)
                     env["UNISON_WATCHMAN_BIN"] = str(watchman_src / "target/debug/watchman")
-                command = ["go", "test", "-json", "-count=1", "-timeout=20m", "./test/parity"]
+                command = ["go", "test", "-json", "-count=1", "-timeout=25m", "./test/parity"]
             else:
                 print(f"Building parity image; diagnostics: {output / 'runner.log'}", flush=True)
                 checked(["docker", "build", "-t", IMAGE, "-f", "test/parity/Dockerfile", "."], log, cwd=ROOT)
