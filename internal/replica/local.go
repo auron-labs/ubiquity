@@ -174,16 +174,26 @@ func (l *Local) RemoveAll(abs string) error {
 // dstCur is the destination's current props (for mask-merging);
 // pass dstCur.Perm=0 for new files.
 func applyProps(abs string, src, dstCur core.Props, o *PropOpts) error {
-	if o.PS.Owner && src.Uid >= 0 {
-		gid := -1
-		if o.PS.Group {
-			gid = src.Gid
+	uid, gid := -1, -1
+	var err error
+	if o.PS.Owner {
+		uid, err = core.ResolveIdentity(src.Uid, src.UidName, false)
+		if err != nil {
+			return err
 		}
-		if err := os.Chown(abs, src.Uid, gid); err != nil {
+	}
+	if o.PS.Group {
+		gid, err = core.ResolveIdentity(src.Gid, src.GidName, true)
+		if err != nil {
+			return err
+		}
+	}
+	if o.PS.Owner && src.Uid >= 0 {
+		if err := os.Chown(abs, uid, gid); err != nil {
 			return errWithPath("chown", abs, err)
 		}
 	} else if o.PS.Group && src.Gid >= 0 {
-		if err := os.Chown(abs, -1, src.Gid); err != nil {
+		if err := os.Chown(abs, -1, gid); err != nil {
 			return errWithPath("chgrp", abs, err)
 		}
 	}
@@ -243,6 +253,8 @@ func (l *Local) SetProps(abs string, src core.Props, o *PropOpts) (*scan.Info, e
 		return nil, err
 	}
 	options := *statOpts
+	options.SyncOwner, options.SyncGroup = o.PS.Owner, o.PS.Group
+	options.NumericIDs = o.PS.NumericIDs
 	// None means no xattr properties were requested. Preserve that archive
 	// state rather than adopting an independently observed destination set.
 	if src.Xattrs != "" {

@@ -72,10 +72,18 @@ func displayDetails(out io.Writer, it core.ReconItem) {
 		if rc.Typ != core.Absent {
 			fmt.Fprintf(out, ", permissions %04o, %d bytes, modified %s", rc.Desc.Perm, rc.Desc.Size, time.Unix(0, rc.Desc.Mtime).Format(time.RFC3339Nano))
 			if rc.Desc.Uid >= 0 {
-				fmt.Fprintf(out, ", owner %d", rc.Desc.Uid)
+				owner := fmt.Sprint(rc.Desc.Uid)
+				if rc.Desc.UidName != "" {
+					owner = rc.Desc.UidName
+				}
+				fmt.Fprintf(out, ", owner %s", owner)
 			}
 			if rc.Desc.Gid >= 0 {
-				fmt.Fprintf(out, ", group %d", rc.Desc.Gid)
+				group := fmt.Sprint(rc.Desc.Gid)
+				if rc.Desc.GidName != "" {
+					group = rc.Desc.GidName
+				}
+				fmt.Fprintf(out, ", group %s", group)
 			}
 		}
 		fmt.Fprintln(out)
