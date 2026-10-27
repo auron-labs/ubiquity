@@ -146,6 +146,8 @@ func runSelfTestCase(ctx context.Context, s *Settings, baseline prefs.CliOverrid
 		if loadErr != nil {
 			fmt.Fprintln(&output, loadErr)
 		} else {
+			// The internal test API bypasses the text UI's retry policy.
+			settings.Prof.Retry = 0
 			settings.DumpArchives = s.DumpArchives
 			names, err := archiveIdentities(settings, targets[0], targets[1])
 			if err != nil {

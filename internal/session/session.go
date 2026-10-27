@@ -349,8 +349,7 @@ func orderedArchivePath(stateDir, r1, r2 string) string {
 	return filepath.Join(stateDir, "db", "ar"+hex.EncodeToString(h[:8])+".db")
 }
 
-// Run executes one synchronization run; returns the exit code.
-func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
+func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *bool) (exitCode int) {
 	runStart := time.Now()
 	logger := trace.FromContext(ctx)
 	if logger == nil {
@@ -432,7 +431,9 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 	}
 	ui, restore := newTextInput(ctx, out, !s.Batch && !s.DumbTTY)
 	if s.input != nil && !s.Batch {
-		ui.reader, ui.pending = s.input.reader, s.input.pending
+		if s.input.reader != nil {
+			ui.reader, ui.pending = s.input.reader, s.input.pending
+		}
 		*s.input = *ui
 		ui = s.input
 	}
@@ -942,6 +943,9 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 	// fail a synchronization over bookkeeping.
 	_ = arch.LogRun(runStart.Unix(), time.Since(runStart).Milliseconds(),
 		int64(transferred), totalBytes, int64(skipped), int64(failed), int64(code))
+	if retryable != nil {
+		*retryable = failed > 0
+	}
 	return code
 }
 
