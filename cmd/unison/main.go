@@ -56,6 +56,19 @@ func run() int {
 		fmt.Printf("unison version %s\n", version)
 		return 0
 	}
+	if _, ok := early["prefsdocs"]; ok {
+		cli.PreferenceDocumentation(os.Stderr, "tex")
+		return 0
+	}
+	if values, ok := early["prefsman"]; ok {
+		if len(values) > 0 {
+			format := values[len(values)-1]
+			if format == "short" || format == "full" {
+				cli.PreferenceDocumentation(os.Stdout, format)
+			}
+		}
+		return 0
+	}
 	if v, ok := early["doc"]; ok {
 		return printDoc(v)
 	}
@@ -76,11 +89,9 @@ func run() int {
 		return 1
 	}
 	if ui, ok := early["ui"]; ok {
-		for _, u := range ui {
-			if u != "text" {
-				fmt.Fprintln(os.Stderr, "unison: this build supports only '-ui text'")
-				return 1
-			}
+		if len(ui) > 0 && ui[len(ui)-1] != "text" {
+			fmt.Fprintln(os.Stderr, "unison: this build supports only '-ui text'")
+			return 1
 		}
 	}
 
@@ -141,7 +152,7 @@ func run() int {
 func printDoc(args []string) int {
 	topic := "topics"
 	if len(args) > 0 {
-		topic = args[0]
+		topic = args[len(args)-1]
 	}
 	cli.Documentation(os.Stdout, topic)
 	return 0

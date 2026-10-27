@@ -190,6 +190,10 @@ Counts measure checks, not completed features or universal compatibility.
   quiet status, validation failures and repeat bypass without archive or data
   changes. Verify history survives restart and socket-only listeners remain
   inactive in ordinary local/SSH synchronization.
+- [x] Implement native TeX/mdoc preference documentation, Source output streams,
+  early-command precedence, false/presence behavior and unknown-format exits.
+  Verify repeated early scalars use their last values and documentation avoids
+  state/profile evaluation through both executables and the full comparison.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.

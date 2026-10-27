@@ -205,6 +205,12 @@ preference. A passing reference-only check is not evidence of port parity.
 
 ## Scope and platform differences
 
+`TestPreferenceDocumentationCommands` compares early command precedence,
+presence/false behavior, output streams, format selection and absence of
+profile/state side effects. Native TeX/mdoc content describes Pkl/Go preferences.
+`TestLastUIOptionWins` checks ordinary propagation after an earlier graphic UI
+option is overridden by text; it does not qualify graphical UI support.
+
 `TestConnectionOnlyMode`, `TestConnectionOnlyValidation` and
 `TestConnectionOnlyFailedServer` verify connection-only exit boundaries,
 configuration/transport failures, quiet status, unchanged files/history and

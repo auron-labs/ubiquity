@@ -16,6 +16,15 @@
 
 ## In progress
 
+- **2026-10-27 Preference documentation commands**: `prefsdocs` emits native
+  TeX on stderr; `prefsman short|full` emits mdoc on stdout. Precedence,
+  presence/false behavior, unknown formats and last scalar values match Source.
+  These commands exit before profiles/state; native text includes the embedded
+  Pkl schema. All 32 new executable checks pass; full comparison: **1,482
+  passing / 0 failing checks**, zero skips/incomplete
+  (`parity-results/run-8u72dyw2/`). Host race tests, build, vet and diff checks
+  pass. All 197 execution files matched the image. Archive-dump work is outside
+  this snapshot.
 - **2026-10-27 Connection-only diagnostics**: `testserver` connects and
   validates preferences without loading archives, scanning or copying files.
   Alias/false precedence, quiet modes, failed SSH, restart history and repeat
