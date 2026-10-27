@@ -2,8 +2,9 @@
 
 Audit of TODO §6 against Unison v2.53.8, commit
 `36bdb88f96477d121d5d7b49a93fc5e316b6534c`, updated 2026-10-27.
-Final full-run qualification is still pending. This document records behavior,
-evidence and acceptance choices; pending choices are not user approval.
+Final full-run qualification is complete: `run-dzmi39x3` has 1,670 passes and
+no failures/skips/incomplete checks, runner exit 0. This document records
+behavior, evidence and acceptance choices; pending choices are not user approval.
 
 ## Inventory and evidence
 
@@ -49,15 +50,18 @@ Pkl executable/cache settings belong to the native profile implementation.
 | Directory roots and physical paths | Root properties, empty/missing roots, guarded deletion, physical canonicalization and omitted-root history recovery are implemented. All 44 lifecycle cases and full runs `run-1dbw477s`/`run-b9vi8ma8`. The earlier guard regression is retained in `run-hsdor14t`, not counted as passing evidence. |
 | Retry | Commit `d714a53`: ordinary retries rescan all configured paths, preserve history/input, and bound or cancel attempts. Ten real SSH fault comparisons and native race regressions. Interrupted `run-84s7n3so` remains incomplete. |
 | Named/numeric identities | Commit `55186b0`: name comparison/mapping, numeric fallback/zero safety, ignored identities, schema-4 migration and protocol 0.11.0. All 85 focused ownership/upstream checks pass, including 24 namespace cases. Four name-mode cases fail against the earlier binary. |
-| Archive locking | Commit `d3cadf8`: short checkpoint leases, stale-lock refusal, explicit override/removal and replacement-safe cleanup. Four local/SSH consumer cases and native contention/rollback/failure tests pass. One client-side pair lock replaces Source's per-host locks. |
-| Private/invented CLI options | Commit `24589b0` rejects Source-private negotiation values and nonexistent compatibility names publicly. All 62 private-option/manual-topic checks pass, including 34 new refusal checks. Final full qualification is pending. |
+| Archive locking | Commits `d3cadf8`/`f6b92ae`: short leases, stale-lock refusal, override/removal, replacement-safe cleanup and shared physical-database locks through legacy symlinks. All 68 focused lock/identity checks and final full run pass. Both alias refusals fail against the earlier binary. One client-side pair lock replaces Source's per-host locks. |
+| Private/invented CLI options | Commit `24589b0` rejects Source-private negotiation values and nonexistent compatibility names publicly. All 62 private-option/manual-topic checks pass, including 34 new refusal checks; final full run includes them. |
 
 Historical run counts and exact source fingerprints are in
 [PARITY](PARITY.md) and retained reports. A past passing run does not qualify
 later source changes. Retry/locking run `run-esumcy5d` completed with 1,610
 passes and no failures/skips/incomplete checks, runner exit 0. Ownership run
-`run-lhudgfgx` and final private-option run `run-s7vwx_1w` remain in progress.
-The latter must complete before push.
+`run-lhudgfgx` has 1,634 passes; private-option run `run-s7vwx_1w` has 1,668.
+The final physical-lock run `run-dzmi39x3` has 1,670 passes; all have zero
+failures/skips/incomplete and actual runner exit 0. The final run's 233 inputs
+match commit `f6b92ae` and its retained image. Final documentation changes
+do not change these execution inputs.
 
 ## Consumer audit for preferences without direct field selectors
 

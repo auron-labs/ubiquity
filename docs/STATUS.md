@@ -1,5 +1,32 @@
 # Status
 
+## Final qualification — 2026-10-27
+
+TODO implementation and verification are complete for the declared Linux
+local/SSH scope. Final run `parity-results/run-dzmi39x3/` has **1,670 passing,
+zero failed, skipped or incomplete checks**, terminal package pass and actual
+runner exit 0. It includes comparator sensitivity, all 36 bounded-model pairs,
+real CLI/PTY workflows, source-derived fixtures, native/reference selftests,
+named ownership, retries and physical archive-alias locking.
+
+All 233 selected execution inputs match commit `f6b92ae` and frozen image
+`sha256:0abd2598c4265d741de8f609884b71891bb68e349f24575a50b2660bb773472d`.
+Source digest: `3aaa3b8a3ac2bb49a5c828e1800808a4b2b62b1a975b3cf63a3faae577a2967d`.
+Final host build, complete race suite, vet and six Python tests pass, using
+Go 1.26.0, pinned Pkl and umask 022. Logs, toolchain details and fingerprints
+are retained beside the report. [Completion evidence](evidence/todo-completion.json)
+records exact hashes and scope; [SCOPE-AUDIT](SCOPE-AUDIT.md) records the public
+inventory, indirect consumers and adoption choices. Protocol 0.11.0 requires
+matching peers; archive schema 4 preserves named identities.
+
+Watchman-rs, other platforms and privileged ownership remain unqualified.
+Pending acceptance choices in CONTRACTS §8 are not assumed approved and do
+not block this authorized implementation/verification. The following notes
+retain earlier results and failures; their then-pending work is superseded by
+this final record.
+
+## Follow-up evidence
+
 Physical archive-lock follow-up: canonical/legacy symlinks now use the resolved
 database's lock, preventing aliases from bypassing held/stale markers. All 68
 focused lock and identity checks pass; both new local/SSH alias refusals fail
@@ -9,13 +36,13 @@ host. It now selects the client's explicit root identity before writing the
 client lock. Host race, build and vet checks pass. Ownership full run
 `run-lhudgfgx` completes with **1,634 passing, zero failures/skips/incomplete**,
 runner exit 0; all 232 inputs match committed snapshot `55186b0` and its frozen
-Docker image. Final qualification must include the later physical-lock change.
+Docker image. The final run above additionally qualifies physical locks.
 
 Public CLI audit follow-up: removed private negotiated preferences and
 nonexistent compatibility option names. All 62 focused private-option and
 manual-topic leaf checks pass without failures/skips/incomplete checks,
 including 34 new refusals against both executables. CLI unit tests pass.
-The final full run must include this later change.
+The final full run above includes this change.
 
 Ownership follow-up (2026-10-27): native named/numeric identities, destination
 lookup, schema-4 migration and protocol 0.11.0 are implemented. All 85 focused
@@ -27,8 +54,8 @@ they do not grant chown privileges. Four original name-mode probes fail against
 the pre-change Go binary, confirming sensitivity. Expanded directory probes
 initially failed only at test cleanup because the remote user owned their
 directories; cleanup now runs through that user after assertions. Native race,
-build and vet checks pass. Full snapshot run `run-lhudgfgx` is still pending;
-it must finish before claiming complete qualification.
+build and vet checks pass. Full snapshot run `run-lhudgfgx` subsequently
+completed with 1,634 passes and no failures/skips/incomplete checks.
 
 Retry and archive locking follow-up (2026-10-27): `TestFailedPathRetry` and
 `TestArchiveLockLifecycle` pass all 14 leaf checks in the pinned Linux Docker
@@ -40,10 +67,11 @@ assumption of umask 022 under the shell's 077. Those failed invocations do not
 establish compatibility. The earlier full retry attempt `run-84s7n3so` was
 interrupted by an execution-environment restart: retained evidence has 1,580
 passed checks, zero failures/skips and one incomplete check, with no package
-completion. Its recovered report explicitly remains incomplete. A complete
-full run and the ownership/audit work are still required before final push.
+completion. Its recovered report explicitly remains incomplete. Later complete
+runs qualify retry, ownership and audit work; the interrupted attempt is not
+counted as passing evidence.
 
-## Completed
+## Project baseline (historical)
 
 - **Baseline (plan §1)**: reference Unison pinned to tag `v2.53.8`
   (`36bdb88f96477d121d5d7b49a93fc5e316b6534c`), checked out at `.ref/unison-src`
@@ -57,7 +85,11 @@ full run and the ownership/audit work are still required before final push.
   `ssh` (OpenSSH 9.6), `sqlite3` (debug only), `watchman` (optional; absent).
 - Go module `github.com/aaronflorey/unison-rs` initialized; directory layout created.
 
-## In progress
+## Implementation history (completed)
+
+Entries below record each slice's state at the time, including failures and
+work then outstanding. The final qualification above supersedes those
+historical pending statuses without deleting their evidence.
 
 - **2026-10-27 Native selftest**: `selftest` presence bypasses profiles/Pkl;
   false performs ordinary sync, while true runs the shared propagation,
@@ -535,18 +567,15 @@ full run and the ownership/audit work are still required before final push.
 
 ## Blockers
 
-- No infrastructure blocker prevents the required Linux/SSH checks. Final
-  complete execution and source/evidence verification remain required before
-  push. CONTRACTS §8 and SCOPE-AUDIT record pending adoption choices separately;
+- No required implementation or local verification blocker remains.
+  CONTRACTS §8 and SCOPE-AUDIT record pending adoption choices separately;
   those choices do not block the authorized independent work.
 
 ## Next task
 
-Complete the full run including physical archive aliases, verify its frozen
-inputs against the final committed source, record final local evidence and
-perform the authorized push. Native moves and public-surface implementation
-are complete for the recorded scope; their earlier failing reports remain
-historical evidence.
+All TODO implementation and verification gates are complete for the recorded
+scope. Optional platform/Watchman-rs qualification and user adoption choices
+are separate future work. Earlier failing reports remain historical evidence.
 
 ## Environment notes
 

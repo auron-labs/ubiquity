@@ -1,0 +1,49 @@
+{
+  "date": "2026-10-27",
+  "scope": "Declared Linux amd64 local/SSH replacement scope; CONTRACTS and SCOPE-AUDIT define intentional differences and limits",
+  "checklist": {"path": "docs/TODO.md", "items": 72, "checked": 72, "conditional_not_applicable": "Watchman-rs qualification was not requested"},
+  "source_commit": "f6b92ae94ef143314bc059d4147fcc0a0f3805f2",
+  "reference_revision": "36bdb88f96477d121d5d7b49a93fc5e316b6534c",
+  "run": "parity-results/run-dzmi39x3",
+  "runner_exit_code": 0,
+  "counts": {"pass": 1670, "fail": 0, "skip": 0, "incomplete": 0},
+  "report_sha256": "b0e153b66e1bc09bc69fc9b5b33cb318898e1527a45fbf39d3891c79d1fa0f0d",
+  "image": "sha256:0abd2598c4265d741de8f609884b71891bb68e349f24575a50b2660bb773472d",
+  "retained_image_tag": "unison-qualified-physical-lock:f6b92ae",
+  "execution_files": 233,
+  "source_digest": "3aaa3b8a3ac2bb49a5c828e1800808a4b2b62b1a975b3cf63a3faae577a2967d",
+  "runner_sha256": "968ececab51db826cc19b913f4d1cfb2f714eb3fea583ef7708d8b3b8b8d434b",
+  "host_checks": {
+    "go_build": 0,
+    "go_test_race_internal_cmd": 0,
+    "go_vet": 0,
+    "python_unittest": 0,
+    "python_tests": 6,
+    "go": "1.26.0 linux/amd64",
+    "pkl": "0.32.1",
+    "umask": "022",
+    "details": "parity-results/run-dzmi39x3/host-validation.json"
+  },
+  "required_workflows": {
+    "comparator_sensitivity": 1,
+    "bounded_model_pairs": 36,
+    "retry": 10,
+    "archive_lock_reference_port": 4,
+    "archive_lock_native_alias": 2,
+    "ownership_namespaces": 24,
+    "private_option_refusals": 34,
+    "native_selftest_lanes": 3,
+    "reference_selftest_lanes": 2
+  },
+  "section_evidence": {
+    "1_baseline": "run-170hbogz: 360 pass / 92 fail; retained baseline and intermediate failures",
+    "2_merge": "Final local/SSH merge scenarios, failure regressions and real PTY confirmation",
+    "3_interrupted_transfer": "Final external/built-in copy resume and fault probes, integrity and archive assertions",
+    "4_configuration_and_text_ui": "Final configuration consumers, Unicode/xattrs/immutable paths, profiles, terminal/log/debug/signal workflows",
+    "5_moves": "Final upstream/native local/SSH decision, identity, fallback and history regressions",
+    "6_scope": "docs/SCOPE-AUDIT.md; source-backed consumers, private-option refusals and explicit adoption/platform choices",
+    "7_final_gates": "Complete final report, retained host checks, exact source/image/runner hashes and clean-source audit"
+  },
+  "unqualified": ["Optional Watchman-rs", "Other platforms/filesystems/NSS implementations", "Successful privileged ownership changes", "Excluded GUI/socket/plugin and OCaml archive/wire interoperability"],
+  "acceptance_choices": "CONTRACTS section 8 and SCOPE-AUDIT; prepared for review, not assumed approved"
+}
