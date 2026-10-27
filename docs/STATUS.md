@@ -16,6 +16,16 @@
 
 ## In progress
 
+- **2026-10-27 SSH launch preferences**: `sshargs` now follows source
+  space/backslash tokenization with literal quotes; `addversionno` selects
+  an executable suffixed with the client's application `X.Y` version,
+  independently of wire compatibility. D-10 is resolved. Full comparison:
+  **1,087 passing / 47 failing checks**, no new failures, skips or incomplete
+  checks (`parity-results/run-l9r9kosa/`). All six new comparisons pass,
+  including real OpenSSH argument handling and versioned-server selection.
+  All 166 source/harness files match the image. Host units, affected race
+  checks and vet pass. Remaining: diagnostics configuration 5, moves 42.
+
 - **2026-10-27 action logging**: `log`/`logfile` now produce startup,
   transfer, merge, failure and summary records, including silent and unchanged
   runs. Append/create permissions, open/write errors, canonical action roots
@@ -318,8 +328,8 @@
 
 ## Next task
 
-Close the seven remaining configuration failures: SSH argument tokenization
-and executable version suffixes, debug modules/timestamps, and timers.
+Close the five remaining configuration failures: debug modules/timestamps
+and timers.
 Then implement the dedicated move-optimization slice (42 failing checks),
 complete the scope decisions and final compatibility audit, and run the final
 local verification gates before the authorized push.

@@ -17,9 +17,10 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/server"
 	"github.com/aaronflorey/unison-rs/internal/session"
 	"github.com/aaronflorey/unison-rs/internal/trace"
+	versioninfo "github.com/aaronflorey/unison-rs/internal/version"
 )
 
-const version = "0.1.0"
+const version = versioninfo.Full
 
 func main() {
 	os.Exit(run())
