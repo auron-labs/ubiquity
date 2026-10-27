@@ -70,6 +70,13 @@ The license text is in [LICENSE.upstream](LICENSE.upstream).
 
 ## Config coverage
 
+`TestDefaultProfilePersistence` checks fallback-created profile permissions,
+temporary CLI values, editing the created file, and selecting it after restart
+with local/SSH roots. `TestDefaultProfileCreationErrors` checks creation before
+root validation, unwritable state and explicitly naming a missing default.
+Each engine uses its native configuration format; these checks do not claim
+`.prf`/Pkl source compatibility.
+
 `TestConfigInventory` checks the generated `prefs.Profile` fields against explicit
 test inputs. It currently accounts for 102 properties: 98 shared CLI preferences,
 the native Pkl `interactiveIgnore` backing property, and three port extensions.
