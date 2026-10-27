@@ -454,7 +454,7 @@ Source: `uitext.ml:1477-1489`, `update.ml:2646-2691`. Checks:
 `TestFailedPathRetry`, native bounded retry/cancellation regressions.
 
 **C-CLI-29** (P0) Native archives use an exclusive hard-link lock at
-`<archive.db>.lock` during opening/migration, consistent history snapshots and
+`<physical-archive.db>.lock` during opening/migration, consistent history snapshots and
 each checkpoint. Contention or a stale marker refuses with exit 3 before
 initial synchronization changes. Locks are released between checkpoints,
 including during interactive prompts, like Source's recovery/commit locking.
@@ -468,6 +468,10 @@ archive lock interoperability is claimed. A lock appearing at a later
 checkpoint can fail a run after file propagation; committed history supports
 the next recovery run. Checks: `TestArchiveLockLifecycle`, native contention,
 override, rollback, invalid-database and replacement-lock regressions.
+Legacy canonical-name symlinks resolve to the same physical database lock;
+opening or writing through an alias cannot bypass its held/stale marker.
+`TestNativeArchiveLockLegacyAlias` exercises local/SSH refusal and recovery;
+native units hold a checkpoint through one handle and refuse another alias.
 
 ## 2. Update detection (scan)
 
