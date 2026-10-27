@@ -90,13 +90,8 @@ var flagSpecs = []spec{
 	{"dumparchives", kBool}, {"prefsman", kString}, {"prefsdocs", kBool},
 	{"source", kString}, {"include", kString},
 	{"help", kBool},
-	// internal pseudo-prefs accepted silently
-	{"links-aux", kBool}, {"rsrc-aux", kBool}, {"unicodeenc", kBool},
-	{"unicodecs", kBool}, {"somehostisinsensitive", kBool},
-	{"somehostisrunningwindows", kBool}, {"allhostsarerunningwindows", kBool},
-	{"keeptempfilesaftermerge", kBool}, {"rootsname", kString},
+	{"keeptempfilesaftermerge", kBool},
 	{"expert", kBool}, {"showprev", kBool},
-	{"watchinterval", kInt}, {"retrydelay", kInt}, {"maxdelay", kInt},
 }
 
 // aliases map accepted alternate spellings to canonical pref names
@@ -104,7 +99,6 @@ var flagSpecs = []spec{
 var aliases = map[string]string{
 	"pretendwin":         "ignoreinodenumbers",
 	"numericIds":         "numericids",
-	"numericids2":        "numericids",
 	"confirmbigdeletes":  "confirmbigdel",
 	"mirror":             "backup",
 	"mirrornot":          "backupnot",
