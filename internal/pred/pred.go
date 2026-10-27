@@ -18,15 +18,17 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 )
 
 // Pattern is one compiled PATHSPEC.
 type Pattern struct {
-	Raw   string
-	re    *regexp.Regexp
-	value string // value after " -> " when present
+	Raw    string
+	re     *regexp.Regexp
+	value  *string // nil when no associated value was supplied
+	source *regexProgram
 }
 
 // Matcher is a set of compiled patterns.
@@ -34,17 +36,22 @@ type Matcher struct {
 	patterns []Pattern
 	foldCase bool
 	latin1   bool
+	ready    sync.Once
 }
 
 // compile one PATHSPEC entry: "Kind spec" optionally "-> value".
 func compile(spec string, foldCase bool, latin1 bool) (Pattern, error) {
-	s := strings.TrimSpace(spec)
+	s := " " + spec + " "
 	p := Pattern{Raw: spec}
-	// Split value: " spec -> value " — only the first -> counts.
-	if i := strings.Index(s, "->"); i >= 0 {
-		p.value = strings.TrimSpace(s[i+2:])
-		s = strings.TrimSpace(s[:i])
+	if i := strings.LastIndex(s, " -> "); i >= 0 {
+		value := strings.Trim(s[i+4:], " \t\n\r")
+		p.value = &value
+		s = s[:i]
 	}
+	if s == "" {
+		return p, fmt.Errorf("empty pattern %q", spec)
+	}
+	s = s[1:]
 	sp := strings.IndexByte(s, ' ')
 	var kind, body string
 	if sp < 0 {
@@ -52,12 +59,13 @@ func compile(spec string, foldCase bool, latin1 bool) (Pattern, error) {
 		// friendlier UX?  No — mirror the reference: error out.
 		return p, fmt.Errorf("invalid pattern %q (expected 'Name|Path|BelowPath|Regex <spec>')", spec)
 	}
-	kind, body = s[:sp], strings.TrimSpace(s[sp+1:])
+	kind, body = s[:sp], strings.Trim(s[sp+1:], " \t\n\r")
 	if foldCase && !latin1 {
 		body = core.FoldCase(body, false)
 	}
 	body = core.ByteString(body)
 	var reSrc string
+	var source *regexProgram
 	var err error
 	switch kind {
 	case "Name":
@@ -78,9 +86,19 @@ func compile(spec string, foldCase bool, latin1 bool) (Pattern, error) {
 		}
 		var g string
 		g, err = globToRegexp(body)
-		reSrc = strings.TrimSuffix(g, "$") + `(/.*)?$`
+		reSrc = strings.TrimSuffix(g, "$") + `(?s:/.*)?$`
 	case "Regex":
-		reSrc = body // raw regex, Unison semantics (submatch allowed)
+		source, err = parseRegex(body)
+		if err == nil {
+			if foldCase && latin1 {
+				source.foldLatin()
+			}
+			if source.root.hasAnchor() {
+				p.source = source
+				return p, nil
+			}
+			reSrc = source.root.render()
+		}
 	default:
 		return p, fmt.Errorf("unknown pattern kind %q in %q", kind, spec)
 	}
@@ -94,7 +112,30 @@ func compile(spec string, foldCase bool, latin1 bool) (Pattern, error) {
 		reSrc = "(?i)" + reSrc
 	}
 	p.re, err = regexp.Compile(reSrc)
+	if err != nil && source != nil {
+		p.source = source
+		return p, nil
+	}
 	return p, err
+}
+
+func (p Pattern) matches(path string) bool {
+	if p.source != nil {
+		return p.source.match(path)
+	}
+	return p.re.MatchString(path)
+}
+
+func (m *Matcher) prepare() {
+	m.ready.Do(func() {
+		regexRuntime.Lock()
+		defer regexRuntime.Unlock()
+		for _, p := range m.patterns {
+			if p.source != nil {
+				p.source.initialize()
+			}
+		}
+	})
 }
 
 // NewMatcher compiles a list of PATHSPEC entries.
@@ -117,9 +158,10 @@ func (m *Matcher) Test(path string) bool {
 	if m == nil {
 		return false
 	}
+	m.prepare()
 	path = m.pathString(path)
 	for _, p := range m.patterns {
-		if p.re.MatchString(path) {
+		if p.matches(path) {
 			return true
 		}
 	}
@@ -132,13 +174,30 @@ func (m *Matcher) Assoc(path string) (string, bool) {
 	if m == nil {
 		return "", false
 	}
+	m.prepare()
 	path = m.pathString(path)
 	for _, p := range m.patterns {
-		if p.re.MatchString(path) {
-			return p.value, true
+		if p.value != nil && p.matches(path) {
+			return *p.value, true
 		}
 	}
 	return "", false
+}
+
+// AssocAll returns all mapped values; cancellation preferences combine them.
+func (m *Matcher) AssocAll(path string) []string {
+	if m == nil {
+		return nil
+	}
+	m.prepare()
+	path = m.pathString(path)
+	var values []string
+	for _, p := range m.patterns {
+		if p.value != nil && p.matches(path) {
+			values = append(values, *p.value)
+		}
+	}
+	return values
 }
 
 func (m *Matcher) pathString(path string) string {
@@ -160,9 +219,11 @@ func (m *Matcher) Values() []string {
 	if m == nil {
 		return nil
 	}
-	values := make([]string, len(m.patterns))
-	for i, p := range m.patterns {
-		values[i] = p.value
+	var values []string
+	for _, p := range m.patterns {
+		if p.value != nil {
+			values = append(values, *p.value)
+		}
 	}
 	return values
 }

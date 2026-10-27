@@ -29,6 +29,48 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Source pattern language and mapped preferences — 2026-10-27
+
+Full comparison: **1,311 passing / 0 failing checks**, zero skips or incomplete
+checks. Evidence:
+`parity-results/run-2f4hvyh_/{report.json,report.md,events.jsonl,runner.log}`.
+All 78 added local/SSH checks pass. The initial 52-check characterization found
+48 port failures; later checks exposed additional Source cache/selector behavior
+that was implemented rather than replaced with conventional regex behavior.
+
+PATHSPEC now uses Source's last space-delimited value separator, exact type
+prefixes and ASCII whitespace rules. Bare arrows and nonbreaking-space names
+retain their meaning. Regex validation follows the byte grammar: classes,
+collating elements, restricted escapes, mandatory first atoms and tagged count
+arithmetic. Dot and BelowPath descendants include newline bytes. Source-derived
+symbolic matching handles large/nested counts and cached line-anchor behavior;
+repetition counts do not expand allocations. Compatible expressions still use
+Go's engine. Concurrent cached matching has a race-enabled regression.
+
+Direction predicates retain missing versus explicit empty associations. A
+matched direction with no association fails before propagation with exit 3,
+matching the reference's uncaught lookup failure; an unmatched clause is inert.
+Global force wins over prefer, forced partials win over preferred partials, and
+partial cancellation combines all mapped roots. File assertions cover successful
+selection and failed/skipped operations without losing original data.
+
+Protocol 0.7.0 requires peers with these scan semantics. The overall corpus
+budget is now 20 minutes, with the per-CLI deadline still 30 seconds: the prior
+full run used nearly 15 minutes before this coverage was added. Host build,
+full race suite, vet, six Python report tests and diff checks pass.
+
+The executed image is
+`sha256:239a63db518e2b6b342e0f273255ee0f8bcd7b2f04b5e72cf1131d5c130f2b75`.
+All 183 compared source/harness files matched at image qualification; SHA-256
+digest `9ff354a381d46e5d035094eddf7afba072a294cf7c0310fb26e995b48d66dba1`
+and the host runner hash are retained in `source-fingerprint.json`. Upstream
+attribution headers were subsequently added to two translated Go files; their
+executed bodies remain byte-for-byte identical, as recorded in
+`attribution-only-changes.json`. The missing `LICENSE.upstream` artifact is
+restored. Execution used disposable replicas/state, an unprivileged Linux user,
+real loopback SSH and disabled external networking. Optional Watchman-rs was
+not requested. Fractional-time, public-surface and final-audit gates remain open.
+
 ## Remote command text and SSH arguments — 2026-10-27
 
 Full comparison: **1,233 passing / 0 failing checks**, zero skips or incomplete
