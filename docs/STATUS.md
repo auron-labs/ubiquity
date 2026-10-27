@@ -16,6 +16,16 @@
 
 ## In progress
 
+- **2026-10-27 Help and native manual**: help now prints documented options
+  on stdout, stops parsing immediately and exits 2. Argument diagnostics
+  preserve their original spelling and stream. GNU double-dash forms, bare
+  dashes and `-usage` are rejected; required option values retain their bytes.
+  Eleven native manual topics, options, aliases and the annotated Pkl schema
+  replace the placeholder. All 56 new executable checks pass; full comparison:
+  **1,437 passing / 0 failing checks**, zero skips/incomplete
+  (`parity-results/run-1rw2rpn_/`). Host race tests, build, vet and diff checks
+  pass. All 192 execution files matched the frozen image. Auxiliary modes
+  remain open and are labeled pending in help.
 - **2026-10-27 Relocated legacy histories**: pre-upgrade archives can be
   discovered through aliased old paths without replacing the database or
   losing deletion history. Metadata validation, duplicate refusal, crossed

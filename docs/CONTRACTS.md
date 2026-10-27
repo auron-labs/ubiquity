@@ -29,6 +29,9 @@ Boolean CLI values are exactly `true` or `false`; `dumbtty` is a boolean,
 so `-dumbtty=default` is a usage error. Tri-state values also accept
 `default`. The Pkl `dumbtty` sentinel `"default"` selects its automatic
 environment default; it does not add a CLI boolean literal.
+Options use one leading dash. GNU double-dash spellings, a bare `--` and a
+bare `-` are unknown options, rather than aliases or an end-of-options marker.
+Such strings remain literal when consumed as a preference's required value.
 
 **C-CLI-3** (P1) Unknown option, missing argument, or wrong argument type
 → usage message + `exit 2` (`uarg.ml:57-72`, `prefs.ml:607-613`).
@@ -37,6 +40,17 @@ environment default; it does not add a CLI boolean literal.
 docs, exit 0. `-ui text` selects the text UI; other values are rejected.
 `-server` starts the remote server on stdio; `-socket` is rejected (out
 of scope). (`main.ml:180-300`)
+`-help` is special during argument parsing: print the public options on
+stdout and exit 2 immediately, ignoring any attached value and later arguments.
+An earlier argument error still wins; a required value named `-help` is data.
+Argument diagnostics go to stderr and their usage/options listing to stdout
+(`ubase/uarg.ml:54-104`). `-usage` is not a registered Source option.
+The native built-in manual recognizes all eleven upstream topic names plus
+`topics` and `all`; `preferences` additionally prints the embedded annotated
+Pkl schema. Its text describes native profiles, archives and transport instead
+of reproducing OCaml-specific instructions. Documentation, version and help
+do not create state or require Pkl evaluation (subject to the Unix HOME startup
+rule in C-CLI-6).
 
 **C-CLI-5** (P1) Exit codes: 0 ok, 1 some items skipped (incl.
 unresolved conflicts), 2 non-fatal failure, 3 fatal. Combined via
