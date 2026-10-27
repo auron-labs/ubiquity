@@ -2,6 +2,7 @@ package parity
 
 import (
 	"crypto/md5"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,7 +10,29 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/state"
 )
+
+func legacyArchiveFixture(t *testing.T, dir, first, second string) (string, os.FileInfo) {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dir, "db", "ar*.db"))
+	must(t, err)
+	if len(paths) != 1 {
+		t.Fatalf("expected one port archive, got %v", paths)
+	}
+	archive, err := state.Open(paths[0])
+	must(t, err)
+	must(t, archive.SetMeta("root1", first))
+	must(t, archive.SetMeta("root2", second))
+	must(t, archive.Close())
+	hash := sha256.Sum256([]byte(first + "\x00" + second))
+	legacy := filepath.Join(dir, "db", fmt.Sprintf("ar%x.db", hash[:8]))
+	must(t, os.Rename(paths[0], legacy))
+	info, err := os.Stat(legacy)
+	must(t, err)
+	return paths[0], info
+}
 
 func archiveNames(output string) []string {
 	var names []string
@@ -31,7 +54,7 @@ func TestArchiveIdentityPreferences(t *testing.T) {
 				t.Fatal("archive identity parity requires SSH")
 			}
 		}
-		for _, mode := range []string{"new-host", "empty-host", "profile-empty-host", "profile-default-host", "aliased-host", "last-alias-wins", "relocated-root", "reversed-relocated-root"} {
+		for _, mode := range []string{"new-host", "empty-host", "profile-empty-host", "profile-default-host", "aliased-host", "last-alias-wins", "relocated-root", "reversed-relocated-root", "legacy-relocated-root", "legacy-reversed-relocated-root", "legacy-relocated-remote-root", "legacy-reversed-relocated-remote-root", "legacy-relocated-both-roots", "legacy-reversed-relocated-both-roots"} {
 			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
 				t.Run(transport+"/"+mode+"/"+engine.name, func(t *testing.T) {
 					base := t.TempDir()
@@ -72,6 +95,11 @@ func TestArchiveIdentityPreferences(t *testing.T) {
 					if len(oldNames) != 2 {
 						t.Fatalf("expected both archive names: %v\n%s", oldNames, seed)
 					}
+					var upgradedPath string
+					var legacyInfo os.FileInfo
+					if engine.name == "port" && strings.HasPrefix(mode, "legacy-") {
+						upgradedPath, legacyInfo = legacyArchiveFixture(t, state, a, uri)
+					}
 					flags := []string{"-clientHostName", "new-host", "-showarchive"}
 					fresh := mode == "new-host" || strings.Contains(mode, "empty-host") || mode == "profile-default-host"
 					if mode == "empty-host" {
@@ -86,10 +114,24 @@ func TestArchiveIdentityPreferences(t *testing.T) {
 						flags = []string{"-showarchive"}
 					}
 					if strings.Contains(mode, "relocated") {
-						oldA := a
-						a += "-moved"
-						must(t, os.Rename(oldA, a))
-						flags = []string{"-clientHostName", "old-host", "-showarchive", "-rootalias", "//old-host/" + a + " -> //old-host/" + oldA}
+						flags = []string{"-clientHostName", "old-host", "-showarchive"}
+						for side, root := range []*string{&a, &b} {
+							if side == 0 && strings.Contains(mode, "remote-root") || side == 1 && !strings.Contains(mode, "remote-root") && !strings.Contains(mode, "both-roots") {
+								continue
+							}
+							old := *root
+							*root += "-moved"
+							must(t, os.Rename(old, *root))
+							for _, name := range oldNames {
+								if strings.HasSuffix(name, "/"+old) {
+									from := strings.TrimSuffix(name, old) + *root
+									flags = append(flags, "-rootalias", from+" -> "+name)
+								}
+							}
+							if side == 1 {
+								uri = strings.TrimSuffix(uri, old) + *root
+							}
+						}
 					} else if !fresh {
 						for _, name := range oldNames {
 							if strings.HasPrefix(name, "//old-host/") {
@@ -103,7 +145,7 @@ func TestArchiveIdentityPreferences(t *testing.T) {
 					}
 					must(t, os.Remove(filepath.Join(a, "f")))
 					first, second := a, uri
-					if mode == "reversed-relocated-root" {
+					if strings.Contains(mode, "reversed-") {
 						first, second = second, first
 					}
 					out := run(first, second, flags)
@@ -118,6 +160,17 @@ func TestArchiveIdentityPreferences(t *testing.T) {
 						}
 					}
 					checkFiles(t, []FileCheck{{Side: 1, Path: "f", Kind: kind, Data: "base"}, {Side: 2, Path: "f", Kind: kind, Data: "base"}}, a, b, state)
+					if legacyInfo != nil {
+						info, err := os.Stat(upgradedPath)
+						must(t, err)
+						if !os.SameFile(legacyInfo, info) {
+							t.Fatal("canonical upgrade replaced the legacy database")
+						}
+						if restart := run(first, second, flags); !slices.Equal(archiveNames(restart), oldNames) {
+							t.Fatal("restart changed archive identities")
+						}
+						checkFiles(t, []FileCheck{{Side: 1, Path: "f", Kind: "absent"}, {Side: 2, Path: "f", Kind: "absent"}}, a, b, state)
+					}
 				})
 			}
 		}
