@@ -19,7 +19,7 @@ type profileChoice struct {
 
 // LoadInteractive selects a profile before loading synchronization settings.
 // A nil result means the user chose to leave without selecting a profile.
-func LoadInteractive(ctx context.Context, stateDir string, ov prefs.CliOverrides, out io.Writer) (*Settings, error) {
+func LoadInteractive(ctx context.Context, stateDir string, ov prefs.CliOverrides, out io.Writer, prepareOverrides ...func() error) (*Settings, error) {
 	cli := prefs.DefaultProfile()
 	if err := prefs.ApplyCLI(&cli, ov); err != nil {
 		return nil, err
@@ -34,7 +34,7 @@ func LoadInteractive(ctx context.Context, stateDir string, ov prefs.CliOverrides
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	s, err := load(ctx, stateDir, nil, ov, name)
+	s, err := load(ctx, stateDir, nil, ov, name, prepareOverrides...)
 	if err != nil {
 		return nil, err
 	}

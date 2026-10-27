@@ -120,11 +120,11 @@ func ParseRoot(s string) (replica.Root, error) {
 }
 
 // Load builds effective settings.
-func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverrides) (*Settings, error) {
-	return load(ctx, stateDir, pos, ov, "")
+func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverrides, prepareOverrides ...func() error) (*Settings, error) {
+	return load(ctx, stateDir, pos, ov, "", prepareOverrides...)
 }
 
-func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverrides, selected string) (*Settings, error) {
+func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverrides, selected string, prepareOverrides ...func() error) (*Settings, error) {
 	r1, r2, profile, err := ResolveRoots(pos, nil)
 	if err != nil {
 		return nil, err
@@ -138,7 +138,7 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 			return nil, &prefs.ProfileNotFoundError{Profile: profile, Path: path}
 		}
 	}
-	prof, err := prefs.LoadProfile(ctx, stateDir, profile, ov)
+	prof, err := prefs.LoadProfile(ctx, stateDir, profile, ov, prepareOverrides...)
 	if err != nil {
 		return nil, err
 	}
