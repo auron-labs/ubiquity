@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"time"
@@ -103,11 +104,45 @@ func run() int {
 	defer logger.Close()
 	ctx = trace.WithLogger(ctx, logger)
 	var s *session.Settings
-	prepareOverrides := func() error { return parsed.ExpandFiles(stateDir) }
+	testValues, testPresent := early["selftest"]
+	runTests := len(testValues) > 0 && testValues[len(testValues)-1] == "true"
+	var testDirectories []string
+	defer func() {
+		for _, dir := range testDirectories {
+			os.RemoveAll(dir)
+		}
+	}()
+	loadOptions := prefs.LoadOptions{IgnoreProfile: testPresent, PrepareOverrides: func() error {
+		if err := parsed.ExpandFiles(stateDir); err != nil {
+			return err
+		}
+		if !runTests {
+			return nil
+		}
+		dir, err := os.MkdirTemp("", "unisontest-")
+		if err != nil {
+			return err
+		}
+		testDirectories = append(testDirectories, dir)
+		if len(parsed.Positionals) < 2 && len(parsed.Overrides["root"]) == 0 {
+			parsed.Overrides["root"] = []string{filepath.Join(dir, "a"), filepath.Join(dir, "b")}
+			parsed.Overrides["logfile"] = []string{filepath.Join(dir, "unison.log")}
+		}
+		backups := parsed.Overrides["backupdir"]
+		if len(backups) == 0 || backups[len(backups)-1] == "" {
+			backup := dir + "-backup"
+			if err := os.Mkdir(backup, 0700); err != nil {
+				return err
+			}
+			testDirectories = append(testDirectories, backup)
+			parsed.Overrides["backupdir"] = []string{backup}
+		}
+		return nil
+	}}
 	if _, interactive := early["i"]; interactive && len(parsed.Positionals) == 0 {
-		s, err = session.LoadInteractive(ctx, stateDir, parsed.Overrides, os.Stdout, prepareOverrides)
+		s, err = session.LoadInteractive(ctx, stateDir, parsed.Overrides, os.Stdout, loadOptions)
 	} else {
-		s, err = session.Load(ctx, stateDir, parsed.Positionals, parsed.Overrides, prepareOverrides)
+		s, err = session.Load(ctx, stateDir, parsed.Positionals, parsed.Overrides, loadOptions)
 	}
 	if err != nil {
 		if logger.Started() {
@@ -133,6 +168,9 @@ func run() int {
 	if values := early["testserver"]; len(values) > 0 && values[len(values)-1] == "true" {
 		s.TestServer = true
 		return session.Run(ctx, s, os.Stdout, os.Stderr)
+	}
+	if runTests {
+		return session.RunSelfTests(ctx, s, parsed.Overrides, os.Stdout, os.Stderr)
 	}
 	if s.Prof.Daemon || s.Prof.Repeat != "" {
 		poll, err := daemon.ParseRepeat(s.Prof.Repeat)
