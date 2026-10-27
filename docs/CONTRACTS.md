@@ -121,7 +121,7 @@ propagation's concurrent-change checks (`files.ml:956-1039`,
 Target: `internal/session/{textinput,textui,diff}.go`. Core direction/proceed
 commands, colors, diff and terminal restoration have executable checks.
 Matching commands are specified in C-CLI-16 and suspend/resume in C-CLI-17.
-Permanent ignore commands remain pending.
+Permanent ignore commands are specified in C-CLI-19.
 
 **C-CLI-14** (P1) With no positional profile/roots, `-i` lists valid named
 profiles and their roots, labels and shortcut keys. Evaluate `.pkl` metadata
@@ -213,8 +213,44 @@ filename symlink to the existing file; SQLite resolves it to the same WAL.
 Bind upgraded names transactionally without changing replica orientation.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
-replica/server handshake. Protocol 0.4.0 requires peers that supply the server's
-canonical identity; older peers fail negotiation.
+replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
+current protocol 0.5.0 also requires the matching pattern semantics below.
+Older peers fail negotiation.
+
+**C-CLI-19** (P1) Text-UI `I`, `N`, `E` add literal path, basename and
+extension ignore rules for the current row, independently of matching
+selectors. Quote glob metacharacters and the map separator. An extension
+rule is `Name {,.}*{suffix}`; with no dot, use the complete basename.
+Remove matching rows from both reviewed and remaining items. Apply the
+new rules to later scans, while retaining the original scope of already
+planned directory transfers and their verification snapshots
+(`uitext.ml:511-524, 781-794`, `uicommon.ml:459-516`).
+
+Preserve source edge behavior: an `ignorenot` exception or a dotfile whose
+entire name is its extension can leave the current row unignored. It then
+also occurs in the reviewed list and shares subsequent direction changes;
+a duplicate transfer can finish partially with exit 2. `I` can ignore the
+empty file-root path; `N`/`E` on that root fail with exit 3 without changing
+the files. Pending ignored updates do not advance archive versions; the
+earlier equal-version checkpoint still follows C-CLI-12.
+
+Update the active matcher before saving. `addprefsto` chooses the destination
+profile; otherwise save to the selected profile. Profile names, including
+leading-slash spellings, are resolved beneath the state directory using the
+existing-name/suffix rule. A save failure warns and requires Enter; EOF there
+is fatal. The ignore remains active in the current process even if saving
+fails (`ubase/prefs.ml:758-793`). Reused settings share explicit interactive
+state while their configuration remains unchanged.
+
+Under D-1, preserve arbitrary Pkl `ignore` expressions and append rules to
+the managed `interactiveIgnore` listing. Recognize its module-level markers,
+excluding examples inside literals or other comments; preserve source outside
+it, permissions and
+symlink/hardlink identity. Validate native Pkl before writing and serialize
+concurrent saves. New destination profiles amend a content-addressed embedded
+schema stored beside them. Encode invalid filename bytes and control characters
+losslessly in the generated listing; decode before pattern compilation.
+Targets: `session/ignore.go`, `prefs/ignore.go`, `prefs/pkl_block.go`.
 
 ## 2. Update detection (scan)
 
@@ -256,7 +292,9 @@ individually. A dir whose only changes are children emits no item
 **C-DET-9** (P0) Ignored paths are never visited; their archive entries
 are preserved untouched (update.ml:1940-1947). `ignore` && !`ignorenot`
 = ignored (globals.ml:255-287); `ignorenot` cannot rescue children of an
-ignored parent.
+ignored parent. Include the empty root in that ancestor check: `Path {}`
+ignores the entire tree, and a child exception to `Name *` cannot rescue a
+root that is itself ignored. An explicit empty-root exception permits descent.
 
 **C-DET-10** (P1) `path` restricts the run to listed subpaths; archive
 rows outside scope are preserved.
@@ -447,7 +485,7 @@ Attribute names and values are binary-safe, including empty values.
 - The port stores deterministic selected attribute sets introduced in SQLite
   schema 2. Current schema 3 also records pseudo-fingerprint provenance;
   schema-1/2 upgrades are transactional and retain existing entries and xattrs.
-  SSH protocol 0.4.0 carries these
+  SSH protocol 0.5.0 carries these
   values and their selection policy; older peers fail negotiation.
 
 The pinned Linux build's separate `acl` interface reports native ACLs
@@ -462,9 +500,13 @@ or every filesystem's xattr support/error behavior.
 (whole path; leading `/` rejected), `BelowPath glob` (path + all below),
 `Regex re` (raw). (pred.ml:61-99)
 
-**C-PAT-2** (P0) Glob: `*`→`[^/]*`, `?`→`[^/]`, `[...]` classes,
-`{a,b}` alternation, `\` escapes. `*`/`?` at a component start refuse a
-leading `.`. Trailing `/` is not a dir marker. (rx.ml:749-829)
+**C-PAT-2** (P0) Glob: `*`, `?`, byte character classes, brace alternatives
+and backslash escapes. Expand braces before parsing the complete alternative.
+At component start, wildcards/classes exclude dot and slash; a leading star
+before a literal dot requires a nonempty prefix. Character classes exclude
+slash throughout and reversed range endpoints are swapped. Preserve the
+`Beg`/`BegAny`/`Mid` transitions, including literal characters after a star.
+Trailing `/` is not a dir marker (`rx.ml:718-834`).
 
 **C-PAT-3** (P1) `spec -> value` split for value prefs (merge,
 preferpartial...). ignorecase folds both pattern and path. (pred.ml,
@@ -488,7 +530,7 @@ The Go tables are generated from hash-pinned upstream sources with
 `python3 scripts/generate_unicode.py | gofmt`; normal runtime use needs
 neither the reference checkout nor OCaml. The port's SSH protocol preserves
 arbitrary POSIX filename and symlink-target bytes using escaped strings,
-including its reserved prefix. Protocol version 0.4.0 requires matching
+including its reserved prefix. Protocol version 0.5.0 requires matching
 client/server versions before synchronization.
 
 ## 7. Transfers / remote (later slices)
@@ -653,8 +695,10 @@ claim every external program, metadata combination or filesystem fault is tested
 
 D-1 has an unresolved persistence consequence: with no default profile,
 upstream creates an empty `default.prf`; this port currently uses compiled defaults
-without creating `default.pkl`. A later `-i` therefore does not gain a new
-default-profile entry from that fallback run. The fallback synchronization
+without creating `default.pkl`. Permanent-ignore commands now create a valid
+Pkl profile on demand; ordinary fallback runs still do not. A later `-i`
+therefore does not gain a new default-profile entry from that fallback run.
+The fallback synchronization
 checks do not qualify equivalent profile-file creation. This requires an
 implementation or explicit acceptance during the scope audit, not an assumed
 exclusion.

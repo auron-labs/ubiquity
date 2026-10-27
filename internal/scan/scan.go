@@ -186,13 +186,15 @@ func prefixedPath(opt *Options, path string) string {
 // ignoredPath includes ancestors: ignorenot cannot rescue a child beneath
 // a directory the traversal never entered.
 func ignoredPath(opt *Options, p string) bool {
-	for p != "" {
+	for {
 		if core.IsTempName(p) || ignored(opt, p) {
 			return true
 		}
+		if p == "" {
+			return false
+		}
 		p = core.Parent(p)
 	}
-	return false
 }
 
 // Tree scans root (a local absolute path) restricted to the given

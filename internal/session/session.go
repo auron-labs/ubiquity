@@ -68,6 +68,7 @@ type Settings struct {
 	mergeOutput                                        io.Writer
 	confirmMerge                                       func() (bool, error)
 	input                                              *textInput
+	ignores                                            *interactiveIgnores
 }
 
 type RootArgumentsError struct{ Message string }
@@ -225,7 +226,8 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		return nil, err
 	}
 	s := &Settings{
-		Prof: prof, ProfileName: profile, StateDir: stateDir,
+		ignores: &interactiveIgnores{},
+		Prof:    prof, ProfileName: profile, StateDir: stateDir,
 		Root1: r1, Root2: r2, R1: R1, R2: R2, Subpaths: prof.Path,
 		Batch: batch, Auto: prof.Auto, Silent: prof.Silent, Terse: terse,
 		DumbTTY: dumb, Fastcheck: fc, IgnoreCase: ic, Latin1: latin1,
@@ -334,6 +336,14 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	runStart := time.Now()
 	resolved := *s
 	s = &resolved
+	if s.ignores != nil {
+		var err error
+		s.Matcher, err = pred.NewMatcher(s.ignoreSpecs(), s.IgnoreCase, s.Latin1)
+		if err != nil {
+			fmt.Fprintln(errw, err)
+			return core.ExitFatal
+		}
+	}
 	s.color = prefs.Tristate(s.Prof.Color, terminalColors(out, errw, s.DumbTTY))
 	// Resolve each root to a replica.Target (local dir or ssh://
 	// remote server — C-XFER-2).
@@ -432,7 +442,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	opt.LinksOff = s.LinksOff
 	opt.Follow = s.Follow
 	// Raw specs ride along so remote scans recompile identical matchers.
-	opt.IgnoreSpecs = s.Prof.Ignore
+	opt.IgnoreSpecs = s.ignoreSpecs()
 	opt.IgnoreNotSpecs = s.Prof.Ignorenot
 	opt.FollowSpecs = s.Prof.Follow
 	propOpts := *s.Prop
@@ -674,7 +684,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	if s.Batch {
 		report(out, s, items)
 	} else {
-		items, err = ui.reconcile(items, s, ordering, func(it core.ReconItem) error {
+		items, err = ui.reconcile(ctx, items, s, ordering, func(it core.ReconItem) error {
 			return ui.showDiff(ctx, &propSettings, t1, t2, it, snap1, snap2)
 		})
 		if err != nil {

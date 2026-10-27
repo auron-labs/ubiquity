@@ -34,7 +34,7 @@ import (
 
 const wireChunk = 256 * 1024
 
-const ProtocolVersion = "unison-rs/0.4.0"
+const ProtocolVersion = "unison-rs/0.5.0"
 
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.

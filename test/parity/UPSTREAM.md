@@ -61,9 +61,11 @@ The license text is in [LICENSE.upstream](LICENSE.upstream).
 ## Config coverage
 
 `TestConfigInventory` checks the generated `prefs.Profile` fields against explicit
-test inputs. It currently accounts for 99 options: 96 shared preferences and
-three port extensions. Adding or removing a profile field without updating the
-inputs fails this guard.
+test inputs. It currently accounts for 102 properties: 98 shared CLI preferences,
+the native Pkl `interactiveIgnore` backing property, and three port extensions.
+`TestNativeProfileConfigParity` maps that backing property to equivalent
+upstream ignore rules through native profiles locally and over SSH. Adding or
+removing a profile field without updating the inputs fails this guard.
 
 `TestMergeParity` derives command substitution, result selection, nonzero-exit
 handling, unsupported output combinations and archive-stash behavior from
@@ -134,6 +136,17 @@ profile precedence and synchronized metadata comparisons. Unit regressions
 count actual hashes, retain schema-2 xattrs during schema-3 upgrades, preserve
 pseudo markers through metadata updates, reject destination type changes and
 reject transferred bytes that differ from the current source.
+
+`TestPermanentIgnoreCommands` exercises `I`/`N`/`E`, literal metacharacters,
+invalid filename bytes, dotfile/extension rules, reviewed rows, selectors,
+`ignorenot`, save failures/EOF, permissions, links, named profiles and
+`addprefsto` locally and over SSH. Forced retries and unignore runs check
+both persistence and retained archive versions. `TestPermanentIgnoreFileRoot`
+checks empty-path behavior; `TestIgnoredEmptyRootScope` checks ancestor pruning
+and root/child exceptions. Real PTYs cover both terminal input modes, failure
+acknowledgement and already-planned directory copies. Native Pkl unit tests
+preserve program source and links, skip marker examples inside literals,
+round-trip byte/control-character rules and serialize concurrent saves.
 
 `TestRepeatParity` verifies a second sync in a running process.
 `TestPortDaemonConfig` exercises the executable with the port's `daemon`,

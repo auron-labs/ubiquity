@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/aaronflorey/unison-rs/internal/pred"
 	"golang.org/x/sys/unix"
 )
 
@@ -83,9 +85,20 @@ func displayDetails(out io.Writer, it core.ReconItem) {
 	}
 }
 
-func (in *textInput) reconcile(items []core.ReconItem, s *Settings, ordering *sortOrder, diff func(core.ReconItem) error) ([]core.ReconItem, error) {
+func (in *textInput) reconcile(ctx context.Context, items []core.ReconItem, s *Settings, ordering *sortOrder, diff func(core.ReconItem) error) ([]core.ReconItem, error) {
 	auto := s.Auto
 	var matching selectionStack
+	shared := map[string]bool{}
+	shareChoice := func(item core.ReconItem) {
+		if !shared[item.Path] {
+			return
+		}
+		for j := range items {
+			if items[j].Path == item.Path {
+				items[j].Direction, items[j].Reason = item.Direction, item.Reason
+			}
+		}
+	}
 	defaultReasons := make(map[string]string, len(items))
 	for _, it := range items {
 		defaultReasons[it.Path] = it.Reason
@@ -157,6 +170,28 @@ func (in *textInput) reconcile(items []core.ReconItem, s *Settings, ordering *so
 			return nil, err
 		}
 		fmt.Fprintln(in.out, key)
+		if key == "I" || key == "E" || key == "N" {
+			if err := in.ignore(ctx, s, key, it.PathFor(1)); err != nil {
+				return nil, err
+			}
+			kept := make([]core.ReconItem, 0, len(items)+1)
+			for _, item := range items[:i+1] {
+				if !pred.Ignored(s.Matcher, s.IgnoreNot, item.PathFor(1)) {
+					kept = append(kept, item)
+				}
+			}
+			next := len(kept)
+			if !pred.Ignored(s.Matcher, s.IgnoreNot, it.PathFor(1)) {
+				shared[it.Path] = true
+			}
+			for _, item := range items[i:] {
+				if !pred.Ignored(s.Matcher, s.IgnoreNot, item.PathFor(1)) {
+					kept = append(kept, item)
+				}
+			}
+			items, i = kept, next
+			continue
+		}
 		if matching.command(key, in.out) {
 			continue
 		}
@@ -175,12 +210,13 @@ func (in *textInput) reconcile(items []core.ReconItem, s *Settings, ordering *so
 		if bulk {
 			targets = nil
 			for j := i + 1; j < len(items); j++ {
-				if matching.matches(items[j]) {
-					targets = append(targets, &items[j])
-				}
+				targets = append(targets, &items[j])
 			}
 		}
 		for _, it := range targets {
+			if bulk && !matching.matches(*it) {
+				continue
+			}
 			if bulk && it.Problem != "" && key != "d" && key != "x" {
 				continue
 			}
@@ -285,6 +321,7 @@ func (in *textInput) reconcile(items []core.ReconItem, s *Settings, ordering *so
 				for j := i + 1; j < len(items); j++ {
 					if items[j].Problem == "" && items[j].Direction != core.Conflict {
 						items[j].Direction, items[j].Reason = core.Conflict, "skip requested"
+						shareChoice(items[j])
 					}
 				}
 			case "-":
@@ -314,7 +351,10 @@ func (in *textInput) reconcile(items []core.ReconItem, s *Settings, ordering *so
 					}
 				}
 			default:
-				fmt.Fprintln(in.out, "f: follow recommendation; n/p: next/previous; >/<: choose direction; /: skip; r: revert; m: merge; d: diff; x: details; A/1/2/C/P/M: match following items; X: invert match; &/|: combine; D: pop; U: clear; -: discard; s: proceed menu; g: propagate; q: quit")
+				fmt.Fprintln(in.out, "f: follow recommendation; n/p: next/previous; >/<: choose direction; /: skip; r: revert; m: merge; d: diff; x: details; I/E/N: permanently ignore path/extension/name; A/1/2/C/P/M: match following items; X: invert match; &/|: combine; D: pop; U: clear; -: discard; s: proceed menu; g: propagate; q: quit")
+			}
+			if changed || key == "\x7f" || key == "\b" || key == "\x1b[3~" {
+				shareChoice(*it)
 			}
 			if changed && !bulk {
 				fmt.Fprintln(in.out, decisionLine(s, *it))

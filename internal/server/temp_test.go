@@ -14,7 +14,7 @@ import (
 )
 
 func TestServerProtocolVersion(t *testing.T) {
-	for _, version := range []string{"", "unison-rs/0.1.0", replica.ProtocolVersion} {
+	for _, version := range []string{"", "unison-rs/0.1.0", "unison-rs/0.4.0", replica.ProtocolVersion} {
 		var input, output, diagnostics bytes.Buffer
 		if err := json.NewEncoder(&input).Encode(replica.WireRequest{ID: 1, Op: "ping", Version: version}); err != nil {
 			t.Fatal(err)

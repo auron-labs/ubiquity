@@ -110,6 +110,13 @@ All Unison preference spellings work as single-dash flags
 Removed prefs error out; aliases are accepted. See `docs/CONTRACTS.md`
 for the `.prf` → Pkl mapping and intentional differences.
 
+In the text UI, `I`, `N`, and `E` permanently ignore the current path, basename,
+or extension. Rules are saved in the profile's managed `interactiveIgnore`
+listing, preserving existing `ignore` expressions. Remove entries from that
+listing and restart to unignore them; keep its marker comments. `-addprefsto`
+selects another destination profile. Saving and reloading these native profiles
+requires Pkl; both Go SSH peers must use protocol 0.5.0.
+
 ## Layout
 
 - `cmd/unison` — entry point (`-server` mode for SSH remotes)
