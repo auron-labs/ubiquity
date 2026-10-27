@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
@@ -197,8 +198,17 @@ func applyProps(abs string, src, dstCur core.Props, o *PropOpts) error {
 		}
 	}
 	if o.PS.Times {
-		mt := time.Unix(0, src.Mtime)
-		if err := os.Chtimes(abs, time.Now(), mt); err != nil {
+		// The pinned reference runtime converts float seconds to a timeval
+		// by truncating seconds and microseconds separately. In particular,
+		// negative fractional microseconds reach utimes as EINVAL.
+		value := core.FloatTime(src.Mtime)
+		seconds := int64(value)
+		micros := int64((value - float64(seconds)) * 1e6)
+		if micros < 0 {
+			return errWithPath("utimes", abs, syscall.EINVAL)
+		}
+		mt := time.Unix(seconds, micros*1000)
+		if err := os.Chtimes(abs, mt, mt); err != nil {
 			return errWithPath("utimes", abs, err)
 		}
 	}

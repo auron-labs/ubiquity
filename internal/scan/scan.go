@@ -319,21 +319,15 @@ func StampFor(inf *Info, opt *Options) (core.StampKind, int64) {
 // treated as unchanged when mtime, size and inode-stamp all match the
 // archive, and the mtime is not suspiciously equal to the scan start.
 // SameTime mirrors Props.same_time (props.ml:599-605): when times are
-// synced, mtimes compare with 1s granularity tolerance; when not synced
+// synced, truncated floating-point seconds differ by at most one; when not synced
 // a delta of exactly one hour is tolerated (DST).
 func SameTime(a, b int64, timesSynced bool) bool {
 	if timesSynced {
-		d := a - b
-		if d < 0 {
-			d = -d
-		}
-		return d <= int64(time.Second)
+		d := int64(core.FloatTime(a)) - int64(core.FloatTime(b))
+		return d >= -1 && d <= 1
 	}
-	d := a - b
-	if d < 0 {
-		d = -d
-	}
-	return d == 0 || d == int64(time.Hour)
+	d := core.FloatTime(a) - core.FloatTime(b)
+	return d == 0 || d == 3600 || d == -3600
 }
 
 // DataClearlyUnchanged mirrors Fpcache.dataClearlyUnchanged plus the

@@ -205,6 +205,16 @@ preference. A passing reference-only check is not evidence of port parity.
 
 ## Scope and platform differences
 
+`TestFractionalTimes` and `TestSSHFractionalTimes` exercise C-META-2 through
+both executables: truncated-second tolerance, negative values, unchanged
+archive refreshes, float-rounded direction ties, epoch zero and microsecond
+write precision. The negative fractional write failure checks exit 2, the
+surviving source, absent destination, retry and recovery. Its private staging
+artifacts are independently asserted before user-file tree comparison:
+reference mode 0600, port remote mode 0644, exact payload and naming shape.
+The local port removes its failed temp; remote staging remains resumable
+under C-XFER-1.2. These explicit differences are not generalized tree filters.
+
 The translated suite follows upstream's fixture/sync/assert method and regression
 groups through executable interfaces. It uses native logs and audit records in
 place of OCaml transport callbacks, and SSH in place of the upstream socket RPC.
