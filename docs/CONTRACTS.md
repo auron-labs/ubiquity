@@ -605,9 +605,21 @@ upstream: (a) `ssh://host/path` addresses the ABSOLUTE remote path —
 upstream treats it as home-relative and wants `ssh://host//path` for
 absolute; this port accepts and normalizes the `//` form too;
 (b) `servercmd` names the remote executable (" -server" appended);
-default is `os.Executable()`; (c) `addversionno` is accepted but a
-no-op — the protocol handshake ("ping" op) carries the version; the
-remote command is not renamed.
+default is `os.Executable()`.
+
+`sshargs` uses the pinned source's `Util.splitIntoWords` rules: only ASCII
+spaces separate arguments, backslash consumes the next byte literally, a
+terminal backslash is discarded, and quote characters have no grouping role.
+Tabs/newlines remain argument bytes. In particular `LogLevel\ ERROR` forms
+one argument, while `'LogLevel ERROR'` retains its quotes and splits at the
+space (`remote.ml:1825-1858`, `ubase/util.ml:480-500`).
+
+`addversionno=true` appends `-X.Y` to the configured/default server executable,
+using the client application's version rather than the independent wire
+protocol version. Missing suffixed executables fail connection setup with
+exit 3 before replica changes. Client version, log headers and this suffix
+share `internal/version`; the protocol handshake still requires matching
+wire versions. This closes D-10. Targets: `replica/ssh.go`, `version/version.go`.
 **C-XFER-3** (P2) Backups (`backups`, `backuploc`, `backupdir`,
 `backupprefix`, `backupsuffix`, `maxbackups`, `copyonconflict`).
 
@@ -713,11 +725,13 @@ claim every external program, metadata combination or filesystem fault is tested
 | D-4 | in-process rsync algorithm | installed `rsync` executable |
 | D-5 | socket server + unison protocol | SSH `-server` + new JSON-lines wire protocol (`internal/replica`) |
 | D-9 | `ssh://host/path` = home-relative, `//path` = absolute | `ssh://host/path` = absolute (`//` accepted) |
-| D-10 | `addversionno` renames remote exe (`unison-X.Y`) | no-op; `ping` op carries version |
 | D-11 | remote copy via rsync algorithm over marshalled protocol | chunked base64 file transfer (256KiB frames); `rsync` pref applies only local↔local |
 | D-6 | `-repeat` loops in-process | foreground daemon loop (plan §6): immediate sync, then serialized runs triggered by watcher notifications (debounced), `repeat` poll, `watchScanInterval` rescan; events schedule scans only |
 | D-7 | — | new prefs: `daemon`, `watchBackend` ("fsnotify"\|"watchman"\|"none"), `watchScanInterval` (camelCase signals "new"; CLI also accepts lowercase spellings) |
 | D-8 | Unison temp-file name `.unison.<n>.unison.tmp` | same convention with an unpredictable random suffix; exclusively created |
+
+D-10 is resolved: `addversionno` now selects an application-version-suffixed
+remote executable, independently of wire compatibility (C-XFER-2).
 
 D-1 has an unresolved persistence consequence: with no default profile,
 upstream creates an empty `default.prf`; this port currently uses compiled defaults

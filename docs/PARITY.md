@@ -29,6 +29,36 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## SSH launch preferences — 2026-10-27
+
+Full comparison: **1,087 passing / 47 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-l9r9kosa/{report.json,report.md,events.jsonl,runner.log}`.
+Both SSH launch configuration failures are resolved, with no new failures.
+Remaining groups: diagnostics configuration 5, moves 42. All six new
+comparisons pass; host units, affected race checks and vet pass.
+
+`sshargs` now uses upstream space/backslash tokenization instead of shell quote
+grouping. Quotes and tabs/newlines remain literal bytes; trailing backslashes
+are discarded. `addversionno` appends the client's application `X.Y` version
+to the server executable. The CLI, log header and suffix share one version
+definition, independently of wire version 0.5.0. D-10 is resolved.
+
+Source rules: `remote.ml:1825-1858`, `ubase/util.ml:480-500`. Unit regressions
+exercise the tokenizer; CLI comparisons verify escaped-space and trailing-
+backslash success, literal-quote failures, versioned/unsuffixed executable
+selection and missing-suffixed-server failure before replica writes.
+
+The image is
+`sha256:c8fb14ae1055cae9d431e6bc29828830b7500b01e8145323597ae1ed668caffd`.
+All 166 compared source/harness files match; the SHA-256 digest
+`1165f075f0abd537bb84a6441c9b80701bcdf7949c098f8ba23dc87cc2af9dac`
+is retained in `source-fingerprint.json` beside the report. The run used
+disposable replicas/state, an unprivileged Linux user, real loopback SSH and
+disabled external runtime networking. No optional Watchman-rs qualification
+is claimed. Raw `servercmd` command-string handling remains part of the
+public-surface audit, separately from these verified preferences.
+
 ## Action logging — 2026-10-27
 
 Full comparison: **1,079 passing / 49 failing leaf checks**, zero skips or
@@ -518,8 +548,8 @@ preference beyond accepting its input. Missing consumers remain unfinished.
 | `log`, `logfile` | Process-owned `trace.Logger` records startup/actions/summaries and rotates on SIGUSR1; local/SSH lifecycles and rotation/error regressions are verified by the logging slice above. |
 | `sortbysize`, `sortfirst`, `sortlast`, `sortnewfirst` | Loaded fields have no listing-order consumer; reconciliation currently supplies its own fixed order. |
 | `rootalias`, `showarchive`, `clientHostName` | Loaded fields have no archive-name/alias consumer. |
-| `addversionno` | Forwarded to SSH options but remote executable renaming is a no-op. |
-| `sshargs` | SSH argument parser honors shell quoting; the pinned reference rejects the quoted-option probe. Source-compatible splitting still needs characterization/fixing. |
+| `addversionno` | SSH appends the shared client application's `X.Y` suffix; versioned/unsuffixed selection and missing-server failure are verified by the SSH launch slice above. |
+| `sshargs` | SSH uses source space/backslash tokenization with literal quotes; escaped-space success and quoted-option failures are verified through real OpenSSH above. |
 
 The two other upstream failures are now resolved: both atomic-directory
 `force newer` cases pass. The separate unsafe-fastcheck check and move groups
@@ -894,8 +924,6 @@ removed prefs handled in `internal/cli/flagdefs.go`).
   marshalled protocol. Behaviour over SSH is parity-tested, bytes are not.
 - `ssh://host/path` addresses the absolute remote path (upstream:
   home-relative; `//path` = absolute — also accepted here).
-- `addversionno` accepted but inert (no remote-exe rename; the `ping`
-  handshake carries the version).
 - `rsync` fast path applies only when both roots are local; remote
   transfers stream through the protocol.
 

@@ -208,12 +208,10 @@ func ArchiveRoot(t Target, clientHost string) string {
 // SSHOptions are the resolved preferences for spawning a remote server.
 type SSHOptions struct {
 	SSHCmd    string // `sshcmd` (default "ssh")
-	SSHArgs   string // `sshargs` — whitespace-split, appended
+	SSHArgs   string // `sshargs` — space-separated, with backslash escapes
 	ServerCmd string // `servercmd` — remote executable name/path;
 	// the client appends " -server". Default: this executable.
-	AddVersionNo bool // `addversionno`: accepted, currently a no-op
-	// (new wire protocol carries its own version check; documented
-	// difference — see docs/CONTRACTS.md).
+	AddVersionNo bool // append the client application's X.Y version to the executable
 }
 
 // Open resolves a parsed Root to a Target: Local for plain paths,
