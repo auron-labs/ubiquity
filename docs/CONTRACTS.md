@@ -218,7 +218,7 @@ Bind upgraded names transactionally without changing replica orientation.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
 replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
-current protocol 0.6.0 also requires matching pattern semantics and structured
+current protocol 0.7.0 also requires matching Source pattern semantics and structured
 cross-device rename errors.
 Older peers fail negotiation.
 
@@ -438,7 +438,9 @@ PropsChanged, in-conflict→Modified else Unchanged.
 **C-REC-17** (P0) `prefer <root>` resolves only true conflicts;
 `force <root>` overrides all differences. Partial prefs
 (`preferpartial`/`forcepartial` = `PATHSPEC -> rootspec`) override the
-globals per path; forcepartial before preferpartial.
+globals per path. Global force takes precedence over global prefer; matching
+forcepartial takes precedence over preferpartial. Partial cancellation combines
+every associated matching root.
 (recon.ml:202-219, 371-378)
 
 **C-REC-18** (P0) `prefer newer|older` compares mtimes; equal mtimes →
@@ -533,7 +535,7 @@ In Unicode-insensitive mode, Source normalizes a new destination basename to
 NFC but applies properties through the original spelling. A decomposed new
 basename can therefore fail with exit 2 after the rename; the next sync settles
 without repeating it. Preserve this observable failure and completed history.
-Protocol 0.6.0 transports `EXDEV` as a structured error; error text alone must
+Protocol 0.6.0 introduced structured `EXDEV`; error text alone must
 never authorize a copy/delete fallback.
 
 ## 4. Propagation
@@ -604,7 +606,7 @@ Attribute names and values are binary-safe, including empty values.
 - The port stores deterministic selected attribute sets introduced in SQLite
   schema 2. Current schema 3 also records pseudo-fingerprint provenance;
   schema-1/2 upgrades are transactional and retain existing entries and xattrs.
-  SSH protocol 0.6.0 carries these
+  SSH protocol 0.7.0 carries these
   values and their selection policy; older peers fail negotiation.
 
 The pinned Linux build's separate `acl` interface reports native ACLs
@@ -627,9 +629,32 @@ slash throughout and reversed range endpoints are swapped. Preserve the
 `Beg`/`BegAny`/`Mid` transitions, including literal characters after a star.
 Trailing `/` is not a dir marker (`rx.ml:718-834`).
 
-**C-PAT-3** (P1) `spec -> value` split for value prefs (merge,
-preferpartial...). ignorecase folds both pattern and path. (pred.ml,
-case.ml)
+**C-PAT-3** (P1) Split the last ASCII-space-delimited ` -> ` for associated
+values (merge, preferpartial and other mapped preferences), with virtual
+padding around the clause so an empty explicit value is retained. Bare arrows
+remain part of a pattern. A clause without a separator has no associated
+value; it still participates in normal matching, but not in association lookup
+or associated-value validation. A matching partial direction predicate with no
+matching association fails reconciliation with exit 3 before propagation;
+an unmatched plain clause remains inactive. Preserve Source's ASCII whitespace trimming
+and exact type prefixes. Ignorecase folds both pattern and path
+(`pred.ml:61-108,120-140,168-184`, `case.ml`).
+
+**C-PAT-5** (P0) `Regex` uses Source's whole-path byte grammar, including
+alternation, groups, repetition, byte classes, single-character collating
+elements and line anchors. Dot includes newline. Classes do not interpret
+backslash escapes; reversed ranges are swapped. Outside classes, only Source's
+listed metacharacters may be escaped. Reject unsupported POSIX classes,
+Go/PCRE group extensions, shorthand escapes and malformed repetitions before
+scanning. Retain Source's mandatory first atom and tagged-integer arithmetic.
+
+Keep large repetition counts symbolic, rather than expanding work by count.
+Use Source's cached derivative/empty-match rules when Go's engine cannot
+represent a valid expression or when line anchors have Source-specific behavior.
+`BelowPath` descendants include newline bytes. Rules remain fixed and matching
+caches are synchronized for local/SSH consumers
+(`ubase/rx.ml:95-145,196-315,610-716`).
+Protocol 0.7.0 rejects peers with the previous scan/matching semantics.
 
 **C-PAT-4** (P1) On Linux, case-sensitive names compare as bytes.
 With `ignorecase=true`, `unicode` defaults to true and uses the normalization
@@ -649,7 +674,7 @@ The Go tables are generated from hash-pinned upstream sources with
 `python3 scripts/generate_unicode.py | gofmt`; normal runtime use needs
 neither the reference checkout nor OCaml. The port's SSH protocol preserves
 arbitrary POSIX filename and symlink-target bytes using escaped strings,
-including its reserved prefix. Protocol version 0.6.0 requires matching
+including its reserved prefix. Protocol version 0.7.0 requires matching
 client/server versions before synchronization.
 
 ## 7. Transfers / remote (later slices)

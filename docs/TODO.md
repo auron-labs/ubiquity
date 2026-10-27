@@ -13,9 +13,9 @@ unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
 input, core terminal interaction, colors, diffs, profile selection, sorting and
 matching selectors, terminal job control, archive identity preferences and
 permanent ignores, action logging, SSH launch preferences, diagnostics, native
-moves, default-profile persistence and remote command text, the latest full run
-has **1,233 passing / 0 failing checks**
-(`parity-results/run-server-command-recovered/`). Scope closure and final audit
+moves, default-profile persistence, remote command text and Source pattern
+grammar, the latest full run has **1,311 passing / 0 failing checks**
+(`parity-results/run-2f4hvyh_/`). Scope closure and final audit
 gates remain open.
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
@@ -166,6 +166,10 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Implement Source raw `servercmd` command text and SSH argument order;
   verify shell quoting/conditions, backslashes, version suffixes and failure
   before replica changes through real SSH and a captured argv check.
+- [x] Match Source PATHSPEC separators, byte-regex grammar, newline scope,
+  symbolic counts, cached anchors and mapped-preference consumers. Verify
+  direction precedence, missing associations and combined cancellation roots
+  locally/over SSH; retain upstream attribution and license artifacts.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.

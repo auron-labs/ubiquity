@@ -595,6 +595,10 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 	}
 	logger.Debugf("recon", "reconcileAll\n")
 	out_ := recon.Reconcile(det1.Updates, det2.Updates, &reconOptions)
+	if out_.Err != nil {
+		fmt.Fprintln(errw, "reconcile:", out_.Err)
+		return core.ExitFatal
+	}
 	logger.Debugf("recon", "reconcile: %d results, %d equal versions\n", len(out_.Items), len(out_.Equal))
 	items := out_.Items
 	ordering := newSortOrder(s, det1, det2, arch1, arch2)

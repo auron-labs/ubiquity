@@ -57,6 +57,7 @@ type Options struct {
 
 // Out is the reconcile output.
 type Out struct {
+	Err            error
 	Paths1, Paths2 map[string]string
 	Items          []core.ReconItem
 	Equal          []string // paths marked equal on both sides (archive update)
@@ -329,7 +330,7 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 		out.Items = detectMoves(out.Items, opt)
 	}
 	// Direction overrides: force/prefer then partials, then cancels.
-	applyOverrides(out.Items, opt)
+	out.Err = applyOverrides(out.Items, opt)
 	return out
 }
 
@@ -337,7 +338,7 @@ func coveringForErr(ui *core.UpdateItem) bool { return covering(ui) }
 
 // applyOverrides implements recon.ml overrideReconcilerChoices +
 // filterRis (cancellation via nodeletion/noupdate/nocreation/size).
-func applyOverrides(items []core.ReconItem, opt *Options) {
+func applyOverrides(items []core.ReconItem, opt *Options) error {
 	for i := range items {
 		ri := &items[i]
 		if ri.Problem != "" {
@@ -346,19 +347,19 @@ func applyOverrides(items []core.ReconItem, opt *Options) {
 		// force then prefer (globals before partials; partial wins).
 		if opt.Force != "" {
 			setDirection(ri, root2direction(opt.Force, opt.Root), true)
-		}
-		if opt.Prefer != "" {
+		} else if opt.Prefer != "" {
 			setDirection(ri, root2direction(opt.Prefer, opt.Root), false)
 		}
-		if opt.ForcePartial != nil {
-			if v, ok := opt.ForcePartial.Assoc(ri.Path); ok {
-				setDirection(ri, root2direction(v, opt.Root), true)
-			}
+		partial, force := opt.ForcePartial, true
+		if !partial.Test(ri.Path) {
+			partial, force = opt.PreferPartial, false
 		}
-		if opt.PreferPartial != nil {
-			if v, ok := opt.PreferPartial.Assoc(ri.Path); ok {
-				setDirection(ri, root2direction(v, opt.Root), false)
+		if partial.Test(ri.Path) {
+			v, ok := partial.Assoc(ri.Path)
+			if !ok {
+				return fmt.Errorf("partial direction pattern has no associated value for %q", ri.Path)
 			}
+			setDirection(ri, root2direction(v, opt.Root), force)
 		}
 		// Cancellation runs after direction resolution and demotes
 		// the item back to a conflict (recon.ml:348-378).
@@ -369,6 +370,7 @@ func applyOverrides(items []core.ReconItem, opt *Options) {
 			}
 		}
 	}
+	return nil
 }
 
 // setDirection ports recon.ml setDirection: force overrides everything;
@@ -543,11 +545,12 @@ func shouldCancel(ri *core.ReconItem, opt *Options) string {
 
 // partialMatch checks "PATHSPEC -> rootspec" lists.
 func partialMatch(m *pred.Matcher, path, dstRoot string, opt *Options) bool {
-	v, ok := m.Assoc(path)
-	if !ok {
-		return false
+	for _, v := range m.AssocAll(path) {
+		if matchesRoot(v, dstRoot, opt) {
+			return true
+		}
 	}
-	return matchesRoot(v, dstRoot, opt)
+	return false
 }
 
 // DangerousPaths implements recon.ml dangerousPath at sync-path

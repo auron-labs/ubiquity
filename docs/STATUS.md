@@ -16,6 +16,19 @@
 
 ## In progress
 
+- **2026-10-27 Source pattern language**: last space-delimited associations,
+  ASCII trimming, byte-regex syntax/classes/escapes and symbolic repetitions
+  now follow the reference. Cached anchor behavior and missing-association
+  failure are preserved. Direction precedence and all matching cancellation
+  roots reach their actual consumers. Protocol 0.7.0 requires matching scan
+  semantics. Full comparison: **1,311 passing / 0 failing checks**, zero
+  skips/incomplete (`parity-results/run-2f4hvyh_/`); all 78 new checks pass.
+  Host build, full race suite, vet, six Python tests and diff checks pass.
+  All 183 execution files matched the image; later attribution-only headers
+  are separately certified with unchanged bodies. Upstream notices and the
+  missing license artifact are retained. Fractional timestamps, remaining
+  public-surface decisions and final-audit gates remain open.
+
 - **2026-10-27 remote command text**: configured `servercmd` now uses Source
   space/backslash splitting and remote-shell interpretation, including quotes,
   conditions and version suffixes. SSH wrappers receive Source argument order.

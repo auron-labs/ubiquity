@@ -125,7 +125,7 @@ or extension. Rules are saved in the profile's managed `interactiveIgnore`
 listing, preserving existing `ignore` expressions. Remove entries from that
 listing and restart to unignore them; keep its marker comments. `-addprefsto`
 selects another destination profile. Saving and reloading these native profiles
-requires Pkl; both Go SSH peers must use protocol 0.6.0.
+requires Pkl; both Go SSH peers must use protocol 0.7.0.
 
 ## Layout
 
@@ -140,3 +140,8 @@ requires Pkl; both Go SSH peers must use protocol 0.6.0.
 - `internal/session` — orchestration, confirmbigdel, exit codes
 - `internal/server` — `-server` mode for SSH remote ends
 - `test/parity` — shared scenario corpus run against both binaries
+
+## Upstream attribution
+
+Upstream-derived tests and the translated regex engine retain
+GPL-3.0-or-later notices; see [LICENSE.upstream](LICENSE.upstream).
