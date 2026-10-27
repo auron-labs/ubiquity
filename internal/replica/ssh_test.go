@@ -170,7 +170,7 @@ func TestParseRoot(t *testing.T) {
 	if _, err := replica.ParseRoot("socket://localhost/tmp/x"); err == nil {
 		t.Fatal("socket:// should be rejected")
 	}
-	r, err = replica.ParseRoot("rel/path")
+	r, err = replica.ParseRoot(filepath.Join(t.TempDir(), "path"))
 	if err != nil || r.Kind != replica.LocalKind {
 		t.Fatalf("local: %+v %v", r, err)
 	}

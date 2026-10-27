@@ -36,7 +36,7 @@ import (
 
 const wireChunk = 256 * 1024
 
-const ProtocolVersion = "unison-rs/0.8.0"
+const ProtocolVersion = "unison-rs/0.9.0"
 
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.
@@ -80,6 +80,7 @@ type WireResult struct {
 	// ping
 	Version     string `json:"version,omitempty"`
 	ArchiveRoot string `json:"archiveRoot,omitempty"`
+	RootPath    string `json:"rootPath,omitempty"`
 	// scan
 	Infos map[string]*WireInfo `json:"infos,omitempty"`
 	Errs  map[string]string    `json:"errs,omitempty"`

@@ -172,6 +172,11 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 		return nil, fmt.Errorf("remote server did not supply its canonical archive root")
 	}
 	s.archiveRoot = res.ArchiveRoot
+	if !strings.HasPrefix(res.RootPath, "/") {
+		s.Close()
+		return nil, fmt.Errorf("remote server did not supply an absolute canonical root path")
+	}
+	s.root = res.RootPath
 	return s, nil
 }
 
