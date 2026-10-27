@@ -43,6 +43,7 @@ combinations. Its compiler matrix belongs to the OCaml implementation.
 | Local/remote execution | Local and SSH versions of the adapted cases | Each executable speaks its own protocol with its own server |
 | Loaded archive diagnostics (`update.ml:842-865,2740-2758`) | `TestArchiveDumpLifecycle`, `TestNativeRemoteArchiveDumpStream` | Per-root local/SSH state, pre-scan history, continued sync, overrides, failures/recovery and native streamed export safety; diagnostic formats differ |
 | Physical roots (`fspath.ml:263-304`) and root updates | `TestDirectoryRootLifecycle` | Empty/content root creation, permission masks, absent/lost roots, guarded deletion, physical symlink parents, invalid/inaccessible ancestors and property conflicts, locally and over SSH |
+| File preference actions (`ubase/prefs.ml:369-524`) | `TestPreferenceFileActions`, `TestPreferenceFileStartup` | Source-style fragment syntax and nesting, ordering, Pkl setting preservation, validation, startup priority, roots and actual local/SSH synchronization |
 | CI | `.github/workflows/test.yml` | Go race tests on Linux/macOS; Docker parity on Linux; retained reports on failure |
 
 Adapted cases restart each executable at every synchronization. This also checks

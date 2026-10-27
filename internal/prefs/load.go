@@ -58,16 +58,8 @@ func profileEvaluatorOptions(opts *pkl.EvaluatorOptions) {
 // LoadProfile evaluates the profile file (if present) and applies
 // overrides. A missing non-default profile is an error, matching
 // uicommon.ml getProfile.
-func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides) (*Profile, error) {
+func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides, prepareOverrides ...func() error) (*Profile, error) {
 	var prof *Profile
-	var fat *bool
-	if values := cli["fat"]; len(values) > 0 {
-		value, err := strconv.ParseBool(values[len(values)-1])
-		if err != nil {
-			return nil, fmt.Errorf("fat: %w", err)
-		}
-		fat = &value
-	}
 	path := ProfilePath(stateDir, profile)
 	if _, err := os.Stat(path); os.IsNotExist(err) && profile == "default" {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -82,6 +74,19 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 		}
 	}
 	if _, err := os.Stat(path); err == nil {
+		for _, prepare := range prepareOverrides {
+			if err := prepare(); err != nil {
+				return nil, err
+			}
+		}
+		var fat *bool
+		if values := cli["fat"]; len(values) > 0 {
+			value, err := strconv.ParseBool(values[len(values)-1])
+			if err != nil {
+				return nil, fmt.Errorf("fat: %w", err)
+			}
+			fat = &value
+		}
 		evaluator, err := pkl.NewEvaluator(ctx, pkl.PreconfiguredOptions, profileEvaluatorOptions)
 		if err != nil {
 			return nil, fmt.Errorf("pkl evaluator: %w", err)
