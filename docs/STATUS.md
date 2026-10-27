@@ -16,6 +16,18 @@
 
 ## In progress
 
+- **2026-10-27 diagnostics and phase timers**: module filtering, verbose
+  qualifiers, case sensitivity and timestamps now drive real scan, reconciliation
+  and copy diagnostics. Timers measure collecting changes and propagation;
+  terse/silent suppression and debug/log-file separation match the source.
+  Full comparison: **1,135 passing / 42 failing checks**, no new failures,
+  skips or incomplete checks (`parity-results/run-udj5r431/`). All configuration
+  checks now pass, along with 42 new local/SSH diagnostic comparisons and a
+  new decision-parser sensitivity regression. All 170 source/harness files
+  match the image. Host units, affected race checks, vet and comparator
+  sensitivity tests pass. Remaining failures: moves 42. Public-surface and
+  final-audit gates remain open; counts do not establish universal parity.
+
 - **2026-10-27 SSH launch preferences**: `sshargs` now follows source
   space/backslash tokenization with literal quotes; `addversionno` selects
   an executable suffixed with the client's application `X.Y` version,
@@ -328,11 +340,10 @@
 
 ## Next task
 
-Close the five remaining configuration failures: debug modules/timestamps
-and timers.
-Then implement the dedicated move-optimization slice (42 failing checks),
-complete the scope decisions and final compatibility audit, and run the final
-local verification gates before the authorized push.
+Implement the dedicated move-optimization slice (42 failing checks), preserving
+source grouping, conflicts, native rename identity, safe fallback and archive
+ordering. Then complete the public-surface/scope audit and final local
+verification gates before the authorized push.
 
 ## Environment notes
 

@@ -258,7 +258,8 @@ paths directly. Append, create new files with mode 0600, preserve existing
 permissions, and do not create missing logfile parent directories. Open errors
 are fatal before synchronization; write errors are ignored. Console action
 messages remain independent of `log`; `silent` suppresses console output while
-retaining file logging (`ubase/trace.ml:110-205`).
+retaining file logging, unless debugging is requested (C-CLI-21)
+(`ubase/trace.ml:110-205`).
 
 After profile evaluation, log a startup header and the raw root strings,
 including on empty or unchanged runs. Do not invent a synchronization summary
@@ -277,6 +278,30 @@ absolute names retain their descriptor until SIGUSR1. The port identifies its
 own runtime/version in headers; concurrent action-message ordering is not
 required to match upstream scheduling. Targets: `trace/log.go`,
 `session/actionlog.go`, `session/session.go`, `session/merge.go`.
+
+**C-CLI-21** (P2) Debug module names are case-sensitive. An empty list disables
+diagnostics; an unknown name enables no named producer. `module+` enables
+both that verbose module and its base. `all` enables names not ending in `+`;
+`all+` and `verbose` enable every producer. Any nonempty list enables generic
+messages and echoes logging-only messages, including startup roots, even with
+`log=false`, `terse` or `silent` (`ubase/trace.ml:31-100,165-186,269-279`).
+
+The port reports real `update` scans/detected changes, verbose `update+`
+metadata/fingerprints, `recon` results, and `copy` operations/resume offsets.
+`debugtimes` prefixes selected diagnostics with `[HH:MM:SS: module]`, or
+`[HH:MM:SS]` for generic messages. Debug output goes to stderr, independently
+of action-file logging and silent mode; it does not enter the action log.
+Bodies describe the Go implementation rather than OCaml internals.
+
+`timers` measures collecting changes and actual propagation, printing start
+messages and elapsed seconds with two decimal places. Unchanged runs have
+no propagation timer. Terse/silent suppress timer messages even when debugging
+is enabled. With debugging and timestamps, generic timing messages receive
+the generic clock prefix. Timing messages never enter the action log
+(`ubase/trace.ml:217-255,284-314`, `update.ml:2758-2779`,
+`uitext.ml:1103-1107`). Durations and phase decomposition reflect the port's
+own execution. Targets: `trace/diagnostics.go`, `session/diagnostics.go`,
+`session/session.go`, `prop/prop.go`, `prop/resume.go`.
 
 ## 2. Update detection (scan)
 

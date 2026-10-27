@@ -23,6 +23,9 @@ type Config struct {
 	Enabled       bool
 	Filename      string
 	Silent, Terse bool
+	Debug         []string
+	DebugTimes    bool
+	Timers        bool
 }
 
 // Logger belongs to the client process, including all repeat-mode runs.
@@ -100,21 +103,37 @@ func WithLogger(ctx context.Context, l *Logger) context.Context {
 }
 
 func FromContext(ctx context.Context) *Logger {
+	if ctx == nil {
+		return nil
+	}
 	l, _ := ctx.Value(key{}).(*Logger)
 	return l
 }
 
 var colors = regexp.MustCompile("\x1b\\[[0-9;:]*m")
 
-// Write emits console messages independently of the log preference. Opening
+type logMode uint8
+
+const (
+	logNormal logMode = iota
+	logOnly
+	logFile
+	logVerbose
+)
+
+// write emits console messages independently of the log preference. Opening
 // failures are fatal; write failures are ignored, as in upstream Trace.writeLog.
-func (l *Logger) Write(message string, console, verbose, stripColor bool) error {
+func (l *Logger) write(message string, mode logMode, stripColor bool) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.closed {
 		return os.ErrClosed
 	}
-	if console && !l.config.Silent && (!verbose || !l.config.Terse) && l.console != nil {
+	console := !l.config.Silent && (mode == logNormal || mode == logVerbose && !l.config.Terse)
+	// Source logging-only and terse/silent suppression still allow console
+	// messages when any debugging was requested.
+	console = console || mode != logFile && len(l.config.Debug) > 0
+	if console && l.console != nil {
 		_, _ = io.WriteString(l.console, message)
 	}
 	if !l.config.Enabled {
@@ -149,9 +168,13 @@ func (l *Logger) Write(message string, console, verbose, stripColor bool) error 
 	return nil
 }
 
-func (l *Logger) Only(message string) error    { return l.Write(message, false, false, false) }
-func (l *Logger) Log(message string) error     { return l.Write(message, true, false, false) }
-func (l *Logger) Verbose(message string) error { return l.Write(message, true, true, false) }
+func (l *Logger) Only(message string) error { return l.write(message, logOnly, false) }
+
+// File records a message already rendered by the UI, without echoing it again.
+func (l *Logger) File(message string) error    { return l.write(message, logFile, false) }
+func (l *Logger) Log(message string) error     { return l.write(message, logNormal, false) }
+func (l *Logger) Color(message string) error   { return l.write(message, logNormal, true) }
+func (l *Logger) Verbose(message string) error { return l.write(message, logVerbose, false) }
 
 // Start is called after profile evaluation and before root validation. Repeat
 // mode reuses this header and logs each subsequent propagation separately.
