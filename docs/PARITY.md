@@ -29,6 +29,24 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Archive diagnostics — 2026-10-27
+
+Full comparison: **1,487 passing / 0 failing checks**, zero skips/incomplete,
+runner/container exit 0 (`parity-results/run-y6q3v3n4/`). Four local/SSH
+lifecycle checks run both engines: per-root dump names and host locations,
+empty and loaded history before scanning, continued synchronization, boolean
+precedence, connection-only bypass, ignored history and write-failure recovery.
+Native SSH coverage also checks multi-frame streams, aborted writes, private
+permissions and preservation of the previous dump. Native JSON is asserted
+separately; its bytes are not compared with Source's diagnostic format.
+
+Host race checks, build, vet and six Python report tests pass. Image
+`sha256:03efbe48c1d4cfe8b292254216585068298fe349fb1184daa14ca11ce11d5f08`
+matched all 203 execution files; source digest
+`02ef9e65d16877099c233f27bf4c9ef7a6a5811d03523bfd89cffbfbb270a6ec`
+and runner hash are recorded in `source-fingerprint.json`. Protocol 0.8.0
+requires matching peers. Subsequent canonical-root work is outside this snapshot.
+
 ## Preference documentation and early scalar precedence — 2026-10-27
 
 Full comparison: **1,482 passing / 0 failing checks**, zero skips/incomplete,

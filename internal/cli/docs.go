@@ -141,7 +141,7 @@ func Help(w io.Writer) {
 		"socket": "Unavailable: use SSH roots.", "listen": "Listener address for socket mode; inactive without socket mode.",
 		"i": "Choose a native profile interactively.", "help": "Print options and exit 2.",
 		"selftest": "Internal test mode; implementation pending.", "testserver": "Connect and validate preferences, then exit without scanning or syncing.",
-		"dumparchives": "Archive diagnostics mode; implementation pending.", "source": "File preference inclusion; implementation pending.",
+		"dumparchives": "Export loaded native history to private per-root dump files before scanning.", "source": "File preference inclusion; implementation pending.",
 		"include": "Profile preference inclusion; implementation pending.", "prefsman": "Emit native mdoc preference documentation (short or full).",
 		"prefsdocs": "Emit native TeX preference documentation on stderr and exit.",
 	} {

@@ -248,7 +248,7 @@ Go migration, not OCaml archive interchange.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
 replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
-current protocol 0.7.0 also requires matching Source pattern semantics and structured
+current protocol 0.8.0 also requires matching Source pattern semantics and structured
 cross-device rename errors.
 Older peers fail negotiation.
 
@@ -360,6 +360,21 @@ profile loading/state creation and do not evaluate Pkl. Repeated scalar
 `prefsman`, `doc` and `ui` options use the last value
 (`main.ml:184-220`, `ubase/prefs.ml:635-674`). Native fragments document the
 embedded Pkl schema and Go options, rather than OCaml profile syntax.
+
+**C-CLI-24** (P2) `dumparchives` exports the loaded archive for each root
+before scanning, then continues synchronization (`update.ml:842-865,2740-2758`).
+Each root's state directory receives `ar<diagnostic hash>.unison.dump`; SSH
+exports use the server's own `UNISON` directory. First-sync and `ignorearchives`
+exports describe an empty archive. Last boolean value wins; connection-only
+`testserver` exits before export. Export failure stops synchronization.
+Native JSON (`unison-go archive dump v1`) contains sorted entries, properties,
+SHA-256 fingerprints and stamp/link metadata; optional base64 fields retain
+non-UTF-8 root, path and link bytes. This is a diagnostic format, not an OCaml
+archive import/export format. Files are private, streamed to exclusive staging
+files and replaced atomically after successful completion. Existing read-only
+files and directories fail without replacement; destination symlinks are replaced
+without following them. Protocol 0.8.0 adds bounded streamed SSH exports and
+requires matching client/server versions.
 
 ## 2. Update detection (scan)
 
@@ -668,7 +683,7 @@ Attribute names and values are binary-safe, including empty values.
 - The port stores deterministic selected attribute sets introduced in SQLite
   schema 2. Current schema 3 also records pseudo-fingerprint provenance;
   schema-1/2 upgrades are transactional and retain existing entries and xattrs.
-  SSH protocol 0.7.0 carries these
+  SSH protocol 0.8.0 carries these
   values and their selection policy; older peers fail negotiation.
 
 The pinned Linux build's separate `acl` interface reports native ACLs
@@ -716,7 +731,7 @@ represent a valid expression or when line anchors have Source-specific behavior.
 `BelowPath` descendants include newline bytes. Rules remain fixed and matching
 caches are synchronized for local/SSH consumers
 (`ubase/rx.ml:95-145,196-315,610-716`).
-Protocol 0.7.0 rejects peers with the previous scan/matching semantics.
+Protocol 0.8.0 rejects peers with the previous scan/matching semantics.
 
 **C-PAT-4** (P1) On Linux, case-sensitive names compare as bytes.
 With `ignorecase=true`, `unicode` defaults to true and uses the normalization
@@ -736,7 +751,7 @@ The Go tables are generated from hash-pinned upstream sources with
 `python3 scripts/generate_unicode.py | gofmt`; normal runtime use needs
 neither the reference checkout nor OCaml. The port's SSH protocol preserves
 arbitrary POSIX filename and symlink-target bytes using escaped strings,
-including its reserved prefix. Protocol version 0.7.0 requires matching
+including its reserved prefix. Protocol version 0.8.0 requires matching
 client/server versions before synchronization.
 
 ## 7. Transfers / remote (later slices)

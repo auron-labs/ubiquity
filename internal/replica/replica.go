@@ -138,6 +138,9 @@ type PropOpts struct {
 // replica root, so the same orchestration drives a local directory or
 // a remote replica over SSH.
 type Target interface {
+	// DumpArchive writes private diagnostic metadata in stateDir locally,
+	// or in the SSH server's own UNISON directory on a remote replica.
+	DumpArchive(stateDir, name string, data io.Reader) error
 	Backup(root, path, abs string, o BackupOptions) error
 	// Canon returns the canonical root string (display/archives).
 	Canon() string

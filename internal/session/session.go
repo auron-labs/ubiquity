@@ -45,6 +45,7 @@ type Settings struct {
 	Silent                                             bool
 	Terse                                              bool
 	TestServer                                         bool // CLI-only: connect and validate, then exit before archive/scans
+	DumpArchives                                       bool // CLI-only: export the loaded native history before scanning
 	DumbTTY                                            bool
 	color                                              bool
 	Fastcheck                                          bool
@@ -555,6 +556,18 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 		}
 	}
 
+	if s.DumpArchives {
+		for i, archive := range []map[string]*state.Entry{arch1, arch2} {
+			target := t1
+			if i == 1 {
+				target = t2
+			}
+			if err := dumpArchive(target, s.StateDir, names[i], names, archive); err != nil {
+				fmt.Fprintln(errw, err)
+				return core.ExitFatal
+			}
+		}
+	}
 	filePair := false
 	for _, entries := range []map[string]*state.Entry{arch1, arch2} {
 		if root := entries[""]; root != nil {
