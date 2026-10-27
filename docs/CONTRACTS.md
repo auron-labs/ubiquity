@@ -254,7 +254,7 @@ Go migration, not OCaml archive interchange.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
 replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
-current protocol 0.10.0 also requires matching Source pattern semantics and structured
+current protocol 0.11.0 also requires matching Source pattern semantics and structured
 cross-device rename errors.
 Older peers fail negotiation.
 
@@ -789,9 +789,10 @@ Attribute names and values are binary-safe, including empty values.
   Source/destination attribute versions are checked before replacement;
   errors do not advance the corresponding archive version.
 - The port stores deterministic selected attribute sets introduced in SQLite
-  schema 2. Current schema 3 also records pseudo-fingerprint provenance;
-  schema-1/2 upgrades are transactional and retain existing entries and xattrs.
-  SSH protocol 0.10.0 carries these
+  schema 2. Schema 3 added pseudo-fingerprint provenance; current schema 4
+  additionally preserves named ownership. Schema-1/2/3 upgrades are
+  transactional and retain existing entries and xattrs.
+  SSH protocol 0.11.0 carries these
   values and their selection policy; older peers fail negotiation.
 
 The pinned Linux build's separate `acl` interface reports native ACLs
@@ -1067,6 +1068,32 @@ Selftest additionally validates the remote host's resolved backup directory
 before clearing fixtures; Source's guard validates only the client's. This
 stricter developer-test refusal does not change ordinary synchronization.
 
+Concrete adoption choices are recorded in [SCOPE-AUDIT](SCOPE-AUDIT.md).
+For D-1, convert ordinary profiles to Pkl and retain their sibling schema,
+or keep upstream where `.prf` profile loading is required. For D-2/3, start
+independent native history and reconcile actual replicas; copying OCaml
+archives into the state directory cannot import history. Native schema
+upgrades and validated path-alias relocation are separate from OCaml reuse.
+
+For D-4/5/9/11, install local rsync and matching Go SSH peers, translate
+home-relative SSH roots to absolute paths, and expect full-frame remote
+transfers. Remote Source deltas and `xferbycopying` content-reuse hints are
+not implemented. Native propagation and copy programs are serialized, so
+positive `maxthreads`/`copymax` bounds are respected without Source's
+parallel throughput; nonpositive `copymax` scheduling is unqualified.
+Deprecated `stream`/`halfduplex` preferences do not switch the private
+framed protocol. Bandwidth, throughput and content-reuse inode behavior
+can differ. Users needing those Source transport properties should retain
+upstream. Socket transport remains excluded; `killserver` does not change
+the normal SSH connection-cleanup lifecycle.
+
+For D-6/7/8, run the native scheduler in the foreground, qualify optional
+watchers separately and avoid depending on private staging-counter values.
+Native archive dumps and checkpoint locks live with the centralized client
+pair history, rather than providing per-host Source archive tools. These
+choices describe consequences for user review; pending acceptance is not
+recorded as approval or used to stop independent implementation/validation.
+
 ## 9. `.prf` → Pkl mapping
 
 `.prf` `name = value` lines map to Pkl `name = value` with: bools →
@@ -1079,10 +1106,15 @@ Listings.
 
 ## 10. Preference inventory
 
-Authoritative list (name | type | default | source) — 86 prefs: see the
-extracted table archived at the end of PARITY.md evidence section
-(subagent inventory, v2.53.8). All user-facing prefs are in the Pkl
-schema; CLI-only and pseudo prefs are handled by the flag layer.
+Current inventory: 106 upstream public help names, 118 native canonical CLI
+registrations, 19 aliases and 102 generated profile fields. The Pkl schema
+defines native profile types/defaults; CLI-only commands remain outside it.
+The older 86-preference extraction in PARITY is historical, not the current
+complete inventory. [SCOPE-AUDIT](SCOPE-AUDIT.md) maps public surfaces and
+indirect/non-selector consumers to behavior, evidence or explicit limits.
+Source-private negotiation preferences are not public CLI options.
+`TestConfigInventory` proves every profile field has an explicit probe;
+it does not prove every behavior of every option combination.
 
 ## Review corrections
 
