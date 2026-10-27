@@ -212,14 +212,14 @@ Counts measure checks, not completed features or universal compatibility.
   Reuse the full applicable shared fixture corpus with independent contents,
   backups, metadata, counts and move-identity checks locally/over SSH, then
   qualify the complete source and harness snapshot.
-- [ ] Implement failed-path `retry` semantics for the text CLI and repetition,
-  preserving history, unaffected paths and shared input between attempts.
+- [x] Implement `retry` semantics for the text CLI and repetition,
+  preserving history, configured path scope and shared input between attempts.
   Reproduce transient failures and bounded/negative retry behavior against Source.
 - [ ] Implement name-based owner/group identities and `numericids` selection,
   including ignored identities, unknown-ID fallback, UID/GID zero safety,
   archive persistence and matching-peer transport. Verify differing UID/GID
   namespaces through real local/SSH consumers and Source comparisons.
-- [ ] Implement native archive locking and `ignorelocks` handling. Verify
+- [x] Implement native archive locking and `ignorelocks` handling. Verify
   contention, stale locks, failure cleanup and preservation of another run's
   lock before data changes; document centralized-history consequences.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream

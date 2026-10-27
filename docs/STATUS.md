@@ -1,5 +1,18 @@
 # Status
 
+Retry and archive locking follow-up (2026-10-27): `TestFailedPathRetry` and
+`TestArchiveLockLifecycle` pass all 14 leaf checks in the pinned Linux Docker
+image, including real SSH. Native state/session tests pass under the race
+detector; the complete host race suite passes with the pinned Pkl executable
+and umask 022. Build, vet and all six Python report tests pass. An initial
+host run used a broken mise Pkl shim; another exposed two existing fixtures'
+assumption of umask 022 under the shell's 077. Those failed invocations do not
+establish compatibility. The earlier full retry attempt `run-84s7n3so` was
+interrupted by an execution-environment restart: retained evidence has 1,580
+passed checks, zero failures/skips and one incomplete check, with no package
+completion. Its recovered report explicitly remains incomplete. A complete
+full run and the ownership/audit work are still required before final push.
+
 ## Completed
 
 - **Baseline (plan §1)**: reference Unison pinned to tag `v2.53.8`
