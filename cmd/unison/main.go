@@ -101,9 +101,8 @@ func run() int {
 			Backend: s.Prof.WatchBackend,
 			Rescan:  time.Duration(s.Prof.WatchScanInterval) * time.Second,
 		}
-		// One Settings value is shared across runs: session.Run does
-		// not mutate it, and re-evaluating the Pkl profile per run
-		// would respawn the evaluator every cycle.
+		// Reuse configuration and interactive ignore state without
+		// respawning the Pkl evaluator every cycle.
 		mk := func() *session.Settings { return s }
 		return daemon.Loop(ctx, p, mk, os.Stdout, os.Stderr)
 	}

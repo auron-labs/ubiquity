@@ -55,6 +55,13 @@ func ProfilePath(stateDir, name string) string {
 	return path + ".pkl"
 }
 
+func profileEvaluatorOptions(opts *pkl.EvaluatorOptions) {
+	if opts.Properties == nil {
+		opts.Properties = map[string]string{}
+	}
+	opts.Properties["unison.localCanonicalHostName"] = replica.CanonicalHostName()
+}
+
 // LoadProfile evaluates the profile file (if present) and applies
 // overrides. A missing non-default profile is an error, matching
 // uicommon.ml getProfile.
@@ -70,12 +77,7 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 	}
 	path := ProfilePath(stateDir, profile)
 	if _, err := os.Stat(path); err == nil {
-		evaluator, err := pkl.NewEvaluator(ctx, pkl.PreconfiguredOptions, func(opts *pkl.EvaluatorOptions) {
-			if opts.Properties == nil {
-				opts.Properties = map[string]string{}
-			}
-			opts.Properties["unison.localCanonicalHostName"] = replica.CanonicalHostName()
-		})
+		evaluator, err := pkl.NewEvaluator(ctx, pkl.PreconfiguredOptions, profileEvaluatorOptions)
 		if err != nil {
 			return nil, fmt.Errorf("pkl evaluator: %w", err)
 		}
@@ -103,6 +105,13 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 	}
 	if err := ApplyCLI(prof, cli); err != nil {
 		return nil, err
+	}
+	for _, pattern := range prof.InteractiveIgnore {
+		decoded, err := decodeIgnoreRule(pattern)
+		if err != nil {
+			return nil, err
+		}
+		prof.Ignore = append(prof.Ignore, decoded)
 	}
 	return prof, nil
 }

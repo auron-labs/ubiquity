@@ -19,7 +19,7 @@ import (
 //
 // CLI-only Unison preferences (-server, -socket, -doc, -ui, -version,
 // -selftest, -testserver, -i, -dumparchives, -prefsman, -prefsdocs, -listen,
-// -source/-include, -addprefsto) are handled by the flag layer and are not
+// -source/-include) are handled by the flag layer and are not
 // part of this schema. Internal pseudo-preferences are likewise omitted.
 type Profile struct {
 	// Roots to synchronize: at most two (local paths or ssh:// URIs),
@@ -35,6 +35,13 @@ type Profile struct {
 
 	// Refuse to synchronize paths matching these PATHSPEC patterns.
 	Ignore []string `pkl:"ignore"`
+
+	// Rules maintained by the text UI. Kept separate so saving a rule preserves
+	// user-written ignore expressions. Reserved byte strings use ~unison-bytes:.
+	InteractiveIgnore []string `pkl:"interactiveIgnore"`
+
+	// Destination profile for new preferences; empty uses the selected profile.
+	Addprefsto string `pkl:"addprefsto"`
 
 	// Re-include paths that `ignore` would exclude.
 	Ignorenot []string `pkl:"ignorenot"`

@@ -68,6 +68,7 @@ var flagSpecs = []spec{
 	{"sshcmd", kString}, {"sshargs", kString}, {"servercmd", kString},
 	{"clienthostname", kString}, {"label", kString}, {"key", kString},
 	{"logfile", kString}, {"repeat", kString}, {"watchbackend", kString},
+	{"addprefsto", kString},
 	// schema prefs (lists)
 	{"root", kList}, {"path", kList}, {"rootalias", kList},
 	{"ignore", kList}, {"ignorenot", kList}, {"follow", kList},
@@ -87,7 +88,7 @@ var flagSpecs = []spec{
 	{"server", kBool}, {"socket", kString}, {"listen", kList},
 	{"selftest", kBool}, {"testserver", kBool}, {"i", kBool},
 	{"dumparchives", kBool}, {"prefsman", kString}, {"prefsdocs", kBool},
-	{"source", kString}, {"include", kString}, {"addprefsto", kString},
+	{"source", kString}, {"include", kString},
 	{"help", kBool}, {"usage", kBool},
 	// internal pseudo-prefs accepted silently
 	{"links-aux", kBool}, {"rsrc-aux", kBool}, {"unicodeenc", kBool},
@@ -192,7 +193,7 @@ var cliOnly = map[string]bool{
 	"version": true, "doc": true, "ui": true, "server": true,
 	"socket": true, "listen": true, "selftest": true, "testserver": true,
 	"i": true, "dumparchives": true, "prefsman": true, "prefsdocs": true,
-	"source": true, "include": true, "addprefsto": true,
+	"source": true, "include": true,
 	"help": true, "usage": true,
 	// pseudo-prefs: accepted but not applied to schema
 	"links-aux": true, "rsrc-aux": true, "unicodeenc": true,
