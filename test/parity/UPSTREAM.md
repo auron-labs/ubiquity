@@ -70,6 +70,15 @@ The license text is in [LICENSE.upstream](LICENSE.upstream).
 
 ## Config coverage
 
+`TestPatternLanguage` and `TestSSHPatternLanguage` cover Source separators,
+ASCII/nonbreaking whitespace, byte regex classes/escapes/collating elements,
+newline/anchor behavior, bounded/large/nested/tagged counts and rejected Go
+extensions. Associated preferences exercise fatal missing values, force/prefer
+priority and all matching cancellation roots. Independent file assertions
+cover ignored, copied and preserved files. Native tests also exercise concurrent
+symbolic matcher caches. These checks do not establish every regex history or
+resource limit.
+
 `TestDefaultProfilePersistence` checks fallback-created profile permissions,
 temporary CLI values, editing the created file, and selecting it after restart
 with local/SSH roots. `TestDefaultProfileCreationErrors` checks creation before
