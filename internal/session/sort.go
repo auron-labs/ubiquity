@@ -27,6 +27,9 @@ func newSortOrder(s *Settings, d1, d2 *scan.Result, a1, a2 map[string]*state.Ent
 }
 
 func (order *sortOrder) length(it core.ReconItem) int64 {
+	if it.Move != nil {
+		return it.MoveLength()
+	}
 	props := func(rc core.ReplicaContent) bool {
 		return rc.Status == core.Unchanged || rc.Status == core.PropsChanged
 	}

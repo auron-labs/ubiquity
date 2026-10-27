@@ -9,6 +9,7 @@
 package recon
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/state"
 )
 
 // Roots supplies root matching for force/prefer specs.
@@ -28,6 +30,9 @@ type Roots struct {
 // Options are the resolved preferences reconciliation depends on.
 type Options struct {
 	Snapshot1, Snapshot2 map[string]*scan.Info
+	Archive1, Archive2   map[string]*state.Entry
+	Moves                bool
+	Context              context.Context
 	PS                   scan.PropsSync
 	Atomic               *pred.Matcher
 	Merge                *pred.Matcher // PATHSPEC -> merge cmd
@@ -320,6 +325,9 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 		out.Items[i].Path1 = out.Path(1, out.Items[i].Path)
 		out.Items[i].Path2 = out.Path(2, out.Items[i].Path)
 	}
+	if opt.Moves {
+		out.Items = detectMoves(out.Items, opt)
+	}
 	// Direction overrides: force/prefer then partials, then cancels.
 	applyOverrides(out.Items, opt)
 	return out
@@ -391,6 +399,14 @@ func setDirection(ri *core.ReconItem, dir int, force bool) {
 		// only when merge configured for path — handled via preferpartial
 	case dOlder, dNewer:
 		r1, r2 := ri.Rc1, ri.Rc2
+		if ri.Move != nil {
+			if r1.Status == core.MovedOut {
+				r1 = ri.Move.Other.Rc1
+			}
+			if r2.Status == core.MovedOut {
+				r2 = ri.Move.Other.Rc2
+			}
+		}
 		switch {
 		case r1.Status == core.Deleted:
 			if isConflictDefault {
