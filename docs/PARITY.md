@@ -5,6 +5,36 @@ Rule-to-test mapping, executed results, and evidence. Reference: Unison v2.53.8
 
 ## Harness
 
+Final TODO qualification (2026-10-27): `parity-results/run-dzmi39x3/` has
+**1,670 passing / 0 failing checks**, zero skipped/incomplete checks, a terminal
+package pass and actual runner exit 0. The run began from clean commit
+`f6b92ae94ef143314bc059d4147fcc0a0f3805f2`. All 233 execution inputs match
+that commit and frozen image
+`sha256:0abd2598c4265d741de8f609884b71891bb68e349f24575a50b2660bb773472d`;
+source digest is `3aaa3b8a3ac2bb49a5c828e1800808a4b2b62b1a975b3cf63a3faae577a2967d`.
+The final documentation commit changes none of those inputs. Reference remains
+`36bdb88f96477d121d5d7b49a93fc5e316b6534c`, built with OCaml 4.13.1;
+Go is 1.26.0, Pkl 0.32.1, and nss_wrapper 1.1.12-1. Execution is unprivileged,
+with real SSH, isolated replicas/state and no external runtime network.
+
+Required workflows include comparator sensitivity, 36 bounded-model pairs,
+10 retry cases, four reference/port lock cases, two native physical-alias
+cases, 24 named/numeric namespace cases, 34 private-option refusals, real
+terminal interactions and native/reference local/SSH selftests. These counts
+measure checks, not features or universal compatibility. Both alias cases
+fail against the earlier binary. A focused reference-lock fixture failure
+was caused by selecting the first printed archive rather than the client's
+explicit root; the corrected fixture passes without weakening refusal/data
+assertions.
+
+Final host build, race suite, vet and six Python tests pass; pinned Pkl and
+umask 022 are recorded in `host-validation.json`, with retained host logs.
+`source-fingerprint.json` records image/source/runner hashes. Report SHA-256:
+`b0e153b66e1bc09bc69fc9b5b33cb318898e1527a45fbf39d3891c79d1fa0f0d`.
+The compact committed record is [completion evidence](evidence/todo-completion.json).
+Watchman-rs was not requested. Scope/adoption/platform limits remain explicit
+in [SCOPE-AUDIT](SCOPE-AUDIT.md); pending choices are not assumed approved.
+
 Public-surface completion follow-up (2026-10-27): retry and archive-locking
 run `parity-results/run-esumcy5d/` completes with **1,610 passed, zero failed,
 skipped or incomplete**, actual runner exit 0. Its environment records commit
@@ -18,13 +48,15 @@ Named ownership adds 24 distinct-UID/GID namespace comparisons; all 85
 focused ownership/upstream local/SSH checks pass. Four default/false name
 cases fail against the earlier binary. Private-option cleanup adds 34
 reference/port refusal checks; all 62 focused refusal/manual checks pass.
-Full runs `run-lhudgfgx` and `run-s7vwx_1w` remain pending. Their retained
+Full runs `run-lhudgfgx` and `run-s7vwx_1w` completed with 1,634 and 1,668
+passes respectively, zero failures/skips/incomplete and runner exit 0. Their retained
 source fingerprints match 232 and 233 files respectively against their
-committed source and frozen Docker images. The later final snapshot digest
+committed source and frozen Docker images. The latter snapshot digest
 is `3a2107df7a2962f9422cdaeeed99f39182a8d9bf3d0f2555e3d0110c0280a301`;
 the host runner remains
 `968ececab51db826cc19b913f4d1cfb2f714eb3fea583ef7708d8b3b8b8d434b`.
-Pending execution is not passing evidence. See [SCOPE-AUDIT](SCOPE-AUDIT.md)
+These earlier snapshots do not qualify the later physical-lock change by
+themselves; the final run above does. See [SCOPE-AUDIT](SCOPE-AUDIT.md)
 for the public inventory, consumer audit and concrete adoption choices.
 
 Baseline refresh started 2026-10-26 from clean revision

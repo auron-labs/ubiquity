@@ -15,9 +15,10 @@ matching selectors, terminal job control, archive identity preferences and
 permanent ignores, action logging, SSH launch preferences, diagnostics, native
 moves, default-profile persistence, remote command text and Source pattern
 grammar, native diagnostics, directory roots and preference-file actions, the
-latest completed full run has **1,634 passing / 0 failing checks**
-(`parity-results/run-lhudgfgx/`). Private-option and physical archive-lock
-changes have focused passing evidence; complete final qualification remains open.
+final complete run has **1,670 passing / 0 failing checks**
+(`parity-results/run-dzmi39x3/`), including physical archive aliases. All 72
+checklist items are complete for the declared scope; optional Watchman-rs
+qualification is explicitly not applicable. See [completion evidence](evidence/todo-completion.json).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -251,17 +252,17 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Run `go build ./cmd/unison`,
   `go test -race ./internal/... ./cmd/...`, `go vet ./...`, and
   `python3 -m unittest discover -s scripts -p 'test_*.py'`.
-- [ ] Run `python3 scripts/parity.py` after the final relevant change. Confirm
+- [x] Run `python3 scripts/parity.py` after the final relevant change. Confirm
   every required check ran and passed, including comparator sensitivity and
   the real CLI local/SSH workflows. Record unresolved failures as unfinished.
 - [x] Not applicable: Watchman-rs was not requested. When qualifying it, run
   `python3 scripts/parity.py --watchman-src /path/to/watchman-rs` against a
   recorded source revision and require all three integration cases. A default
   run does not establish optional Watchman-rs coverage.
-- [ ] Confirm evidence matches the final source, harness, fixtures, reference,
+- [x] Confirm evidence matches the final source, harness, fixtures, reference,
   and execution environment, including relevant uncommitted changes.
-- [ ] Update STATUS, PARITY, CONTRACTS, and this checklist with actual results,
+- [x] Update STATUS, PARITY, CONTRACTS, and this checklist with actual results,
   accepted differences, and remaining limits. Keep required validation local;
   GitHub Actions is supplementary and must not gate progress.
-- [ ] Declare completion only for the explicit scope whose inventory and
+- [x] Declare completion only for the explicit scope whose inventory and
   required checks are complete. Preserve a precise next action if work remains.
