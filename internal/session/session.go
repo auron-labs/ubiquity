@@ -568,22 +568,13 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 			}
 		}
 	}
-	filePair := false
-	for _, entries := range []map[string]*state.Entry{arch1, arch2} {
-		if root := entries[""]; root != nil {
-			opt.TrackRoot = true
-			if root.Typ != core.Dir {
-				filePair = true
-			}
-		}
+	rootHistory, err := restoreDirectoryRootHistory(arch, foundArchives, [2]replica.Target{t1, t2}, [2]map[string]*state.Entry{arch1, arch2})
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
 	}
-	for _, target := range []replica.Target{t1, t2} {
-		if root, err := target.Lstat(target.Abs("")); err == nil && root.Typ != core.Dir {
-			filePair = true
-		}
-	}
-	opt.TrackRoot = opt.TrackRoot || filePair
-	opt.AllowMissingRoot = filePair
+	opt.TrackRoot = true
+	opt.AllowMissingRoot = true
 
 	finishScanTimer := logger.Timer("Collecting changes")
 	logger.Debugf("update", "findOnRoot %s\n", s.Root1)
@@ -632,6 +623,14 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 	for _, path := range out_.Equal {
 		for side, target := range []replica.Target{t1, t2} {
 			p := out_.Path(side+1, path)
+			snapshot := snap1
+			if side == 1 {
+				snapshot = snap2
+			}
+			// Equal directory properties do not settle conflicting children.
+			if info := snapshot[p]; info != nil && info.Typ == core.Dir {
+				continue
+			}
 			if err := stashCurrent(s, target, target.Abs(p), p); err != nil {
 				fmt.Fprintln(errw, "backup current:", err)
 				return core.ExitFailed
@@ -641,6 +640,15 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 
 	// Reconciliation checkpoints first-sync history before any item prompt.
 	saveFixes := func(tx *sql.Tx) error {
+		for _, entry := range rootHistory {
+			if err := arch.PutEntry(tx, entry); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO meta(key,value) VALUES('directoryRoots','true')
+		  ON CONFLICT(key) DO UPDATE SET value=excluded.value`); err != nil {
+			return err
+		}
 		for side, det := range []*scan.Result{det1, det2} {
 			for _, p := range det.ArchDelete {
 				if err := arch.DeleteEntry(tx, side+1, p); err != nil {
@@ -709,6 +717,9 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 			// none (or sp is an empty dir).
 			had := false
 			for p := range arch {
+				if p == sp && snap[sp] != nil {
+					continue // an existing directory's own row is not its contents
+				}
 				if core.UnderFold(p, sp, s.IgnoreCase, s.Latin1) {
 					had = true
 					break

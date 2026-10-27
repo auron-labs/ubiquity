@@ -72,12 +72,9 @@ func ParseRoot(s string) (Root, error) {
 			p = "//" + rest
 		}
 	}
-	abs, err := filepath.Abs(p)
+	abs, err := CanonicalRootPath(p)
 	if err != nil {
 		return Root{}, err
-	}
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = resolved
 	}
 	return Root{Kind: LocalKind, Raw: s, Canon: abs, Path: abs}, nil
 }

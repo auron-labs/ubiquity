@@ -23,8 +23,8 @@ import (
 type Options struct {
 	UnsafeNewFiles     bool // fastercheckUNSAFE: pseudo-fingerprints for newly discovered files only
 	Xattrs             xattr.Options
-	TrackRoot          bool   // regular-file root pairs retain the empty-path node
-	AllowMissingRoot   bool   // only established file-root pairs may be absent
+	TrackRoot          bool   // retain the empty-path root node
+	AllowMissingRoot   bool   // an absent root is a missing snapshot, not a scan error
 	IgnoreInodeNumbers bool   // ignoreinodenumbers
 	Perms              uint32 // perms mask
 	SyncOwner          bool

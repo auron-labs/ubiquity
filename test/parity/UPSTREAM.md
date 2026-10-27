@@ -42,6 +42,7 @@ combinations. Its compiler matrix belongs to the OCaml implementation.
 | Copy program options | `TestExternalCopyResume` | Injected partial-copy failure, `copyprogrest` invocation and correct final content; local transfers bypass external programs |
 | Local/remote execution | Local and SSH versions of the adapted cases | Each executable speaks its own protocol with its own server |
 | Loaded archive diagnostics (`update.ml:842-865,2740-2758`) | `TestArchiveDumpLifecycle`, `TestNativeRemoteArchiveDumpStream` | Per-root local/SSH state, pre-scan history, continued sync, overrides, failures/recovery and native streamed export safety; diagnostic formats differ |
+| Physical roots (`fspath.ml:263-304`) and root updates | `TestDirectoryRootLifecycle` | Empty/content root creation, permission masks, absent/lost roots, guarded deletion, physical symlink parents, invalid/inaccessible ancestors and property conflicts, locally and over SSH |
 | CI | `.github/workflows/test.yml` | Go race tests on Linux/macOS; Docker parity on Linux; retained reports on failure |
 
 Adapted cases restart each executable at every synchronization. This also checks

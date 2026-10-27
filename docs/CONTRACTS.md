@@ -248,7 +248,7 @@ Go migration, not OCaml archive interchange.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
 replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
-current protocol 0.8.0 also requires matching Source pattern semantics and structured
+current protocol 0.9.0 also requires matching Source pattern semantics and structured
 cross-device rename errors.
 Older peers fail negotiation.
 
@@ -375,6 +375,23 @@ files and replaced atomically after successful completion. Existing read-only
 files and directories fail without replacement; destination symlinks are replaced
 without following them. Protocol 0.8.0 adds bounded streamed SSH exports and
 requires matching client/server versions.
+
+**C-CLI-25** (P1) Directory roots participate in reconciliation, including
+their properties and empty-path archive rows. A missing root can be created
+from the other root, including an empty directory; both initially absent roots
+remain absent. Established root deletion follows normal `confirmbigdel`
+protection; explicitly disabling it permits deletion of the other root.
+An unchanged empty directory is not an emptied replica. Older native histories
+recover omitted directory-root rows at the next successful checkpoint.
+Equal directory properties do not authorize backing up unresolved children.
+Root canonicalization resolves a directory physically, or resolves exactly its
+parent and retains the final basename (`fspath.ml:263-304`). Missing ancestors
+and inaccessible parents fail; symlink traversal precedes lexical `..` cleaning.
+Protocol 0.9.0 returns the server's physical root path for subsequent operations,
+so remote file paths and archive identity agree. Matching peers are required.
+Targets: `replica/canonical_root.go`, `session/root_history.go`, `session.go`.
+Executable evidence: `TestDirectoryRootLifecycle`; native regressions also
+cover legacy histories and retrying from empty-root history.
 
 ## 2. Update detection (scan)
 
@@ -683,7 +700,7 @@ Attribute names and values are binary-safe, including empty values.
 - The port stores deterministic selected attribute sets introduced in SQLite
   schema 2. Current schema 3 also records pseudo-fingerprint provenance;
   schema-1/2 upgrades are transactional and retain existing entries and xattrs.
-  SSH protocol 0.8.0 carries these
+  SSH protocol 0.9.0 carries these
   values and their selection policy; older peers fail negotiation.
 
 The pinned Linux build's separate `acl` interface reports native ACLs
@@ -731,7 +748,7 @@ represent a valid expression or when line anchors have Source-specific behavior.
 `BelowPath` descendants include newline bytes. Rules remain fixed and matching
 caches are synchronized for local/SSH consumers
 (`ubase/rx.ml:95-145,196-315,610-716`).
-Protocol 0.8.0 rejects peers with the previous scan/matching semantics.
+Protocol 0.9.0 rejects peers with the previous scan/matching semantics.
 
 **C-PAT-4** (P1) On Linux, case-sensitive names compare as bytes.
 With `ignorecase=true`, `unicode` defaults to true and uses the normalization
@@ -751,7 +768,7 @@ The Go tables are generated from hash-pinned upstream sources with
 `python3 scripts/generate_unicode.py | gofmt`; normal runtime use needs
 neither the reference checkout nor OCaml. The port's SSH protocol preserves
 arbitrary POSIX filename and symlink-target bytes using escaped strings,
-including its reserved prefix. Protocol version 0.8.0 requires matching
+including its reserved prefix. Protocol version 0.9.0 requires matching
 client/server versions before synchronization.
 
 ## 7. Transfers / remote (later slices)
@@ -995,7 +1012,7 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 
 **R14** — C-PROP-1/3/4/5: build directory replacements completely before changing the destination, verify both snapshots, retain incompatible old types through rename, and advance subtree archives only after installation.
 
-**R15** — C-DET-2/10: an absent requested file/directory is eligible for creation/deletion; missing roots and present dangling followed links remain scan failures.
+**R15** — C-DET-2/10: an absent requested file/directory is eligible for creation/deletion; present dangling followed links remain scan failures. C-CLI-25 supersedes the original missing-directory-root restriction.
 
 **R16** — C-DET-9/10/C-REC-1/13: ignorecase pairs logical names across replicas while preserving physical path spelling, case-only rename history and scoped scans; local name collisions cover their complete subtrees.
 
@@ -1007,7 +1024,7 @@ schema; CLI-only and pseudo prefs are handled by the flag layer.
 
 **R20** — C-DET-7/C-PROP-1: carry explicitly followed physical targets across the wire, propagate into those targets, and verify complete followed subtrees without changing user path-containment rules.
 
-**R21** — C-CLI-7/C-DET-2: retain the empty-path node for file-root pairs, allow file-root creation/deletion, preserve missing-directory-root protection and apply confirmbigdel only to directories.
+**R21** — C-CLI-7/C-DET-2: retain the empty-path node for file-root pairs, allow file-root creation/deletion and apply confirmbigdel only to directories. C-CLI-25 extends root tracking and guarded deletion to directory roots.
 
 **R22** — C-PROP-6/C-DET-9: transfer temps and their descendants never authorize user-file reconciliation, regardless of age or archive scope; scanning and watchers share the naming convention.
 
