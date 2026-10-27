@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -27,6 +28,14 @@ func main() {
 }
 
 func run() int {
+	// Source initializes its state-directory value before parsing options.
+	// On Unix, an absent HOME is fatal unless UNISON is present (even empty).
+	if _, stateSet := os.LookupEnv("UNISON"); !stateSet && runtime.GOOS != "windows" {
+		if _, homeSet := os.LookupEnv("HOME"); !homeSet {
+			fmt.Fprintln(os.Stderr, "unison: Environment variable HOME not found")
+			return 2
+		}
+	}
 	parsed, err := cli.Parse(os.Args[1:])
 	if err != nil {
 		if ae, ok := err.(*cli.ArgError); ok {
@@ -50,6 +59,14 @@ func run() int {
 		cli.Usage(os.Stdout)
 		return 0
 	}
+	stateDir := prefs.StateDir()
+	if err := os.MkdirAll(stateDir, 0700); err != nil {
+		fmt.Fprintln(os.Stderr, "unison: creating state directory:", err)
+		if _, serverMode := early["server"]; serverMode {
+			return 1 // main.ml server startup uses catch_all, unlike normal UI startup
+		}
+		return 3
+	}
 	if _, ok := early["server"]; ok {
 		return server.Run(os.Stdin, os.Stdout, os.Stderr)
 	}
@@ -71,14 +88,14 @@ func run() int {
 	// daemon mode shuts down cleanly after the in-flight run.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	logger := trace.New(prefs.StateDir(), os.Stderr)
+	logger := trace.New(stateDir, os.Stderr)
 	defer logger.Close()
 	ctx = trace.WithLogger(ctx, logger)
 	var s *session.Settings
 	if _, interactive := early["i"]; interactive && len(parsed.Positionals) == 0 {
-		s, err = session.LoadInteractive(ctx, prefs.StateDir(), parsed.Overrides, os.Stdout)
+		s, err = session.LoadInteractive(ctx, stateDir, parsed.Overrides, os.Stdout)
 	} else {
-		s, err = session.Load(ctx, prefs.StateDir(), parsed.Positionals, parsed.Overrides)
+		s, err = session.Load(ctx, stateDir, parsed.Positionals, parsed.Overrides)
 	}
 	if err != nil {
 		if logger.Started() {

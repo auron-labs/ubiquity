@@ -26,7 +26,7 @@ type CliOverrides map[string][]string
 
 // StateDir is the Unison state directory ($UNISON or ~/.unison).
 func StateDir() string {
-	if d := os.Getenv("UNISON"); d != "" {
+	if d, ok := os.LookupEnv("UNISON"); ok {
 		return d
 	}
 	home, err := os.UserHomeDir()

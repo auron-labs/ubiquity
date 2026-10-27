@@ -127,16 +127,17 @@ func backupLocation(root, path string, o BackupOptions) (string, string, error) 
 		dir = filepath.Dir(root)
 	}
 	if o.Location == "central" {
-		dir = os.Getenv("UNISONBACKUPDIR")
-		if dir == "" {
-			dir = os.Getenv("UNISONMIRRORDIR")
+		for _, name := range []string{"UNISONBACKUPDIR", "UNISONMIRRORDIR"} {
+			if value, ok := os.LookupEnv(name); ok {
+				dir, err := filepath.Abs(value)
+				return dir, path, err
+			}
 		}
+		dir = o.Directory
 		if dir == "" {
-			dir = o.Directory
-		}
-		if dir == "" {
-			dir = os.Getenv("UNISON")
-			if dir == "" {
+			var exists bool
+			dir, exists = os.LookupEnv("UNISON")
+			if !exists {
 				home, e := os.UserHomeDir()
 				if e != nil {
 					return "", "", e
