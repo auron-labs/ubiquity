@@ -230,6 +230,10 @@ func RunSSH(t *testing.T, s Scenario) {
 		}
 		sr, sg := snapshot(t, rb1, mset), snapshot(t, rb2, mset)
 		sa1, sa2 := snapshot(t, ra1, mset), snapshot(t, ra2, mset)
+		checkReferenceTransferTemp(t, sr, step.ReferenceTransferTemp)
+		// Remote staging survives a completed data transfer when properties
+		// fail, so a later process can reuse verified bytes (C-XFER-1.2).
+		checkTransferTemp(t, sg, step.ReferenceTransferTemp, `[0-9a-f]{1,16}\.[0-9a-f]{1,16}`, "644", "port remote")
 		if !reflect.DeepEqual(sr, sg) || !reflect.DeepEqual(sa1, sa2) {
 			t.Errorf("step %d %s: trees differ\nref a=%v b=%v\ngo a=%v b=%v",
 				i, step.Name, sa1, sr, sa2, sg)

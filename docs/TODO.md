@@ -170,6 +170,10 @@ Counts measure checks, not completed features or universal compatibility.
   symbolic counts, cached anchors and mapped-preference consumers. Verify
   direction precedence, missing associations and combined cancellation roots
   locally/over SSH; retain upstream attribution and license artifacts.
+- [x] Preserve Source fractional timestamp comparisons, float-based direction
+  choices and microsecond write behavior. Verify archive refreshes, epoch zero,
+  negative-time failures and recovery locally and over SSH; assert private
+  staging differences explicitly and complete the full comparison.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.

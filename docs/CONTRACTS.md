@@ -569,10 +569,19 @@ deleted during scans (os.ml:125-155, update.ml:2198).
 dst_perm = (src & mask) | (dst & ~mask). `dontchmod` skips chmod.
 (props.ml:85, 201, 214)
 
-**C-META-2** (P0) Time compare: `same_time` (fastcheck) — synced: ±1s
-tolerance; unsynced: delta ∈ {0, ±3600s} DST. `similar` (prop-change):
-unsynced → always equal; synced → ±1s. (props.ml:496-505, 599-605)
+**C-META-2** (P0) Timestamp values use the reference's floating-point
+seconds-plus-fraction conversion. `same_time` (fastcheck), when synced,
+truncates each value toward zero to integer seconds, then accepts a difference
+of 0 or ±1. When unsynced, the exact floating-point delta must be 0 or ±3600s
+(DST). `similar` (prop-change) always accepts unsynced times and uses the
+same integer-second rule for synced times. (props.ml:496-505, 599-605)
 `times` syncs file mtimes only, not dirs' (props.ml:458 doc).
+Writes reproduce the pinned runtime's microsecond truncation; a negative
+fractional timeval fails with EINVAL. Local failed transfer temps are cleaned
+by the port (C-PROP-1/6), while the reference can retain its private temp.
+Remote staging follows C-XFER-1.2 and retains verified bytes for retry; the
+negative-time failure comparisons assert each engine's private staging
+name, mode and contents separately from the complete user-file tree.
 
 **C-META-3** (P1) `owner`/`group` sync uid/gid; `numericids` compares
 numerically (props.ml:281, 403, 425).

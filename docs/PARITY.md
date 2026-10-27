@@ -29,6 +29,30 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Fractional timestamps — 2026-10-27
+
+Full comparison: **1,331 passing / 0 failing checks**, zero skips or incomplete
+checks, runner/container exit 0 (`parity-results/run-tvum6ckk/`). Twenty new
+local/SSH comparisons cover fractional tolerance, no-op archive refreshes,
+negative-time failures and recovery, epoch zero, microsecond writes, and
+float-rounded older/newer conflicts. Host race tests, build, vet, six Python
+report tests and diff checks pass.
+
+Image `sha256:6d4c127d083d21dc3fb56f49985beab5ac724e1aaccdd1c27d2185682607553a`
+matched all 187 source/harness files at freeze; source digest
+`a7f3683c65dfd2cd480d85fdf43d2ab4865826200db80b78f45a012fd73380d5`
+and host runner hash are recorded in `source-fingerprint.json`. Subsequent
+environment changes are outside this snapshot and require their own run.
+
+The negative-write case asserts private staging contents, permissions and
+names separately: the local port cleans its failed temp, while the reference
+and the port's resumable SSH path retain staging. User-file trees, source
+survival, absent destination and retry/recovery remain checked. The initial
+run `run-5qknapzv` exposed a test assertion that wrongly required zero-padded
+hashes; it was deliberately interrupted after 755 passes, one failure and one
+incomplete check. Corrected assertions then passed 60 repeated focused checks
+and the complete run above. The failed/incomplete evidence remains intact.
+
 ## Source pattern language and mapped preferences — 2026-10-27
 
 Full comparison: **1,311 passing / 0 failing checks**, zero skips or incomplete
