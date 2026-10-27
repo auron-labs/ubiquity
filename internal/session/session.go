@@ -27,6 +27,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 	"github.com/aaronflorey/unison-rs/internal/state"
+	"github.com/aaronflorey/unison-rs/internal/trace"
 	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
@@ -133,17 +134,25 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	if err != nil {
 		return nil, err
 	}
-	for i, p := range prof.Path {
-		prof.Path[i], err = core.NormalizePath(p)
-		if err != nil {
-			return nil, err
-		}
+	if logger := trace.FromContext(ctx); logger != nil {
+		logger.Configure(trace.Config{Enabled: prof.Log, Filename: prof.Logfile, Silent: prof.Silent, Terse: prof.Terse || prof.Silent})
 	}
 	var roots []string
 	if r1 != "" {
 		roots = append(roots, r1, r2)
 	}
 	roots = append(roots, prof.Roots...)
+	if logger := trace.FromContext(ctx); logger != nil {
+		if err := logger.Start(roots); err != nil {
+			return nil, err
+		}
+	}
+	for i, p := range prof.Path {
+		prof.Path[i], err = core.NormalizePath(p)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if len(roots) == 0 {
 		return nil, &RootArgumentsError{"requires two roots or a profile with two roots"}
 	}
@@ -332,8 +341,39 @@ func orderedArchivePath(stateDir, r1, r2 string) string {
 }
 
 // Run executes one synchronization run; returns the exit code.
-func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
+func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 	runStart := time.Now()
+	logger := trace.FromContext(ctx)
+	if logger == nil {
+		logger = trace.New(s.StateDir, errw)
+		defer logger.Close()
+		logger.Configure(trace.Config{Enabled: s.Prof.Log, Filename: s.Prof.Logfile, Silent: s.Silent, Terse: s.Terse})
+		ctx = trace.WithLogger(ctx, logger)
+		if err := logger.Start([]string{s.R1.Raw, s.R2.Raw}); err != nil {
+			fmt.Fprintln(errw, err)
+			return core.ExitFatal
+		}
+	}
+	// Resolve automatic color before wrapping stderr for fatal diagnostics;
+	// terminal detection needs the original file descriptor.
+	color := prefs.Tristate(s.Prof.Color, terminalColors(out, errw, s.DumbTTY))
+	diagnostics := &diagnosticWriter{Writer: errw}
+	errw = diagnostics
+	transportActive := false
+	defer func() {
+		if exitCode == core.ExitFatal {
+			if transportActive {
+				status, reason := "failed", "due to a fatal error"
+				if ctx.Err() != nil {
+					status, reason = "interrupted", "by user request"
+				}
+				_ = logger.Only(fmt.Sprintf("\nSynchronization %s at %s %s\n\n", status, time.Now().Format("15:04:05"), reason))
+			}
+			if diagnostics.last != "" {
+				_ = logger.Only("Error: " + diagnostics.last)
+			}
+		}
+	}()
 	resolved := *s
 	s = &resolved
 	if s.ignores != nil {
@@ -344,7 +384,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 			return core.ExitFatal
 		}
 	}
-	s.color = prefs.Tristate(s.Prof.Color, terminalColors(out, errw, s.DumbTTY))
+	s.color = color
 	// Resolve each root to a replica.Target (local dir or ssh://
 	// remote server — C-XFER-2).
 	if !s.Silent && !s.Prof.Contactquietly {
@@ -704,14 +744,56 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 	}
 
 	// Propagate.
+	if message := plannedLog(s, items, t1, t2); message != "" {
+		if err := logger.Only(message); err != nil {
+			fmt.Fprintln(errw, err)
+			return core.ExitFatal
+		}
+	}
 	if !s.Silent {
 		fmt.Fprintln(out, "Propagating updates")
 	}
 	var skipped, failed, transferred int
+	var failedPaths []string
 	var totalBytes int64
+	updates := 0
 	for _, it := range items {
+		if it.Problem == "" && it.Direction != core.Conflict {
+			updates++
+		}
+	}
+	transportStart := time.Now()
+	if updates > 0 {
+		if err := logger.Verbose(transportMessage(s, transportStart, true, 0)); err != nil {
+			fmt.Fprintln(errw, err)
+			return core.ExitFatal
+		}
+		transportActive = true
+	}
+	for _, it := range items {
+		begin, end := actionMessages(it, t1, t2)
+		if updates > 0 && begin != "" {
+			if err := logger.Log(begin); err != nil {
+				fmt.Fprintln(errw, err)
+				return core.ExitFatal
+			}
+		}
 		res := propagateItem(ctx, &propSettings, t1, t2, it, snap1, snap2, arch)
 		if ui.err != nil {
+			return core.ExitFatal
+		}
+		var logErr error
+		if res.OK && end != "" {
+			logErr = logger.Log(end)
+		} else if res.Err != nil {
+			side := 2
+			if it.Direction == core.Replica2ToReplica1 {
+				side = 1
+			}
+			logErr = logger.Only(fmt.Sprintf("Failed [%s]: %v\n", it.PathFor(side), res.Err))
+		}
+		if logErr != nil {
+			fmt.Fprintln(errw, logErr)
 			return core.ExitFatal
 		}
 		switch {
@@ -722,11 +804,19 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 			totalBytes += opBytes(it)
 		default:
 			failed++
+			failedPaths = append(failedPaths, it.PathFor(1))
 			fmt.Fprintf(errw, "Failed: %s: %v\n", it.Path, res.Err)
 			if _, fatal := res.Err.(*invalidMergeOutputs); fatal {
 				return core.ExitFatal
 			}
 		}
+	}
+	if updates > 0 {
+		if err := logger.Verbose(transportMessage(s, time.Now(), false, time.Since(transportStart))); err != nil {
+			fmt.Fprintln(errw, err)
+			return core.ExitFatal
+		}
+		transportActive = false
 	}
 
 	// Final archive checkpoint after propagation.
@@ -743,13 +833,44 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) int {
 		return core.ExitFailed
 	}
 
-	if !s.Silent {
+	if !s.Silent || transferred+skipped+failed > 0 {
 		status := "complete"
 		if failed > 0 {
 			status = "incomplete"
 		}
-		fmt.Fprintf(out, "Synchronization %s at %s  (%d items transferred, %d skipped, %d failed)\n", status,
-			time.Now().Format("15:04:05"), transferred, skipped, failed)
+		plural := "s"
+		if transferred == 1 {
+			plural = ""
+		}
+		message := fmt.Sprintf("Synchronization %s at %s  (%d item%s transferred, %d skipped, %d failed)\n", status,
+			time.Now().Format("15:04:05"), transferred, plural, skipped, failed)
+		if !s.Silent {
+			fmt.Fprint(out, message)
+		}
+		if transferred+skipped+failed > 0 {
+			if err := logger.Only(message); err != nil {
+				fmt.Fprintln(errw, err)
+				return core.ExitFatal
+			}
+			for _, it := range items {
+				if it.Problem != "" || it.Direction == core.Conflict {
+					reason := it.Reason
+					if it.Problem != "" {
+						reason = it.Problem
+					}
+					if err := logger.Log(fmt.Sprintf("  skipped: %s (%s)\n", it.PathFor(1), reason)); err != nil {
+						fmt.Fprintln(errw, err)
+						return core.ExitFatal
+					}
+				}
+			}
+			for _, path := range failedPaths {
+				if err := logger.Log("  failed: " + path + "\n"); err != nil {
+					fmt.Fprintln(errw, err)
+					return core.ExitFatal
+				}
+			}
+		}
 	}
 	code := core.ExitPerfect
 	switch {
