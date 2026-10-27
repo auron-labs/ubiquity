@@ -351,6 +351,16 @@ history remains unchanged, and a later ordinary run retains deletion history.
 `listen` is inactive during ordinary local/SSH synchronization; it only applies
 to excluded socket server mode (`main.ml:266-277`).
 
+**C-CLI-23** (P2) `prefsdocs` emits native preference documentation as a
+TeX fragment on stderr; `prefsman short|full` emits native mdoc fragments on
+stdout. Unknown or empty man formats exit 0 without output. Presence of
+`prefsdocs`, including `false`, selects generation. Startup priority is
+version, prefsdocs, prefsman, then ordinary doc topics. These modes precede
+profile loading/state creation and do not evaluate Pkl. Repeated scalar
+`prefsman`, `doc` and `ui` options use the last value
+(`main.ml:184-220`, `ubase/prefs.ml:635-674`). Native fragments document the
+embedded Pkl schema and Go options, rather than OCaml profile syntax.
+
 ## 2. Update detection (scan)
 
 **C-DET-1** (P0) The archive stores per path: file → {props, fingerprint,

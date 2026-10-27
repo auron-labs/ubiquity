@@ -29,6 +29,24 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Preference documentation and early scalar precedence — 2026-10-27
+
+Full comparison: **1,482 passing / 0 failing checks**, zero skips/incomplete,
+runner/container exit 0 (`parity-results/run-8u72dyw2/`). The 32 new executable
+checks cover native TeX/mdoc generation, output streams, false/presence behavior,
+short/full/unknown formats, version/docs priority and last scalar values.
+Documentation must exit before profile loading and state creation. A repeated
+UI option ending in text must perform the requested synchronization; an earlier
+graphic value must not override it. Native text/schema is separately asserted
+and is not verbatim Source preference prose.
+
+Host race tests, build, vet and diff checks pass. Image
+`sha256:73234765141ae1b49e64729cdddd7a5ed298d9e92acc3a29d67b4b83fa571b24`
+matched all 197 execution files; source digest
+`638856bff5a2a4ca23545121a014a686950943166e51719006c0be9612a1c7f1`
+and runner hash are recorded in `source-fingerprint.json`. Subsequent archive
+diagnostic/protocol changes are outside this snapshot and require qualification.
+
 ## Connection-only diagnostics — 2026-10-27
 
 Full comparison: **1,450 passing / 0 failing checks**, zero skips/incomplete,
