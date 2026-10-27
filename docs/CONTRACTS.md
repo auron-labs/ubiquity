@@ -447,6 +447,22 @@ do not retry. The internal selftest bypasses this text-UI policy, as Source does
 Source: `uitext.ml:1477-1489`, `update.ml:2646-2691`. Checks:
 `TestFailedPathRetry`, native bounded retry/cancellation regressions.
 
+**C-CLI-29** (P0) Native archives use an exclusive hard-link lock at
+`<archive.db>.lock` during opening/migration, consistent history snapshots and
+each checkpoint. Contention or a stale marker refuses with exit 3 before
+initial synchronization changes. Locks are released between checkpoints,
+including during interactive prompts, like Source's recovery/commit locking.
+`ignorelocks` explicitly overrides a marker and removes it on release; this
+option can defeat another process's protection. Normal cleanup preserves a
+manually replaced marker and releases its own marker on failure. Crash markers
+require removal or explicit override. Source: `lock.ml`, `update.ml:1205-1268`,
+`update.ml:2738-2749,2865-2907`. The native pair archive is centralized on the
+client, so its one lock protects both histories; no Source `lk*` or remote-host
+archive lock interoperability is claimed. A lock appearing at a later
+checkpoint can fail a run after file propagation; committed history supports
+the next recovery run. Checks: `TestArchiveLockLifecycle`, native contention,
+override, rollback, invalid-database and replacement-lock regressions.
+
 ## 2. Update detection (scan)
 
 **C-DET-1** (P0) The archive stores per path: file → {props, fingerprint,

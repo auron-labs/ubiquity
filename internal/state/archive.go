@@ -20,6 +20,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/url"
+	"sync"
 
 	_ "modernc.org/sqlite"
 
@@ -43,6 +44,10 @@ type Entry struct {
 type Archive struct {
 	db           *sql.DB
 	swapReplicas bool
+	path         string
+	ignoreLocks  bool
+	opening      bool
+	writes       sync.Mutex
 }
 
 const schemaVersion = "3"
@@ -99,7 +104,13 @@ CREATE INDEX IF NOT EXISTS ops_ts ON ops(ts);
 `
 
 // Open opens (or creates) the archive DB at path.
-func Open(path string) (*Archive, error) {
+func Open(path string, ignoreLocks ...bool) (*Archive, error) {
+	ignore := len(ignoreLocks) > 0 && ignoreLocks[0]
+	unlock, err := acquireArchiveLock(path, ignore)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	db, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
@@ -108,7 +119,7 @@ func Open(path string) (*Archive, error) {
 		db.Close()
 		return nil, fmt.Errorf("archive schema: %w", err)
 	}
-	a := &Archive{db: db}
+	a := &Archive{db: db, path: path, ignoreLocks: ignore, opening: true}
 	var v string
 	err = db.QueryRow(`SELECT value FROM meta WHERE key='schema_version'`).Scan(&v)
 	if err == sql.ErrNoRows {
@@ -139,6 +150,7 @@ func Open(path string) (*Archive, error) {
 		db.Close()
 		return nil, fmt.Errorf("archive schema version %s (want %s); delete %s to rebuild", v, schemaVersion, path)
 	}
+	a.opening = false
 	return a, nil
 }
 
@@ -146,9 +158,11 @@ func (a *Archive) Close() error { return a.db.Close() }
 
 // SetMeta records a meta key.
 func (a *Archive) SetMeta(k, v string) error {
-	_, err := a.db.Exec(`INSERT INTO meta(key,value) VALUES(?,?)
-	  ON CONFLICT(key) DO UPDATE SET value=excluded.value`, k, v)
-	return err
+	return a.Tx(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO meta(key,value) VALUES(?,?)
+		  ON CONFLICT(key) DO UPDATE SET value=excluded.value`, k, v)
+		return err
+	})
 }
 
 // Meta reads a meta key ("" if absent).
@@ -163,7 +177,15 @@ func (a *Archive) Meta(k string) (string, error) {
 
 // Load reads all entries for replica r (1 or 2) into a path-keyed map.
 func (a *Archive) Load(replica int) (map[string]*Entry, error) {
-	rows, err := a.db.Query(
+	return a.load(replica, a.db)
+}
+
+type archiveQuery interface {
+	Query(string, ...any) (*sql.Rows, error)
+}
+
+func (a *Archive) load(replica int, query archiveQuery) (map[string]*Entry, error) {
+	rows, err := query.Query(
 		`SELECT path, typ, perm, uid, gid, mtime_ns, ctime_ns, size, inode,
 		        fp, stamp_kind, stamp_val, link, xattrs, fp_pseudo
 		 FROM entries WHERE replica=?`, a.replica(replica))
@@ -191,6 +213,15 @@ func (a *Archive) Load(replica int) (map[string]*Entry, error) {
 
 // Tx wraps fn in a transaction.
 func (a *Archive) Tx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	if !a.opening {
+		a.writes.Lock()
+		defer a.writes.Unlock()
+		unlock, err := acquireArchiveLock(a.path, a.ignoreLocks)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -254,19 +285,38 @@ func EntryFrom(replica int, path string, typ core.Type, desc core.Props, fp core
 // LogOp records one propagation operation in the ops table
 // (statistics observability; see plan §6).
 func (a *Archive) LogOp(ts int64, action, path, dir string, bytes int64, status string) error {
-	_, err := a.db.Exec(
-		`INSERT INTO ops(ts,action,path,direction,bytes,status) VALUES(?,?,?,?,?,?)`,
-		ts, action, path, dir, bytes, status)
-	return err
+	return a.Tx(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(
+			`INSERT INTO ops(ts,action,path,direction,bytes,status) VALUES(?,?,?,?,?,?)`,
+			ts, action, path, dir, bytes, status)
+		return err
+	})
 }
 
 // LogRun records one completed sync run (plan §6 statistics).
 func (a *Archive) LogRun(ts, durationMs, files, bytes, conflicts, errs, exitCode int64) error {
-	_, err := a.db.Exec(
-		`INSERT INTO runs(ts,duration_ms,files,bytes,conflicts,errors,exit_code)
+	return a.Tx(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(
+			`INSERT INTO runs(ts,duration_ms,files,bytes,conflicts,errors,exit_code)
 		 VALUES(?,?,?,?,?,?,?)`,
-		ts, durationMs, files, bytes, conflicts, errs, exitCode)
-	return err
+			ts, durationMs, files, bytes, conflicts, errs, exitCode)
+		return err
+	})
+}
+
+// Snapshot reads both replicas and initialization state under one checkpoint lock.
+func (a *Archive) Snapshot(ctx context.Context) (entries [2]map[string]*Entry, initialized bool, err error) {
+	err = a.Tx(ctx, func(tx *sql.Tx) error {
+		for i := range entries {
+			var err error
+			entries[i], err = a.load(i+1, tx)
+			if err != nil {
+				return err
+			}
+		}
+		return tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM meta WHERE key='initialized' AND value<>'') OR EXISTS(SELECT 1 FROM runs)`).Scan(&initialized)
+	})
+	return
 }
 
 // RecentRuns returns up to n most recent runs, newest first.

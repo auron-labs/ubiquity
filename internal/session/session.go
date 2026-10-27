@@ -473,7 +473,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		fmt.Fprintln(errw, err)
 		return core.ExitFatal
 	}
-	arch, err := state.Open(archPath)
+	arch, err := state.Open(archPath, s.Prof.Ignorelocks)
 	if err != nil {
 		fmt.Fprintln(errw, err)
 		return core.ExitFatal
@@ -523,30 +523,13 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		return accepted, ui.err
 	}
 
-	arch1, err := arch.Load(1)
+	entries, initialized, err := arch.Snapshot(ctx)
 	if err != nil {
 		fmt.Fprintln(errw, err)
 		return core.ExitFatal
 	}
-	arch2, err := arch.Load(2)
-	if err != nil {
-		fmt.Fprintln(errw, err)
-		return core.ExitFatal
-	}
-	foundArchives := len(arch1)+len(arch2) > 0
-	if !foundArchives {
-		initialized, err := arch.Meta("initialized")
-		if err != nil {
-			fmt.Fprintln(errw, err)
-			return core.ExitFatal
-		}
-		previous, err := arch.RecentRuns(1)
-		if err != nil {
-			fmt.Fprintln(errw, err)
-			return core.ExitFatal
-		}
-		foundArchives = initialized != "" || len(previous) > 0
-	}
+	arch1, arch2 := entries[0], entries[1]
+	foundArchives := initialized || len(arch1)+len(arch2) > 0
 	if s.Prof.Ignorearchives {
 		arch1, arch2 = map[string]*state.Entry{}, map[string]*state.Entry{}
 		foundArchives = false
@@ -698,6 +681,9 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 			return err
 		}); err != nil {
 			fmt.Fprintln(errw, "saving archive:", err)
+			if state.IsLocked(err) {
+				return core.ExitFatal
+			}
 			return core.ExitFailed
 		}
 		foundArchives = true
@@ -795,6 +781,9 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	if !scanSaved {
 		if err := arch.Tx(ctx, saveFixes); err != nil {
 			fmt.Fprintln(errw, "saving archive:", err)
+			if state.IsLocked(err) {
+				return core.ExitFatal
+			}
 			return core.ExitFailed
 		}
 	}
@@ -864,6 +853,9 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 			failed++
 			failedPaths = append(failedPaths, it.PathFor(1))
 			fmt.Fprintf(errw, "Failed: %s: %v\n", it.Path, res.Err)
+			if state.IsLocked(res.Err) {
+				return core.ExitFatal
+			}
 			if _, fatal := res.Err.(*invalidMergeOutputs); fatal {
 				return core.ExitFatal
 			}
@@ -889,6 +881,9 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	})
 	if saveErr != nil {
 		fmt.Fprintln(errw, "saving archive:", saveErr)
+		if state.IsLocked(saveErr) {
+			return core.ExitFatal
+		}
 		return core.ExitFailed
 	}
 
