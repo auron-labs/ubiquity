@@ -16,6 +16,15 @@
 
 ## In progress
 
+- **2026-10-27 Fractional timestamps**: synced comparisons truncate each
+  floating-point timestamp to integer seconds before applying tolerance.
+  Older/newer choices and move ranking use Source float values; writes retain
+  the pinned runtime's microsecond precision and negative-fraction failures.
+  Full comparison: **1,331 passing / 0 failing checks**, zero skips/incomplete
+  (`parity-results/run-tvum6ckk/`); all 20 new local/SSH cases pass. Host race
+  tests, vet, build and six Python tests pass. All 187 execution files matched
+  the frozen image. Private failed-transfer staging differences are asserted
+  explicitly. The subsequent environment work is outside this snapshot.
 - **2026-10-27 Source pattern language**: last space-delimited associations,
   ASCII trimming, byte-regex syntax/classes/escapes and symbolic repetitions
   now follow the reference. Cached anchor behavior and missing-association

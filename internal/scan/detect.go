@@ -53,11 +53,7 @@ func (ps PropsSync) Similar(a, b core.Props) bool {
 		return false
 	}
 	if ps.Times {
-		d := a.Mtime - b.Mtime
-		if d < 0 {
-			d = -d
-		}
-		if d > int64(time.Second) {
+		if !SameTime(a.Mtime, b.Mtime, true) {
 			return false
 		}
 	}
@@ -203,8 +199,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 						inf.Desc.Xattrs = entry.Desc.Xattrs
 					}
 					if ps.Times && entry.Typ == core.File {
-						delta := current.Desc.Mtime/int64(time.Second) - entry.Desc.Mtime/int64(time.Second)
-						if delta < -1 || delta > 1 {
+						if !SameTime(current.Desc.Mtime, entry.Desc.Mtime, true) {
 							inf.Desc.Mtime = entry.Desc.Mtime
 						}
 					}

@@ -419,7 +419,7 @@ func setDirection(ri *core.ReconItem, dir int, force bool) {
 				ri.Direction = core.Replica1ToReplica2
 			}
 		default:
-			comp := r1.Desc.Mtime - r2.Desc.Mtime
+			comp := core.FloatTime(r1.Desc.Mtime) - core.FloatTime(r2.Desc.Mtime)
 			if comp != 0 {
 				if dir == dNewer {
 					comp = -comp

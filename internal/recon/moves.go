@@ -223,7 +223,7 @@ func movePreference(deleted, added core.ReconItem, side int, opt *Options) int {
 		return -1
 	}
 	// Source compares stored timestamp values exactly, without sync tolerances.
-	sameTime := float64(a.Desc.Mtime)/1e9 == float64(b.Desc.Mtime)/1e9
+	sameTime := core.FloatTime(a.Desc.Mtime) == core.FloatTime(b.Desc.Mtime)
 	equal := func(a, b string) bool { return core.Compare(a, b, opt.IgnoreCase, opt.Latin1) == 0 }
 	sameDir, sameName := equal(path.Dir(deleted.Path), path.Dir(added.Path)), equal(path.Base(deleted.Path), path.Base(added.Path))
 	switch {

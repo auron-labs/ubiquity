@@ -33,6 +33,7 @@ type FileOp struct {
 	Mode  int    // chmod target (octal via int, e.g. 0o600)
 	Side  int    // 0 = both roots, 1/2 = only that replica
 	Mtime int64  // if != 0, set mtime (unix seconds)
+	Nsec  int64  // fractional mtime; also enables timestamp setting when Mtime is zero
 	Attr  string // xattr name
 }
 
@@ -62,6 +63,36 @@ type Step struct {
 	SnapOwnership []string
 	CompareOrder  bool
 	OutputChecks  []OutputCheck
+	// ReferenceTransferTemp asserts the reference's retained failed-transfer
+	// artifact before removing it from comparison. Local port temps are
+	// cleaned; remote staging is separately asserted by RunSSH (C-XFER-1.2).
+	// User files are still compared without exclusions.
+	ReferenceTransferTemp *FileCheck
+}
+
+func checkReferenceTransferTemp(t *testing.T, tree map[string]string, check *FileCheck) {
+	checkTransferTemp(t, tree, check, `[0-9a-f]{32}`, "600", "reference")
+}
+
+func checkTransferTemp(t *testing.T, tree map[string]string, check *FileCheck, suffix, mode, engine string) {
+	t.Helper()
+	if check == nil {
+		return
+	}
+	pattern := regexp.MustCompile(`^\.unison\.` + regexp.QuoteMeta(check.Path) + `\.` + suffix + `\.unison\.tmp$`)
+	count := 0
+	for path, value := range tree {
+		if pattern.MatchString(path) {
+			count++
+			if want := "F|" + mode + "|" + check.Data; value != want {
+				t.Errorf("%s transfer temp %s = %q, want %q", engine, path, value, want)
+			}
+			delete(tree, path)
+		}
+	}
+	if count != 1 {
+		t.Errorf("%s retained transfer temps = %d, want 1", engine, count)
+	}
 }
 
 type OutputCheck struct {
@@ -219,13 +250,13 @@ func applyOp(t *testing.T, root string, op FileOp) {
 		}
 		must(t, os.Chown(p, -1, gid))
 	case "touch":
-		now := time.Unix(op.Mtime, 0)
+		now := time.Unix(op.Mtime, op.Nsec)
 		must(t, os.Chtimes(p, now, now))
 	default:
 		t.Fatalf("unknown fixture operation %q", op.Op)
 	}
-	if op.Mtime != 0 {
-		must(t, os.Chtimes(p, time.Unix(op.Mtime, 0), time.Unix(op.Mtime, 0)))
+	if op.Mtime != 0 || op.Nsec != 0 {
+		must(t, os.Chtimes(p, time.Unix(op.Mtime, op.Nsec), time.Unix(op.Mtime, op.Nsec)))
 	}
 }
 
@@ -507,6 +538,7 @@ func Run(t *testing.T, s Scenario) {
 		}
 		sr, sg := snapshot(t, rb1, mset), snapshot(t, rb2, mset)
 		sa1, sa2 := snapshot(t, ra1, mset), snapshot(t, ra2, mset)
+		checkReferenceTransferTemp(t, sr, step.ReferenceTransferTemp)
 		if !reflect.DeepEqual(sr, sg) || !reflect.DeepEqual(sa1, sa2) {
 			t.Errorf("step %d %s: trees differ\nref a=%v b=%v\ngo a=%v b=%v",
 				i, step.Name, sa1, sr, sa2, sg)
