@@ -205,6 +205,12 @@ preference. A passing reference-only check is not evidence of port parity.
 
 ## Scope and platform differences
 
+`TestHelpCommandOrdering` checks special help parsing, literal values, rejected
+prefixes, diagnostics/usage streams and absence of state creation through both
+executables. `TestDocumentationTopics` covers all eleven upstream section names
+and unknown topics. Native manual content describes Pkl, SQLite and Go peers;
+its embedded schema/options are asserted separately from Source topic recognition.
+
 The legacy relocation variants of `TestArchiveIdentityPreferences` retain
 upstream's own archives while restoring the port's pre-upgrade hashed filename
 and raw-root metadata. Moving one/both roots, reversal, deletion propagation,

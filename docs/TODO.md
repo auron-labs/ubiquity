@@ -182,6 +182,10 @@ Counts measure checks, not completed features or universal compatibility.
   upgrade through validated old-path aliases. Preserve deletion history,
   reversal, restart, database/WAL identity and crossed-alias orientation;
   reject duplicates before changes and record SSH-address migration limits.
+- [x] Replace placeholder help/manual output with native topics, documented
+  options, aliases and embedded schema. Match Source help exit/ordering and
+  output streams, reject unsupported option prefixes/`-usage`, preserve literal
+  values, and verify early commands avoid state creation and Pkl evaluation.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.

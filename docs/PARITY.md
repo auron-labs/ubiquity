@@ -29,6 +29,26 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Help, option syntax and native documentation — 2026-10-27
+
+Full comparison: **1,437 passing / 0 failing checks**, zero skips/incomplete,
+runner/container exit 0 (`parity-results/run-1rw2rpn_/`). The 56 new executable
+checks cover help exit/ordering, attached values, earlier/later argument errors,
+literal values, stdout/stderr separation, rejected GNU option prefixes and
+bare dashes, all eleven Source manual topics and unknown topics. Help and
+documentation must not create state. Native `-doc all` must include meaningful
+Pkl, SQLite, transport, option and schema instructions; native prose is not
+a claim of verbatim manual parity.
+
+Host race tests, build, vet and diff checks pass. Image
+`sha256:0356d019777506ed2a5e76a97897b71ec5695c4ea0ad8dc4b35df617dd736d32`
+matched all 192 execution files; source digest
+`32046f19126ee7c7fa8bb8129e90d02dd283d7ad44bbc2249b093160dbffdaed`
+and host runner hash are recorded in `source-fingerprint.json`. This run used
+the existing 20-minute overall budget and completed in 1,151 seconds. Individual
+CLI commands retain their 30-second deadlines. Subsequent auxiliary-command
+work is outside this snapshot and needs its own full run.
+
 ## Histories relocated before canonical upgrade — 2026-10-27
 
 Full comparison: **1,381 passing / 0 failing checks**, zero skips/incomplete,
