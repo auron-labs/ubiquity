@@ -58,16 +58,16 @@ func decisionLine(s *Settings, it core.ReconItem) string {
 	if s.color {
 		arrow = "\x1b[" + color + "m" + arrow + "\x1b[0m"
 	}
-	return fmt.Sprintf("%-9s %s            %s", statusWord(it.Rc1, it.Direction), arrow, it.Path)
+	return fmt.Sprintf("%-9s %s            %s", statusWord(it.Rc1, it.Direction), arrow, it.DisplayPath())
 }
 
 func displayDetails(out io.Writer, it core.ReconItem) {
-	fmt.Fprintf(out, "  %s\n", it.Path)
+	fmt.Fprintf(out, "  %s\n", it.DisplayPath())
 	if it.Problem != "" {
 		fmt.Fprintln(out, "  "+it.Problem)
 		return
 	}
-	for i, rc := range []core.ReplicaContent{it.Rc1, it.Rc2} {
+	for i, rc := range []core.ReplicaContent{it.LiveContent(1), it.LiveContent(2)} {
 		fmt.Fprintf(out, "  root %d: %s", i+1, rc.Typ)
 		if rc.Typ != core.Absent {
 			fmt.Fprintf(out, ", permissions %04o, %d bytes, modified %s", rc.Desc.Perm, rc.Desc.Size, time.Unix(0, rc.Desc.Mtime).Format(time.RFC3339Nano))

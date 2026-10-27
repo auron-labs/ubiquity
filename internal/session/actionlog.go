@@ -35,6 +35,14 @@ func plannedLog(s *Settings, items []core.ReconItem, t1, t2 replica.Target) stri
 			continue
 		}
 		updates++
+		if it.Move != nil {
+			side := 1
+			if it.Direction == core.Replica2ToReplica1 {
+				side = 0
+			}
+			bytes[side] += it.MoveLength()
+			continue
+		}
 		src, dst, side := it.Rc1, it.Rc2, 1
 		if it.Direction == core.Replica2ToReplica1 {
 			src, dst, side = it.Rc2, it.Rc1, 0
@@ -112,6 +120,9 @@ func actionMessages(it core.ReconItem, t1, t2 replica.Target) (begin, end string
 	}
 	if it.Direction == core.Conflict {
 		return fmt.Sprintf("[CONFLICT] Skipping %s\n  %s\n", it.PathFor(1), it.Reason), ""
+	}
+	if it.Move != nil {
+		return "", ""
 	}
 	if it.Direction == core.MergeDir {
 		return "", ""

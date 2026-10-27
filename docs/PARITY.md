@@ -29,6 +29,45 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Move grouping and compound fallbacks — 2026-10-27
+
+Full comparison: **1,167 passing / 34 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-3s0z_dm9/{report.json,report.md,events.jsonl,runner.log}`.
+Eight fallback-only move failures are resolved; no new failures remain.
+The 34 remaining checks require native move counts/identity. All configuration
+checks and all 24 added grouping/diff checks pass.
+
+`moves-experimental` now pairs creates/deletes before direction overrides,
+retains the source's old/new/conflicting anchor, and keeps the other row as
+part of one decision. Matching uses real file fingerprints/inode preferences
+and normalized recursive directory content, excluding property differences,
+empty creations and symlink candidates. Unknown digests outside a candidate
+subtree do not invalidate it. The SHA-256 tree representation follows the
+port's fingerprint model, rather than the private OCaml hash encoding.
+
+Compound fallback executes ordinary copy/delete actions in source order,
+checkpointing each success and stopping at failure, while recording one UI
+decision/audit row. Display annotations, time choices, sorting estimates,
+details and diff use the moved object's current data/name as appropriate.
+Native rename propagation is not implemented by this slice.
+
+The focused upstream move run matches all decision counts, decisions and
+replica data; eight previously failing fallback-only variants now pass.
+The other 34 still fail native move counts/identity. Sixteen added local/SSH
+comparisons cover disabled/empty/symlink controls, nonempty directories with
+empty files, conflict anchoring, hidden-path overrides and archive reloads.
+Eight terminal checks exercise diff from either replica's new location in
+both input modes. These pass, as do host units, affected race checks and vet.
+
+The image is
+`sha256:f9bac5513479d269aa213536a0de3602680051b33515ee4815ec298c7fcb5efb`.
+All 175 compared source/harness files match; SHA-256 source digest
+`be7c4f4cb90a64f00582a0dd86eeb569d520971e18d8fccdd67caab745946b3c`
+is retained in `source-fingerprint.json` beside the report. Execution used
+disposable replicas/state, an unprivileged Linux user, real loopback SSH and
+disabled external runtime networking. Watchman-rs was not requested.
+
 ## Move characterization — 2026-10-27
 
 The remaining 42 failures are 21 variants in each local/SSH lane, sharing

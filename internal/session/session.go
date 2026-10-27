@@ -582,6 +582,8 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 
 	reconOptions := *s.Recon
 	reconOptions.Snapshot1, reconOptions.Snapshot2 = snap1, snap2
+	reconOptions.Archive1, reconOptions.Archive2 = arch1, arch2
+	reconOptions.Moves, reconOptions.Context = s.Prof.MovesExperimental, ctx
 	if !s.Silent {
 		fmt.Fprintln(out, "Reconciling changes")
 	}
@@ -901,6 +903,9 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 // the changed side records the PREVIOUS props) the archived size of the
 // removed content is used.
 func opBytes(it core.ReconItem) int64 {
+	if it.Move != nil {
+		return it.MoveLength()
+	}
 	b := it.Rc1.Size
 	if it.Rc2.Size > b {
 		b = it.Rc2.Size
@@ -935,6 +940,9 @@ func logOp(arch *state.Archive, it core.ReconItem, r *prop.Result) {
 	if it.Problem != "" {
 		action = "problem"
 	}
+	if it.Move != nil && it.Direction != core.Conflict && it.Direction != core.MergeDir && it.Problem == "" {
+		action = "copy+delete"
+	}
 	if action == "copy" {
 		switch {
 		case src.Status == core.Deleted || src.Typ == core.Absent:
@@ -963,6 +971,15 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 	// Statistics (plan §6): log every propagated/skipped/failed item.
 	// Deferred so all return paths are covered exactly once.
 	defer func() { logOp(arch, it, &r) }()
+	if it.Move != nil && it.Problem == "" && it.Direction != core.Conflict && it.Direction != core.MergeDir {
+		return propagateMoveFallback(ctx, s, t1, t2, it, snap1, snap2, arch)
+	}
+	return propagatePlainItem(ctx, s, t1, t2, it, snap1, snap2, arch)
+}
+
+func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.ReconItem,
+	snap1, snap2 map[string]*scan.Info, arch *state.Archive) (r prop.Result) {
+	r = prop.Result{Path: it.Path}
 	if it.Problem != "" {
 		r.Skipped = true
 		return r
@@ -1340,6 +1357,12 @@ func report(w io.Writer, s *Settings, items []core.ReconItem) {
 
 // statusWord renders the replica status column like Unison's listing.
 func statusWord(rc core.ReplicaContent, dir core.Direction) string {
+	if rc.Status == core.MovedIn || rc.Status == core.MovedOut {
+		if rc.Typ == core.Dir {
+			return "rnmd dir"
+		}
+		return "renamed"
+	}
 	t := "file"
 	switch rc.Typ {
 	case core.Dir:
