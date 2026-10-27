@@ -12,8 +12,8 @@ preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
 unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
 input, core terminal interaction, colors, diffs, profile selection, sorting and
 matching selectors, terminal job control, archive identity preferences and
-permanent ignores, the latest full run has **1,067 passing / 51 failing checks**
-(`parity-results/run-lbgmyg3p/`).
+permanent ignores and action logging, the latest full run has
+**1,079 passing / 49 failing checks** (`parity-results/run-1mjvwyld/`).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -120,6 +120,9 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Implement permanent ignores and `addprefsto`, preserving Pkl source,
   active rules after save failures, archive history and already-planned
   transfers. Verify local/SSH restarts, file roots and both terminal modes.
+- [x] Implement `log` and `logfile`: startup and action records, append and
+  open/write error behavior, silent reporting, merge diagnostics and SIGUSR1
+  rotation. Verify local/SSH operation lifecycles and unchanged runs.
 - [x] Apply `clientHostName` and `rootalias` to archive identity and reuse,
   report canonical names with `showarchive`, and preserve legacy database/WAL
   identity during upgrade. Verify root relocation, reversal and host changes

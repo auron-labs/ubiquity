@@ -16,6 +16,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/server"
 	"github.com/aaronflorey/unison-rs/internal/session"
+	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
 const version = "0.1.0"
@@ -69,6 +70,9 @@ func run() int {
 	// daemon mode shuts down cleanly after the in-flight run.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	logger := trace.New(prefs.StateDir(), os.Stderr)
+	defer logger.Close()
+	ctx = trace.WithLogger(ctx, logger)
 	var s *session.Settings
 	if _, interactive := early["i"]; interactive && len(parsed.Positionals) == 0 {
 		s, err = session.LoadInteractive(ctx, prefs.StateDir(), parsed.Overrides, os.Stdout)
@@ -76,6 +80,9 @@ func run() int {
 		s, err = session.Load(ctx, prefs.StateDir(), parsed.Positionals, parsed.Overrides)
 	}
 	if err != nil {
+		if logger.Started() {
+			_ = logger.Only("Error: " + err.Error() + "\n")
+		}
 		fmt.Fprintln(os.Stderr, "unison:", err)
 		var nf *prefs.ProfileNotFoundError
 		if errors.As(err, &nf) {

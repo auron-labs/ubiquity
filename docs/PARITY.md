@@ -29,6 +29,51 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Action logging — 2026-10-27
+
+Full comparison: **1,079 passing / 49 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-1mjvwyld/{report.json,report.md,events.jsonl,runner.log}`.
+The two configuration logging failures are resolved, with no new failures.
+Remaining groups: configuration 7, moves 42.
+
+`log` and `logfile` now reach a process-owned action logger. Startup headers
+retain raw roots, including on unchanged runs. Transfers log begin/end records,
+canonical source/destination roots, summaries and skip/failure details; merges
+log commands, output and exit status. Logging remains enabled in silent mode
+and console actions remain enabled with `log=false`. Files append with mode
+0600 on creation. Missing logfile parents are fatal before propagation;
+write errors are ignored. SIGUSR1 closes the current descriptor for rotation.
+Relative names reopen on each write, preserving the source comparison quirk;
+absolute names keep their descriptor across repeat-mode runs.
+
+Ten new local/SSH comparisons pass (`TestLogging`, `TestSSHLogging`), covering
+empty runs, copy/update/properties/delete/conflict lifecycles, silent/terse/
+disabled logging, appending and missing-parent failures. Unit regressions also
+cover file permissions, ANSI stripping, relative/absolute rotation and actual
+SIGUSR1 delivery, ignored `/dev/full` write errors, and pre-propagation failure.
+Host units with native Pkl, affected race checks, vet and six Python tests pass.
+The first full run (`parity-results/run-pq60ckq4/`) found a new automatic-color
+failure: the fatal-diagnostic writer hid stderr's terminal descriptor. Resolve
+color before wrapping stderr. All 34 targeted logging and terminal-color
+checks pass after that fix. The subsequent `run-79gz74ws` was stopped after
+review found the relative-state-directory rotation edge case; its incomplete
+report does not establish compatibility. Preserve `./` when resolving relative
+log names, rather than cleaning it with `filepath.Join`; a focused regression
+and race test pass. The final full run above qualifies the corrected revision.
+
+The image is
+`sha256:ce0d79becbda2577575edf981d3f0d37ff5f9a45797a89e882484e7762f8e4da`.
+All 164 compared source/harness files match the working tree; SHA-256 source
+digest `6be392bf3c3891afe9e1c51eafc5cde7222d99e2c0cceec4d788fb6fc71764b9`
+is retained in `source-fingerprint.json` beside the report. Execution used
+disposable replicas/state, an unprivileged Linux user, real loopback SSH and
+disabled external runtime networking. Watchman-rs was not requested.
+
+The file identifies the Go runtime/version. Exact upstream scheduling of
+concurrent action records and debug-message output are separate requirements;
+passing these comparisons does not establish those behaviors.
+
 ## Permanent text-UI ignores and native persistence — 2026-10-27
 
 Full comparison: **1,067 passing / 51 failing leaf checks**, zero skips or
@@ -470,7 +515,7 @@ preference beyond accepting its input. Missing consumers remain unfinished.
 | `batch`, `dumbtty`, `silent` | Settings and session report/confirmation paths consume them; required exit/listing behaviors still differ. |
 | `contactquietly` | Session contacting banner is restricted to remote roots; the local explicit-false check still fails. |
 | `debug`, `debugtimes`, `timers` | Copy debug has a propagation hook; other requested modules, debug timestamps and timers have no producer. |
-| `log`, `logfile` | Loaded fields have no action-log writer. |
+| `log`, `logfile` | Process-owned `trace.Logger` records startup/actions/summaries and rotates on SIGUSR1; local/SSH lifecycles and rotation/error regressions are verified by the logging slice above. |
 | `sortbysize`, `sortfirst`, `sortlast`, `sortnewfirst` | Loaded fields have no listing-order consumer; reconciliation currently supplies its own fixed order. |
 | `rootalias`, `showarchive`, `clientHostName` | Loaded fields have no archive-name/alias consumer. |
 | `addversionno` | Forwarded to SSH options but remote executable renaming is a no-op. |
