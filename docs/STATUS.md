@@ -1,5 +1,11 @@
 # Status
 
+Public CLI audit follow-up: removed private negotiated preferences and
+nonexistent compatibility option names. All 62 focused private-option and
+manual-topic leaf checks pass without failures/skips/incomplete checks,
+including 34 new refusals against both executables. CLI unit tests pass.
+The final full run must include this later change.
+
 Ownership follow-up (2026-10-27): native named/numeric identities, destination
 lookup, schema-4 migration and protocol 0.11.0 are implemented. All 85 focused
 ownership and upstream local/SSH leaf checks pass without failures or skips;

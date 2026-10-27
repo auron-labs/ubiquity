@@ -222,7 +222,7 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Implement native archive locking and `ignorelocks` handling. Verify
   contention, stale locks, failure cleanup and preservation of another run's
   lock before data changes; document centralized-history consequences.
-- [ ] Reject Source-private negotiation preferences and invented compatibility
+- [x] Reject Source-private negotiation preferences and invented compatibility
   names at the public CLI, with reference/port startup comparisons.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,

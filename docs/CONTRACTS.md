@@ -79,6 +79,12 @@ including help/version requests. Empty values remain present
 
 **C-CLI-8** (P2) Removed prefs (`rshcmd`, `rshargs`, `copyquoterem`,
 `sshversion`) error out, not silently ignored (`prefs.ml:352`).
+Source-private negotiated preferences (`links-aux`, `rsrc-aux`, internal
+Unicode/host flags) are unknown public CLI options, including their original
+mixed-case spellings. `rootsname`, `numericids2`, `watchinterval`, `retrydelay`
+and `maxdelay` are likewise unknown, not configurable retry controls. Refuse
+with exit 2 before version output. `TestRejectPrivateOptions` compares all 17
+spellings through both executables.
 
 **C-CLI-9** (P2) Aliases: `pretendwin`→`ignoreinodenumbers`,
 `numericIds`→`numericids`, `confirmbigdeletes`→`confirmbigdel`,
