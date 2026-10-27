@@ -9,6 +9,7 @@ package parity
 import (
 	"context"
 	"fmt"
+	"github.com/aaronflorey/unison-rs/internal/testcases"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,49 +27,13 @@ import (
 
 // ---- Scenario DSL ---------------------------------------------------------
 
-type FileOp struct {
-	Op    string // write | mkdir | symlink | rm | chmod | append | touch | rename
-	Path  string
-	Data  string // write/append content or symlink target
-	Mode  int    // chmod target (octal via int, e.g. 0o600)
-	Side  int    // 0 = both roots, 1/2 = only that replica
-	Mtime int64  // if != 0, set mtime (unix seconds)
-	Nsec  int64  // fractional mtime; also enables timestamp setting when Mtime is zero
-	Attr  string // xattr name
-}
+type FileOp = testcases.FileOp
 
-type RunSpec struct {
-	Flags []string // extra flags for this run (same spellings both binaries)
-}
+type RunSpec = testcases.RunSpec
 
-type Expect struct {
-	Code  int  // expected exit code; -1 = don't check
-	Items *int // expected reconcile decision count; nil = don't check
-	Moves *int // expected successful native move operations; nil = don't check
-}
+type Expect = testcases.Expect
 
-type Step struct {
-	Name   string
-	Input  string
-	Ops    []FileOp // edits applied between runs
-	Flags  []string
-	Expect Expect
-	// SnapMtime lists tree paths whose mtime (nanoseconds) is also
-	// recorded in the snapshot comparison. Needed for -times checks:
-	// pair it with FileOp.Mtime so both sides start deterministic.
-	SnapMtime     []string
-	Checks        []FileCheck
-	Moves         []MoveCheck
-	SnapXattrs    []string
-	SnapOwnership []string
-	CompareOrder  bool
-	OutputChecks  []OutputCheck
-	// ReferenceTransferTemp asserts the reference's retained failed-transfer
-	// artifact before removing it from comparison. Local port temps are
-	// cleaned; remote staging is separately asserted by RunSSH (C-XFER-1.2).
-	// User files are still compared without exclusions.
-	ReferenceTransferTemp *FileCheck
-}
+type Step = testcases.Step
 
 func checkReferenceTransferTemp(t *testing.T, tree map[string]string, check *FileCheck) {
 	checkTransferTemp(t, tree, check, `[0-9a-f]{32}`, "600", "reference")
@@ -95,10 +60,7 @@ func checkTransferTemp(t *testing.T, tree map[string]string, check *FileCheck, s
 	}
 }
 
-type OutputCheck struct {
-	Pattern string
-	Absent  bool
-}
+type OutputCheck = testcases.OutputCheck
 
 func checkOutput(t *testing.T, checks []OutputCheck, output, engine string) {
 	t.Helper()
@@ -111,32 +73,15 @@ func checkOutput(t *testing.T, checks []OutputCheck, output, engine string) {
 	}
 }
 
-type MoveCheck struct {
-	Side int
-	From string
-	To   string
-}
+type MoveCheck = testcases.MoveCheck
 
 // FileCheck supplies an independent expected result, in addition to differential comparison.
-type FileCheck struct {
-	Side int // 1/2 = replica; 3 = central backup; 4 = state; 5 = SSH server backup
-	Path string
-	Kind string // file | match | directory | symlink | absent
-	Data string // expected file content (or regexp for match); empty file data checks existence only
-}
+type FileCheck = testcases.FileCheck
 
-type Scenario struct {
-	Name     string
-	Init     []FileOp // ops applied to both roots before first run
-	Steps    []Step
-	Profiles *ProfileFixture
-}
+type Scenario = testcases.Scenario
 
 // Profiles express equivalent native configuration files for the two engines.
-type ProfileFixture struct {
-	Reference string
-	Port      string
-}
+type ProfileFixture = testcases.ProfileFixture
 
 func prepareProfiles(t *testing.T, fixture *ProfileFixture, ra, rb, state string) {
 	t.Helper()

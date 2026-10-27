@@ -24,6 +24,11 @@ import (
 // canonical pref name -> list of string values.
 type CliOverrides map[string][]string
 
+type LoadOptions struct {
+	PrepareOverrides func() error
+	IgnoreProfile    bool
+}
+
 // StateDir is the Unison state directory ($UNISON or ~/.unison).
 func StateDir() string {
 	return replica.StateDirectory()
@@ -58,7 +63,27 @@ func profileEvaluatorOptions(opts *pkl.EvaluatorOptions) {
 // LoadProfile evaluates the profile file (if present) and applies
 // overrides. A missing non-default profile is an error, matching
 // uicommon.ml getProfile.
-func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides, prepareOverrides ...func() error) (*Profile, error) {
+func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides, options ...LoadOptions) (*Profile, error) {
+	var option LoadOptions
+	if len(options) > 0 {
+		option = options[0]
+	}
+	if option.IgnoreProfile {
+		if option.PrepareOverrides != nil {
+			if err := option.PrepareOverrides(); err != nil {
+				return nil, err
+			}
+		}
+		prof := DefaultProfile()
+		if values := cli["fat"]; len(values) > 0 && values[len(values)-1] == "true" {
+			prof.Perms, prof.Dontchmod, prof.Ignoreinodenumbers = 0, true, true
+			prof.Ignorecase, prof.Links = "true", "false"
+		}
+		if err := ApplyCLI(&prof, cli); err != nil {
+			return nil, err
+		}
+		return &prof, nil
+	}
 	var prof *Profile
 	path := ProfilePath(stateDir, profile)
 	if _, err := os.Stat(path); os.IsNotExist(err) && profile == "default" {
@@ -74,8 +99,8 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 		}
 	}
 	if _, err := os.Stat(path); err == nil {
-		for _, prepare := range prepareOverrides {
-			if err := prepare(); err != nil {
+		if option.PrepareOverrides != nil {
+			if err := option.PrepareOverrides(); err != nil {
 				return nil, err
 			}
 		}

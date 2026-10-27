@@ -27,6 +27,19 @@ var statOpts = &scan.Options{SyncOwner: true, SyncGroup: true}
 // Canon returns the canonical root string.
 func (l *Local) Canon() string { return l.RootPath }
 
+func (l *Local) WriteTestFile(abs string, data io.Reader) error {
+	file, err := os.OpenFile(abs, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	if err != nil {
+		return err
+	}
+	_, writeErr := io.Copy(file, data)
+	closeErr := file.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	return closeErr
+}
+
 // Abs joins a root-relative path to the absolute local path.
 func (l *Local) Abs(rel string) string {
 	if rel == "" {

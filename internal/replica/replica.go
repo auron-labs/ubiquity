@@ -135,6 +135,11 @@ type PropOpts struct {
 // replica root, so the same orchestration drives a local directory or
 // a remote replica over SSH.
 type Target interface {
+	// CentralBackupDirectory resolves the directory on the filesystem's host.
+	CentralBackupDirectory(BackupOptions) (string, error)
+	// WriteTestFile edits fixture contents in place, retaining inode/mode.
+	// It may leave partial test data on failure; propagation uses WriteTemp.
+	WriteTestFile(abs string, data io.Reader) error
 	// DumpArchive writes private diagnostic metadata in stateDir locally,
 	// or in the SSH server's own UNISON directory on a remote replica.
 	DumpArchive(stateDir, name string, data io.Reader) error

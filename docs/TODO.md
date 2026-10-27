@@ -2,9 +2,9 @@
 
 Ordered work toward a complete Go replacement for the declared Unison v2.53.8
 scope. Updated 2026-10-27. This is an execution checklist; behavioral rules and
-verification evidence remain in [CONTRACTS](docs/CONTRACTS.md),
-[STATUS](docs/STATUS.md), [PARITY](docs/PARITY.md), and the
-[upstream coverage inventory](test/parity/UPSTREAM.md).
+verification evidence remain in [CONTRACTS](CONTRACTS.md),
+[STATUS](STATUS.md), [PARITY](PARITY.md), and the
+[upstream coverage inventory](../test/parity/UPSTREAM.md).
 
 The refreshed baseline has **360 passing / 92 failing leaf checks**
 (`parity-results/run-170hbogz/`). After merge, transfer recovery and initial
@@ -14,8 +14,9 @@ input, core terminal interaction, colors, diffs, profile selection, sorting and
 matching selectors, terminal job control, archive identity preferences and
 permanent ignores, action logging, SSH launch preferences, diagnostics, native
 moves, default-profile persistence, remote command text and Source pattern
-grammar, the latest full run has **1,311 passing / 0 failing checks**
-(`parity-results/run-2f4hvyh_/`). Scope closure and final audit
+grammar, native diagnostics, directory roots and preference-file actions, the
+latest completed full run has **1,596 passing / 0 failing checks**
+(`parity-results/run-b9vi8ma8/`). Remaining preference consumers, scope closure and final audit
 gates remain open.
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
@@ -27,7 +28,7 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Record the current revision, working-tree changes, toolchain versions,
   and pinned upstream revision
   `36bdb88f96477d121d5d7b49a93fc5e316b6534c` (v2.53.8).
-- [x] Check the prerequisites in [README](README.md). Run the existing full
+- [x] Check the prerequisites in [README](../README.md). Run the existing full
   comparison with `python3 scripts/parity.py` using disposable replicas,
   isolated state, an unprivileged Linux environment, and real loopback SSH.
 - [x] Retain `report.json`, `report.md`, raw events, and build/run diagnostics
@@ -206,6 +207,21 @@ Counts measure checks, not completed features or universal compatibility.
   order, preserving native Pkl settings, list/scalar precedence and final FAT
   defaults. Verify nested/optional directives, filename resolution, validation,
   initialization and early exits through both executables and the full run.
+- [x] Implement native `selftest` with Source presence/false semantics, profile
+  bypass, temporary roots, connection-only precedence and test-directory guards.
+  Reuse the full applicable shared fixture corpus with independent contents,
+  backups, metadata, counts and move-identity checks locally/over SSH, then
+  qualify the complete source and harness snapshot.
+- [ ] Implement failed-path `retry` semantics for the text CLI and repetition,
+  preserving history, unaffected paths and shared input between attempts.
+  Reproduce transient failures and bounded/negative retry behavior against Source.
+- [ ] Implement name-based owner/group identities and `numericids` selection,
+  including ignored identities, unknown-ID fallback, UID/GID zero safety,
+  archive persistence and matching-peer transport. Verify differing UID/GID
+  namespaces through real local/SSH consumers and Source comparisons.
+- [ ] Implement native archive locking and `ignorelocks` handling. Verify
+  contention, stale locks, failure cleanup and preservation of another run's
+  lock before data changes; document centralized-history consequences.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.

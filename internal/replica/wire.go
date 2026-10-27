@@ -19,7 +19,7 @@ import (
 //	{"id":N,"op":"...",...}
 //	{"id":N,"ok":true,"result":{...}}  or  {"id":N,"ok":false,"err":"...","code":"ENOENT"}
 //
-// readFile streams replies; writeTemp and dumpArchive stream requests:
+// readFile streams replies; writeTemp, dumpArchive and writeTestFile stream requests:
 //
 //	readFile:  one request -> many response frames
 //	           {id,ok:true,result:{"data":"<b64>","more":true}} until
@@ -29,14 +29,15 @@ import (
 //	           then {"more":false} -> {id,ok,result:{"tmp":...}}.
 //	           {"abort":true} abandons the temp file mid-stream.
 //
-// Ops: ping, scan, lstat, fingerprint, readFile, writeTemp, dumpArchive, rename,
+// Ops: ping, scan, lstat, fingerprint, readFile, writeTemp, dumpArchive,
+// writeTestFile, backupDirectory, rename,
 // removeTmp, mkdir, symlink, removeAll, setprops, tempCleanup, quit.
 //
 // File data frames are capped at wireChunk bytes (base64 encoded).
 
 const wireChunk = 256 * 1024
 
-const ProtocolVersion = "unison-rs/0.9.0"
+const ProtocolVersion = "unison-rs/0.10.0"
 
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.
@@ -76,7 +77,8 @@ type WireResponse struct {
 // WireResult carries any op's result fields (sparse union — keeps
 // frames flat and forward-compatible).
 type WireResult struct {
-	Xattrs string `json:"xattrs,omitempty"`
+	Directory string `json:"directory,omitempty"`
+	Xattrs    string `json:"xattrs,omitempty"`
 	// ping
 	Version     string `json:"version,omitempty"`
 	ArchiveRoot string `json:"archiveRoot,omitempty"`

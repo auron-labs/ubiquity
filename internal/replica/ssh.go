@@ -192,6 +192,22 @@ func (s *SSH) Abs(rel string) string {
 // Canon returns the canonical ssh:// URI.
 func (s *SSH) Canon() string { return s.canon }
 
+func (s *SSH) CentralBackupDirectory(o BackupOptions) (string, error) {
+	result, err := s.rpc("backupDirectory", func(req *WireRequest) { req.Backup = &o })
+	if err != nil {
+		return "", err
+	}
+	if !strings.HasPrefix(result.Directory, "/") {
+		return "", fmt.Errorf("remote server did not supply an absolute backup directory")
+	}
+	return result.Directory, nil
+}
+
+func (s *SSH) WriteTestFile(abs string, data io.Reader) error {
+	_, err := s.writeStream("writeTestFile", abs, 0, false, data)
+	return err
+}
+
 // send writes one request; caller holds s.mu.
 func (s *SSH) send(req *WireRequest) error {
 	if s.closed {

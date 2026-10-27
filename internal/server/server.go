@@ -88,6 +88,17 @@ func (s *srv) handle(req *replica.WireRequest) {
 			return
 		}
 		s.replyOK(req.ID, nil)
+	case "backupDirectory":
+		if req.Backup == nil {
+			s.replyErr(req.ID, fmt.Errorf("missing backup settings"))
+			return
+		}
+		dir, err := s.local.CentralBackupDirectory(*req.Backup)
+		if err != nil {
+			s.replyErr(req.ID, err)
+			return
+		}
+		s.replyOK(req.ID, &replica.WireResult{Directory: dir})
 	case "ping":
 		if req.Version != version {
 			s.replyErr(req.ID, fmt.Errorf("incompatible client protocol %q; expected %q", req.Version, version))
@@ -148,6 +159,13 @@ func (s *srv) handle(req *replica.WireRequest) {
 		s.serveReadFile(req)
 
 	case "writeTemp":
+		s.serveWriteTemp(req)
+	case "writeTestFile":
+		if req.Resume || req.Offset != 0 || !filepath.IsAbs(req.Dst) {
+			s.drainWriteTemp(req)
+			s.replyErr(req.ID, fmt.Errorf("test fixture writes require an absolute path without resume"))
+			return
+		}
 		s.serveWriteTemp(req)
 	case "dumpArchive":
 		dir := replica.StateDirectory()
@@ -267,14 +285,15 @@ func (s *srv) serveReadFile(req *replica.WireRequest) {
 	}
 }
 
-// serveWriteTemp consumes chunked frames (same request id) into a temp
-// file next to req.Dst, then replies once with the temp path. The
-// frame that started the op is req; following frames are read here.
+// serveWriteTemp consumes one stream into a temp, dump, or in-place test file.
 func (s *srv) serveWriteTemp(first *replica.WireRequest) {
+	direct := first.Op == "writeTestFile"
 	tmp := replica.TempName(first.Scope, first.Dst)
 	var f *os.File
 	var err error
-	if first.Resume {
+	if direct {
+		f, err = os.OpenFile(first.Dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	} else if first.Resume {
 		local := &replica.Local{RootPath: first.Scope}
 		f, tmp, err = local.OpenPartial(first.Dst, first.Offset)
 	} else {
@@ -293,10 +312,10 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 	req := first
 	fail := func(err error) {
 		f.Close()
-		if !first.Resume {
+		if !first.Resume && !direct {
 			os.Remove(tmp)
 		}
-		if first.Op == "dumpArchive" {
+		if first.Op == "dumpArchive" || direct {
 			s.drainWriteTemp(req)
 		}
 		s.replyErr(first.ID, err)
@@ -312,8 +331,8 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 				fail(err)
 				return
 			}
-			if first.Op == "dumpArchive" && len(b) > 256*1024 {
-				fail(fmt.Errorf("archive dump frame exceeds 256 KiB"))
+			if (first.Op == "dumpArchive" || direct) && len(b) > 256*1024 {
+				fail(fmt.Errorf("stream frame exceeds 256 KiB"))
 				return
 			}
 			if _, err := f.Write(b); err != nil {
@@ -340,7 +359,7 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 		return
 	}
 	if err := f.Close(); err != nil {
-		if !first.Resume {
+		if !first.Resume && !direct {
 			os.Remove(tmp)
 		}
 		s.replyErr(first.ID, err)
@@ -352,6 +371,10 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 			s.replyErr(first.ID, err)
 			return
 		}
+		s.replyOK(first.ID, nil)
+		return
+	}
+	if direct {
 		s.replyOK(first.ID, nil)
 		return
 	}
