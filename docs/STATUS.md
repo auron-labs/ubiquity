@@ -16,6 +16,17 @@
 
 ## In progress
 
+- **2026-10-27 action logging**: `log`/`logfile` now produce startup,
+  transfer, merge, failure and summary records, including silent and unchanged
+  runs. Append/create permissions, open/write errors, canonical action roots
+  and SIGUSR1 rotation follow the reference; relative names preserve the
+  raw-path reopening behavior, including `UNISON=.`. Full comparison:
+  **1,079 passing / 49 failing checks**, no new failures, skips or incomplete
+  checks (`parity-results/run-1mjvwyld/`). Ten added local/SSH comparisons
+  pass. All 164 source/harness files match the image. Host units, affected
+  race tests, vet and six Python tests pass. Remaining: configuration 7,
+  moves 42; diagnostics, SSH preferences and scope/final-audit gates remain.
+
 - **2026-10-27 permanent text-UI ignores**: `I`/`N`/`E` now persist literal
   rules while preserving original Pkl expressions, profile links/permissions
   and archive history. `addprefsto` works through CLI and profiles; write
@@ -307,11 +318,11 @@
 
 ## Next task
 
-Close the 21 remaining configuration failures before presentation-only work.
-Resolve batch/dumb-TTY/silent exit and listing behavior, then the remaining
-configuration consumers. Complete the six color/diff/profile PTY failures.
-Preserve the
-42 move failures for their dedicated optimization slice.
+Close the seven remaining configuration failures: SSH argument tokenization
+and executable version suffixes, debug modules/timestamps, and timers.
+Then implement the dedicated move-optimization slice (42 failing checks),
+complete the scope decisions and final compatibility audit, and run the final
+local verification gates before the authorized push.
 
 ## Environment notes
 

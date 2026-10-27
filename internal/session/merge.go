@@ -18,6 +18,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 	"github.com/aaronflorey/unison-rs/internal/state"
+	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
 func mergeQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
@@ -198,12 +199,36 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 	if err != nil {
 		return err
 	}
+	logger := trace.FromContext(ctx)
+	if logger != nil {
+		if err := logger.Log("Merge command: " + command + "\n"); err != nil {
+			return err
+		}
+	}
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = time.Second
 	log, commandErr := cmd.CombinedOutput()
-	if s.mergeOutput != nil {
+	if logger != nil {
+		status := "exited (0)"
+		if commandErr != nil {
+			status = commandErr.Error()
+			var exit *exec.ExitError
+			if errors.As(commandErr, &exit) {
+				if wait, ok := exit.Sys().(syscall.WaitStatus); ok {
+					if wait.Signaled() {
+						status = fmt.Sprintf("killed with signal %d", wait.Signal())
+					} else {
+						status = fmt.Sprintf("exited (%d)", wait.ExitStatus())
+					}
+				}
+			}
+		}
+		if err := logger.Log(fmt.Sprintf("Merge result (%s):\n%s\n", status, log)); err != nil {
+			return err
+		}
+	} else if s.mergeOutput != nil {
 		fmt.Fprintf(s.mergeOutput, "Merge command: %s\n%s\n", command, log)
 	}
 	if err := ctx.Err(); err != nil {

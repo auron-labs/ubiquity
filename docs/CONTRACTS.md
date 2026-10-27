@@ -252,6 +252,32 @@ schema stored beside them. Encode invalid filename bytes and control characters
 losslessly in the generated listing; decode before pattern compilation.
 Targets: `session/ignore.go`, `prefs/ignore.go`, `prefs/pkl_block.go`.
 
+**C-CLI-20** (P1) The action log defaults to enabled at `unison.log` beneath
+the state directory. Resolve relative `logfile` paths there; accept absolute
+paths directly. Append, create new files with mode 0600, preserve existing
+permissions, and do not create missing logfile parent directories. Open errors
+are fatal before synchronization; write errors are ignored. Console action
+messages remain independent of `log`; `silent` suppresses console output while
+retaining file logging (`ubase/trace.ml:110-205`).
+
+After profile evaluation, log a startup header and the raw root strings,
+including on empty or unchanged runs. Do not invent a synchronization summary
+for a run without transfers or skips. Log propagation start/finish, operation
+begin/end, failures, synchronization summaries and skipped paths. Use canonical
+local paths and the remote server's canonical hostname/path in actions; do not
+apply archive aliases. Merge commands/results include their exit status.
+Color summaries strip ANSI formatting before reaching the file
+(`uicommon.ml:1072-1096`, `transport.ml:88-111,278-403`,
+`uitext.ml:1045-1180`, `files.ml:1247-1253`).
+
+Keep the file descriptor across repeat-mode runs. SIGUSR1 closes it and the
+next message reopens the configured name. Preserve upstream's raw-versus-resolved
+filename comparison: relative names reopen for every message, while unchanged
+absolute names retain their descriptor until SIGUSR1. The port identifies its
+own runtime/version in headers; concurrent action-message ordering is not
+required to match upstream scheduling. Targets: `trace/log.go`,
+`session/actionlog.go`, `session/session.go`, `session/merge.go`.
+
 ## 2. Update detection (scan)
 
 **C-DET-1** (P0) The archive stores per path: file → {props, fingerprint,
