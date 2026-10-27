@@ -205,6 +205,14 @@ preference. A passing reference-only check is not evidence of port parity.
 
 ## Scope and platform differences
 
+`TestEmptyUnisonEnvironment`, `TestEmptyBackupEnvironment` and
+`TestMissingHomeEnvironment` separately launch both executables. They check
+empty state paths before local/SSH synchronization or server startup, empty
+backup override precedence versus unset values, and missing HOME before
+version/help/argument parsing. Exit codes, surviving files, absent profile
+creation and exact retained backup contents are asserted. These cases do not
+establish Windows home-directory rules.
+
 `TestFractionalTimes` and `TestSSHFractionalTimes` exercise C-META-2 through
 both executables: truncated-second tolerance, negative values, unchanged
 archive refreshes, float-rounded direction ties, epoch zero and microsecond

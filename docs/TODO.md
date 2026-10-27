@@ -174,6 +174,10 @@ Counts measure checks, not completed features or universal compatibility.
   choices and microsecond write behavior. Verify archive refreshes, epoch zero,
   negative-time failures and recovery locally and over SSH; assert private
   staging differences explicitly and complete the full comparison.
+- [x] Preserve empty versus absent state/backup environment variables and
+  missing Unix HOME startup behavior. Verify local/SSH failure boundaries,
+  server exit codes, early help/version checks, backup contents and override
+  precedence with real executables, then complete the full comparison.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.

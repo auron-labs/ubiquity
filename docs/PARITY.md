@@ -29,6 +29,26 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Empty and unset environment values — 2026-10-27
+
+Full comparison: **1,357 passing / 0 failing checks**, zero skips/incomplete,
+runner/container exit 0 (`parity-results/run-5qntzq2w/`). The 26 new executable
+checks cover empty state paths before local/SSH work or server startup, empty
+central-backup overrides versus unset values, exact backup contents and
+precedence, and missing HOME before help/version/argument parsing. Server
+state-creation failure exits 1; normal startup exits 3; missing HOME without
+UNISON exits 2 before parsing. Empty values remain present. Linux evidence
+does not establish Windows home-directory rules.
+
+Image `sha256:2c86b4c921d8a70fe536c377d9eb879fd87cd1323f552452a5976ab703e98111`
+matched all 188 execution files at freeze; source digest
+`99de660dc24b1d158e65c596f159faa38718dbf9cebe21f790190f3c4cbfdcc5`
+and host runner hash are recorded in `source-fingerprint.json`. Host race
+tests, build, vet and diff checks pass. The backup-failure safety regression
+now unsets overrides explicitly, preserving its blocked-directory and
+unchanged-destination assertions. Later legacy-relocation changes require
+their own qualification.
+
 ## Fractional timestamps — 2026-10-27
 
 Full comparison: **1,331 passing / 0 failing checks**, zero skips or incomplete

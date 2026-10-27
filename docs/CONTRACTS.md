@@ -53,6 +53,12 @@ profiles exit 1 (`prefs.ml:29-32`, `uicommon.ml:1205-1210`).
 Fallback invocation creates the default native profile before root validation;
 explicitly naming a missing `default` profile still exits 1. See D-1 for the
 native file's persistence and failure behavior.
+Presence matters: an empty `UNISON` is an empty state path, not a request to
+fall back to `~/.unison`. Directory creation then fails with exit 3 during
+normal startup or exit 1 in `-server` mode. On Unix, if both `UNISON` and
+`HOME` are absent, initialization fails with exit 2 before argument parsing,
+including help/version requests. Empty values remain present
+(`ubase/util.ml:264-274,522-564`, `main.ml:252-263`).
 
 **C-CLI-7** (P2) Root syntax: `path`, `file://path`, `ssh://[user@]host[:port]/path`.
 `socket://` rejected (out of scope). (`clroot.ml:239-272`)
@@ -777,6 +783,9 @@ Backup subcontracts (v2.53.8 `src/stasher.ml`; required checks live in
   `addBackupFilesToIgnorePref`, lines 220–245.)
 - **C-XFER-3.4**: central directory precedence is `UNISONBACKUPDIR`, then
   `UNISONMIRRORDIR`, then `backupdir`, then the host's Unison state directory.
+  Environment overrides are selected by presence: an empty backup-directory
+  value canonically selects the working directory and suppresses later
+  choices. Only an absent variable falls through to the next preference.
   `$VERSION` must occur in the naming preferences. Deprecated `backups`
   translates to local `backup = Name *`, conflicts with explicit backup
   predicates, and fails for two local roots in this baseline because
