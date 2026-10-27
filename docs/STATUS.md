@@ -16,6 +16,18 @@
 
 ## In progress
 
+- **2026-10-27 remote command text**: configured `servercmd` now uses Source
+  space/backslash splitting and remote-shell interpretation, including quotes,
+  conditions and version suffixes. SSH wrappers receive Source argument order.
+  Full comparison: **1,233 passing / 0 failing checks**, zero skips/incomplete
+  (`parity-results/run-server-command-recovered/`); all 12 new checks pass.
+  A live full-corpus container was adopted after the original runner vanished;
+  its complete events and observed exit code 0 regenerated the reports. The
+  earlier `run-1acom60t` attempt remains explicitly incomplete. All 179 compared
+  source/harness files match the image. Host build, affected race tests, vet,
+  six Python tests and diff checks pass. Scope closure and final-audit gates
+  remain open.
+
 - **2026-10-27 default-profile persistence**: fallback invocation now creates
   a private `default.pkl` backed by a local embedded schema before root
   validation. It retains existing profiles and leaves CLI values temporary;

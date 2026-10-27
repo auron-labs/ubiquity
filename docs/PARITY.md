@@ -29,6 +29,43 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Remote command text and SSH arguments — 2026-10-27
+
+Full comparison: **1,233 passing / 0 failing checks**, zero skips or incomplete
+checks. Evidence:
+`parity-results/run-server-command-recovered/{report.json,report.md,events.jsonl,runner.log}`.
+All 12 new checks pass, along with existing SSH preferences, argument parsing
+and versioned-server selection. The focused run passed 68 test nodes.
+
+Configured `servercmd` now follows Source command-text semantics rather than
+being quoted as one executable path. Append the version suffix and server
+argument, then apply the existing space/backslash splitter; the remote shell
+later interprets the resulting text. Tests cover arguments, quotes, whitespace,
+conditions, consumed/doubled backslashes, trailing escapes and version suffixes,
+including failure without replica changes. A real SSH wrapper captures and
+checks Source argument ordering and literal quote-token boundaries. The
+omitted-command default still quotes the port's own executable path.
+
+The original runner handle/process and temporary log disappeared; its retained
+`run-1acom60t` events end without completion. That attempt is explicitly
+incomplete and does not qualify compatibility. A live full-corpus container of
+the same image was found, verified and adopted without restarting it. Its
+separate complete Docker event stream and actual exit code 0 were captured;
+the existing report functions regenerated the reports. `recovery.json` records
+this provenance, and `container-exit.txt` retains the observed exit code.
+The build diagnostics were copied from the earlier build of this exact image.
+
+The image is
+`sha256:967fe8f82503d31cdd02e66e26b7c366a06fbb6043b3b0ae6ddebeb260fecd5b`.
+All 179 compared source/harness files match; SHA-256 source digest
+`fc60a2e47306266423d03f4f456eeb13019e03f12fe1bf09a588d149a47571bf`
+is retained in `source-fingerprint.json` and was revalidated during recovery.
+Execution used disposable replicas/state, an unprivileged Linux user, real
+loopback SSH and disabled external runtime networking. Host build, affected
+race tests, vet, six Python tests and diff checks pass; their logs are retained
+with the recovered run. Optional Watchman-rs was not requested. Scope closure
+and final-audit gates remain open.
+
 ## Default-profile persistence — 2026-10-27
 
 Full comparison: **1,221 passing / 0 failing checks**, zero skips or incomplete

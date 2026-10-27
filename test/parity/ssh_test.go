@@ -90,7 +90,7 @@ func runOneSSH(t *testing.T, bin, ra, remoteURI, st, serverCmd string, flags []s
 	sshClient := filepath.Join(st, "ssh-client")
 	for _, flag := range flags {
 		if flag == "@SSH" {
-			must(t, os.WriteFile(sshClient, []byte("#!/bin/sh\nprintf started > \"$0.started\"\nexec ssh \"$@\"\n"), 0o700))
+			must(t, os.WriteFile(sshClient, []byte("#!/bin/sh\nprintf started > \"$0.started\"\nprintf '%s\\n' \"$@\" > \"$0.args\"\nexec ssh \"$@\"\n"), 0o700))
 			break
 		}
 	}
