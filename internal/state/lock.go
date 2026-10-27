@@ -21,6 +21,32 @@ func IsLocked(err error) bool {
 	return errors.As(err, &locked)
 }
 
+// Canonical history aliases must share the legacy database's checkpoint lock.
+func archiveLockTarget(path string) (string, error) {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	resolved, err := filepath.EvalSymlinks(absolute)
+	if err == nil {
+		return resolved, nil
+	}
+	if !os.IsNotExist(err) {
+		return "", err
+	}
+	if _, statErr := os.Lstat(absolute); !os.IsNotExist(statErr) {
+		if statErr != nil {
+			return "", statErr
+		}
+		return "", err
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(absolute))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(parent, filepath.Base(absolute)), nil
+}
+
 // Hard-link an exclusive temporary inode, as Source lock.ml does on Unix.
 func acquireArchiveLock(archive string, ignore bool) (func(), error) {
 	path := archive + ".lock"
