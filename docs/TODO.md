@@ -1,7 +1,7 @@
 # TODO
 
 Ordered work toward a complete Go replacement for the declared Unison v2.53.8
-scope. Updated 2026-10-26. This is an execution checklist; behavioral rules and
+scope. Updated 2026-10-27. This is an execution checklist; behavioral rules and
 verification evidence remain in [CONTRACTS](docs/CONTRACTS.md),
 [STATUS](docs/STATUS.md), [PARITY](docs/PARITY.md), and the
 [upstream coverage inventory](test/parity/UPSTREAM.md).
@@ -11,9 +11,9 @@ The refreshed baseline has **360 passing / 92 failing leaf checks**
 preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
 unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
 input, core terminal interaction, colors, diffs, profile selection, sorting and
-matching selectors, terminal job control and archive identity preferences,
-the latest full run has **922 passing / 51 failing checks**
-(`parity-results/run-9b6ybi86/`).
+matching selectors, terminal job control, archive identity preferences and
+permanent ignores, the latest full run has **1,067 passing / 51 failing checks**
+(`parity-results/run-lbgmyg3p/`).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -117,7 +117,9 @@ Counts measure checks, not completed features or universal compatibility.
   through local/SSH CLIs and both real-terminal input modes.
 - [x] Restore normal terminal settings on suspend and immediate input on
   continue, including repeated stops, profile selection and pager ownership.
-- [ ] Complete permanent ignore commands and persistence.
+- [x] Implement permanent ignores and `addprefsto`, preserving Pkl source,
+  active rules after save failures, archive history and already-planned
+  transfers. Verify local/SSH restarts, file roots and both terminal modes.
 - [x] Apply `clientHostName` and `rootalias` to archive identity and reuse,
   report canonical names with `showarchive`, and preserve legacy database/WAL
   identity during upgrade. Verify root relocation, reversal and host changes

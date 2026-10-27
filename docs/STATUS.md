@@ -16,6 +16,20 @@
 
 ## In progress
 
+- **2026-10-27 permanent text-UI ignores**: `I`/`N`/`E` now persist literal
+  rules while preserving original Pkl expressions, profile links/permissions
+  and archive history. `addprefsto` works through CLI and profiles; write
+  failures require acknowledgement while retaining active rules. Reused
+  settings share interactive state. Source-derived glob parsing and empty-root
+  pruning preserve dotfile, exception and already-planned transfer behavior.
+  Protocol 0.5.0 rejects older peers with incompatible scanning semantics.
+  Full comparison: **1,067 passing / 51 failing checks**, no new failures,
+  skips or incomplete checks (`parity-results/run-lbgmyg3p/`). All 145 added
+  comparisons pass; all 159 compared source/harness files match the image.
+  Host units, affected race checks, vet, native Pkl source/link/concurrency
+  checks and six Python tests pass. Remaining failures: configuration 9,
+  moves 42. Logging/diagnostics, moves and scope/final-audit gates remain open.
+
 - **2026-10-26 canonical archive identities**: `clientHostName` and
   `rootalias` now control archive reuse and stable replica orientation;
   `showarchive` reports canonical names and upstream diagnostic hashes.

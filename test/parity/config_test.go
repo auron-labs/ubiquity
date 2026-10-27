@@ -21,6 +21,7 @@ var configInputs = map[string][][]string{
 	"path":                    {{"-path", "d"}, {"-path", "f", "-path", "d"}},
 	"rootalias":               {{"-rootalias", "//parity/@A -> //aliased/@A", "-showarchive"}},
 	"ignore":                  {{"-ignore", "Name *.tmp"}},
+	"addprefsto":              {{"-addprefsto", "@STATE/extra-preferences"}},
 	"ignorenot":               {{"-ignore", "Name *.tmp", "-ignorenot", "Name keep.tmp"}},
 	"follow":                  {{"-follow", "Name link"}},
 	"immutable":               {{"-immutable", "Path d"}},
@@ -97,19 +98,30 @@ var portConfigInputs = map[string][]string{
 	"watchScanInterval": {"-watchScanInterval", "0"},
 }
 
+// Generated UI rules live in a separate Pkl property so the original ignore
+// expression is preserved. Exercise that property through native profiles.
+var profileConfigInputs = map[string]ProfileFixture{
+	"interactiveIgnore": {Reference: "ignore = Path f\n", Port: "interactiveIgnore = new Listing { \"Path f\" }\n"},
+}
+
 func TestConfigInventory(t *testing.T) {
 	typ := reflect.TypeOf(prefs.Profile{})
 	want := map[string]bool{}
 	for i := 0; i < typ.NumField(); i++ {
 		name := typ.Field(i).Tag.Get("pkl")
 		want[name] = true
-		if len(configInputs[name]) == 0 && len(portConfigInputs[name]) == 0 {
+		if len(configInputs[name]) == 0 && len(portConfigInputs[name]) == 0 && profileConfigInputs[name].Port == "" {
 			t.Errorf("config option %s has no parity inputs", name)
 		}
 	}
 	for name := range configInputs {
 		if !want[name] {
 			t.Errorf("stale config option %s", name)
+		}
+	}
+	for name := range profileConfigInputs {
+		if !want[name] {
+			t.Errorf("stale native profile option %s", name)
 		}
 	}
 	_, source, _, ok := runtime.Caller(0)
@@ -148,7 +160,29 @@ func TestConfigInventory(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d schema options: %d differential, %d port extensions", len(want), len(configInputs), len(portConfigInputs))
+	t.Logf("%d schema options: %d differential CLI, %d native profile, %d port extensions", len(want), len(configInputs), len(profileConfigInputs), len(portConfigInputs))
+}
+
+func TestNativeProfileConfigParity(t *testing.T) {
+	for name, fixture := range profileConfigInputs {
+		for _, remote := range []bool{false, true} {
+			transport := "local"
+			if remote {
+				transport = "ssh"
+			}
+			t.Run(name+"/"+transport, func(t *testing.T) {
+				s := Scenario{Name: name, Profiles: &fixture, Init: []FileOp{{Op: "write", Path: "f", Data: "base"}, {Op: "write", Path: "keep", Data: "base"}}, Steps: []Step{
+					{Name: "establish", Expect: Expect{Code: 0}},
+					{Name: "configured ignore", Ops: []FileOp{{Op: "write", Side: 1, Path: "f", Data: "left change"}, {Op: "write", Side: 2, Path: "f", Data: "right change"}, {Op: "write", Side: 1, Path: "keep", Data: "copied"}}, Expect: Expect{Code: 0}, Checks: []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: "left change"}, {Side: 2, Path: "f", Kind: "file", Data: "right change"}, {Side: 2, Path: "keep", Kind: "file", Data: "copied"}}},
+				}}
+				if remote {
+					RunSSH(t, s)
+				} else {
+					Run(t, s)
+				}
+			})
+		}
+	}
 }
 
 func configScenario(name string, flags []string) Scenario {

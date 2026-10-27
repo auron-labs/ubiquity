@@ -29,6 +29,45 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Permanent text-UI ignores and native persistence — 2026-10-27
+
+Full comparison: **1,067 passing / 51 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-lbgmyg3p/{report.json,report.md,events.jsonl,runner.log}`.
+The failing set is unchanged from `run-9b6ybi86`: configuration 9, moves 42.
+All 145 added comparisons pass: permanent-ignore lifecycle cases through
+both engines/local/SSH (108), file-root commands (12), real terminal modes
+and save-error acknowledgement (16), ignored-root/exception scopes (6),
+native profile-field comparisons (2), and the `addprefsto` CLI probe (1).
+
+Checks cover literal metacharacters, invalid filename bytes, extensions and
+dotfiles, prior reviewed choices, active selectors, `ignorenot`, named and
+extensionless profiles, destination profiles, links/permissions, failed saves
+and EOF. Forced restarts verify persistent rules; removing them verifies
+retained conflict history. PTYs establish that already-planned directory
+contents still transfer and that saved rules apply on the next scan. Retained
+source quirks include repeated current rows and partial failure when a duplicate
+is propagated. See C-CLI-19, C-DET-9 and C-PAT-2.
+
+Native Pkl tests preserve program source, markers embedded in strings and
+interpolation, profile inode/mode/link identity and concurrent additions. They
+also round-trip byte/control-character rules. A manual probe additionally
+round-tripped literal quote/hash/interpolation sequences. These native format
+checks are distinct from upstream `.prf` line encoding. New profiles amend an
+embedded, content-addressed schema; existing `ignore` expressions remain intact.
+Ordinary fallback creation of `default.pkl` remains the D-1 scope question.
+
+The source-preservation guard and peer-version boundary were checked after
+earlier successful behavior runs `run-j02m0ium` and `run-cbe25gmg`; the final
+evidence above includes both. Protocol 0.5.0 requires matching updated Go
+client/server binaries, preventing older glob/root-ignore rules from silently
+changing remote scan results. All 159 compared source/harness files match the
+final image (`source-fingerprint.json`). Host units with Pkl 0.32.1, affected
+session/prefs/pred/scan/server/replica/daemon race tests, vet and six Python tests
+pass. Runtime networking is disabled except real loopback SSH; Watchman-rs was
+not requested. This does not qualify native non-Linux filesystem behavior or
+every profile-edit/I/O fault.
+
 ## Canonical archive identity preferences — 2026-10-26
 
 Full comparison: **922 passing / 51 failing leaf checks**, zero skips or
