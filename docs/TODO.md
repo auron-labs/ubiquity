@@ -12,8 +12,9 @@ preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
 unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
 input, core terminal interaction, colors, diffs, profile selection, sorting and
 matching selectors, terminal job control, archive identity preferences and
-permanent ignores, action logging and SSH launch preferences, the latest full
-run has **1,087 passing / 47 failing checks** (`parity-results/run-l9r9kosa/`).
+permanent ignores, action logging, SSH launch preferences and diagnostics,
+the latest full run has **1,135 passing / 42 failing checks**
+(`parity-results/run-udj5r431/`). All remaining failing checks concern moves.
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -77,7 +78,7 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Use the fresh report to enumerate remaining configuration failures.
   Trace each preference from parsing and profile precedence to its actual
   consumer; accepting a flag alone does not establish implementation.
-- [ ] Fix synchronization semantics and validation before presentation-only
+- [x] Fix synchronization semantics and validation before presentation-only
   differences. Keep exact exit-status, filesystem, and archive assertions.
 - [x] Carry Unicode/Latin-1 comparison through names, patterns and scoped
   paths; preserve raw filename bytes over SSH and archive reloads. Verify
@@ -126,13 +127,16 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Honor source SSH argument tokenization and application-version server
   suffixes. Verify escaped spaces, literal quotes, trailing backslashes,
   suffix enable/disable and failed connection setup without replica changes.
+- [x] Connect debug module filters, verbose qualifiers and timestamps to actual
+  scan/reconciliation/copy data; measure scan and propagation timers. Verify
+  local/SSH enable/disable, silent/terse interactions and action-log separation.
 - [x] Apply `clientHostName` and `rootalias` to archive identity and reuse,
   report canonical names with `showarchive`, and preserve legacy database/WAL
   identity during upgrade. Verify root relocation, reversal and host changes
   through local/SSH CLIs, including Pkl defaults and explicit empty values.
-- [ ] Add focused source-derived cases where probes miss meaningful behavior.
+- [x] Add focused source-derived cases where probes miss meaningful behavior.
   Update the Pkl schema and regenerate bindings if profile fields change.
-- [ ] Verify each behavior with focused tests and finish with the full parity
+- [x] Verify each behavior with focused tests and finish with the full parity
   comparison; update contracts and evidence after each completed slice.
 
 ## 5. Complete move optimization

@@ -14,6 +14,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
 func copySpec(target replica.Target, abs string) (string, error) {
@@ -133,8 +134,12 @@ func copyResumable(src, dst replica.Target, srcAbs, dstAbs string, source, expec
 			return tmp, err
 		}
 	}
-	if offset > 0 && o.DebugCopy && o.Output != nil {
-		fmt.Fprintf(o.Output, "Keeping %d bytes previously transferred for file %s\n", offset, filepath.Base(srcAbs))
+	if offset > 0 {
+		if logger := trace.FromContext(o.Context); logger != nil {
+			logger.Debugf("copy", "Keeping %d bytes previously transferred for file %s\n", offset, filepath.Base(srcAbs))
+		} else if o.DebugCopy && o.Output != nil {
+			fmt.Fprintf(o.Output, "Keeping %d bytes previously transferred for file %s\n", offset, filepath.Base(srcAbs))
+		}
 	}
 	var reader io.ReadCloser
 	if offset == 0 {

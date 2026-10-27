@@ -29,6 +29,44 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Diagnostics and measured phase timers — 2026-10-27
+
+Full comparison: **1,135 passing / 42 failing leaf checks**, zero skips or
+incomplete checks. Evidence:
+`parity-results/run-udj5r431/{report.json,report.md,events.jsonl,runner.log}`.
+All five diagnostic configuration failures are resolved, with no new failures.
+Every configuration check passes; the remaining failing group is moves (42).
+All 42 new local/SSH diagnostic comparisons and the new parser regression
+pass. Host units with native Pkl, affected race checks, vet and comparator
+sensitivity checks pass.
+
+Debug preferences now select real update/reconciliation/copy diagnostics.
+Source module qualifiers, case sensitivity, generic messages and timestamps
+are implemented; verbose scan output reports actual metadata and detected
+fingerprints, including whether they are pseudo-fingerprints. Debugging echoes
+logging-only messages even in silent/terse mode and with action logging
+disabled. Timers measure collecting changes and actual propagation, with
+two-decimal elapsed seconds; silent/terse suppress them. Debug and timer
+messages stay out of the action log. Bodies, durations and phase decomposition
+describe the Go implementation, rather than claiming OCaml-internal fidelity.
+
+The new comparisons exposed a harness false positive: the decision extractor
+treated upstream `[copy] copyRegFile(...) -> (... padded properties ...)`
+as another UI row. Exclude bracket-prefixed trace/log records; dedicated
+regressions preserve real rows with bracketed filenames, existing arrow/order
+sensitivity and content/mode sensitivity. Exact decision counts and replica
+assertions remain enabled.
+
+The image is
+`sha256:02e734712de10fa401166219017a5772e8d6471c56e53016e522e5e7bf97fee4`.
+All 170 compared source/harness files match; SHA-256 source digest
+`9922e5d565168ec6c6ddaad598c08c8345b4c3233c4ba877a680a90a2d777954`
+is retained in `source-fingerprint.json` beside the report. Execution used
+disposable replicas/state, an unprivileged Linux user, real loopback SSH and
+disabled external runtime networking. No optional Watchman-rs qualification
+is claimed. Passing diagnostic checks does not claim every OCaml-internal
+trace message or identical runtime timings.
+
 ## SSH launch preferences — 2026-10-27
 
 Full comparison: **1,087 passing / 47 failing leaf checks**, zero skips or
@@ -544,7 +582,7 @@ preference beyond accepting its input. Missing consumers remain unfinished.
 | `xattrs`, `xattrignore`, `xattrignorenot` | Compiled namespace filters reach scans, comparison, property writes, revalidation, SQLite and SSH; live behavior is verified above. Backup attribute preservation remains a separate path. |
 | `batch`, `dumbtty`, `silent` | Settings and session report/confirmation paths consume them; required exit/listing behaviors still differ. |
 | `contactquietly` | Session contacting banner is restricted to remote roots; the local explicit-false check still fails. |
-| `debug`, `debugtimes`, `timers` | Copy debug has a propagation hook; other requested modules, debug timestamps and timers have no producer. |
+| `debug`, `debugtimes`, `timers` | `trace.Logger` filters/timestamps real scan, reconciliation and copy diagnostics and measures scan/propagation phases; local/SSH qualifiers, suppression, timing and channel behavior are verified above. |
 | `log`, `logfile` | Process-owned `trace.Logger` records startup/actions/summaries and rotates on SIGUSR1; local/SSH lifecycles and rotation/error regressions are verified by the logging slice above. |
 | `sortbysize`, `sortfirst`, `sortlast`, `sortnewfirst` | Loaded fields have no listing-order consumer; reconciliation currently supplies its own fixed order. |
 | `rootalias`, `showarchive`, `clientHostName` | Loaded fields have no archive-name/alias consumer. |

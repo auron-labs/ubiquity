@@ -299,8 +299,10 @@ var ansiRe = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
 func decisionLines(out string) []string {
 	var res []string
 	for _, ln := range strings.Split(ansiRe.ReplaceAllString(out, ""), "\n") {
-		// "Connected [rootA -> rootB]" is not a decision line.
-		if strings.HasPrefix(strings.TrimSpace(ln), "Connected") {
+		// Connection banners and bracket-prefixed trace/log records are not
+		// UI rows. Copy diagnostics contain arrows and padded file properties.
+		trimmed := strings.TrimSpace(ln)
+		if strings.HasPrefix(trimmed, "Connected") || strings.HasPrefix(trimmed, "[") {
 			continue
 		}
 		m := decisionRe.FindStringSubmatch(ln)
