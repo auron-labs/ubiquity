@@ -16,6 +16,16 @@
 
 ## In progress
 
+- **2026-10-27 Directory roots**: roots retain their own properties/history;
+  missing roots are created or deleted through ordinary reconciliation and
+  `confirmbigdel`. Physical canonicalization resolves symlinks before `..` and
+  rejects missing/inaccessible ancestors. Protocol 0.9.0 returns the physical
+  remote path. Older native histories recover omitted directory-root rows.
+  All 44 local/SSH lifecycle checks pass. Full run `run-hsdor14t` found an
+  empty-directory deletion-guard regression; the corrected guard passes 124
+  focused checks covering roots, timestamp failures, logging, copy retries and
+  the new preference-file actions. Full qualification of the correction remains
+  pending; the failed snapshot is retained. Host race checks pass.
 - **2026-10-27 Archive diagnostics**: `dumparchives` exports each loaded
   archive before scanning and continues synchronization. Local/SSH lifecycle
   checks cover empty/history exports, per-host state, overrides, connection-only

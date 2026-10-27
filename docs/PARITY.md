@@ -29,6 +29,17 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Directory-root qualification in progress — 2026-10-27
+
+All 44 `TestDirectoryRootLifecycle` local/SSH executable checks pass. The first
+full snapshot, `run-hsdor14t`, exposed a deletion-guard regression: an unchanged
+empty directory's own archive row was counted as former contents. This blocked
+normal copies and retry paths. The guard now ignores that row while retaining
+protection when the root itself is absent. All 124 focused root, timestamp,
+logging, resume and preference-file checks pass after the correction, as do
+native race checks. The failed full report and its 208-file fingerprint remain
+intact; they do not qualify the correction. A new full run is required.
+
 ## Archive diagnostics — 2026-10-27
 
 Full comparison: **1,487 passing / 0 failing checks**, zero skips/incomplete,
