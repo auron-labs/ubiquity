@@ -141,9 +141,9 @@ Counts measure checks, not completed features or universal compatibility.
 
 ## 5. Complete move optimization
 
-- [ ] Group the local/SSH move failures by source behavior and shared cause;
+- [x] Group the local/SSH move failures by source behavior and shared cause;
   do not treat 42 failing checks as 42 unrelated implementations.
-- [ ] Trace move recognition, reconciliation, propagation, and archive identity
+- [x] Trace move recognition, reconciliation, propagation, and archive identity
   through the existing architecture before changing them.
 - [ ] Implement the missing behavior while retaining conflict handling,
   concurrent-change checks, and safe fallback when a move is unavailable.

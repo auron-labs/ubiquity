@@ -29,6 +29,30 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Move characterization — 2026-10-27
+
+The remaining 42 failures are 21 variants in each local/SSH lane, sharing
+missing move grouping and native rename propagation. The non-rename control
+passes in both lanes. Sources `moves.ml:144-445`, `transport.ml:115-276`,
+`files.ml:781-934`, `recon.ml:30-65,820-835` and
+`uicommon.ml:221-292,362-425` define C-MOVE-1 through C-MOVE-5 above.
+
+Four cases cover propagating/reverting moved-out/moved-in rows. Overwriting
+targets and conflict anchoring determine the retained row and whether a
+native rename is possible. Reverted overwrites and changed move sources
+instead use ordered copy/delete subactions within one decision. Recognition
+precedes overrides; unknown/pseudo/empty/symlink candidates do not imply file
+moves. Native success must preserve identity, then relocate common archive
+history before applying root properties. Changed directory-child properties
+are intentionally left for the next sync. EXDEV alone selects rename fallback.
+
+Go tracing found flat scan/update maps, archive-backed prior metadata,
+reconciliation overrides already isolated at the end of `Reconcile`, existing
+local/SSH `Target.Rename`, snapshot verification and `CommitReplacement`
+rollback, per-action archive transactions, and native-move audit expectations.
+Implementation remains pending; no new passing behavior is claimed by this
+characterization. The last qualified full report remains `run-udj5r431`.
+
 ## Diagnostics and measured phase timers — 2026-10-27
 
 Full comparison: **1,135 passing / 42 failing leaf checks**, zero skips or

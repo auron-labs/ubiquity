@@ -468,6 +468,62 @@ recon.ml:783-790)
 unresolved conflicts are skipped, not propagated. (transport.ml
 dispatch)
 
+Experimental-move rules below are characterized requirements; implementation
+and qualification remain pending the move slice.
+
+**C-MOVE-1** (P1) With `moves-experimental=false`, leave normal reconciliation
+unchanged. When enabled, pair creates and deletes within each replica before
+force/prefer/partial overrides. Candidate files must be newly created,
+nonempty and genuinely fingerprinted; deleted files use their previous real
+fingerprint. Candidate directories must be newly created and nonempty; match
+recursive child names/content against the deleted directory's archive.
+Ignore property differences when matching directory contents. Symlinks,
+empty creations, modified entities and implicit deletions hidden by a type
+replacement are not independent candidates (`moves.ml:350-445`).
+
+**C-MOVE-2** (P1) Prefer equal inode stamps for files. Otherwise rank exact
+mtime equality plus same parent, exact mtime plus same basename, same parent,
+same basename, exact mtime, then any content match. Choose greedily from
+remaining candidates; do not retry a pair rejected for conflicts. Stop move
+matching after the source's 15-second safety limit (`moves.ml:212-346`).
+
+**C-MOVE-3** (P1) Embed the other row inside `MovedOut`/`MovedIn`, hiding it
+from the top-level plan. Keep the old path unless the new path overwrites
+another entity; keep a conflicting path when only one conflicts. Neither
+two conflicting rows nor merge rows form a move. Apply overrides afterward
+to the retained path; timestamp choices use the new contents of `MovedOut`.
+Preserve both physical path spellings, accumulated errors, transfer estimates,
+and source UI `renamed`/`rnmd dir` labels with new/previous-name annotations
+(`moves.ml:144-208`, `recon.ml:30-65,820-835`, `uicommon.ml:221-292,362-425`).
+
+**C-MOVE-4** (P0) Native destination renames use these four cases
+(`transport.ml:168-276`):
+
+| Selected source | Selected destination | Native action in destination |
+| --- | --- | --- |
+| `MovedOut` | unchanged/props-only old entity | old name → paired new name |
+| unchanged/props-only old entity | `MovedOut`, paired source absent | paired new name → old name |
+| `MovedIn`, paired destination unchanged/props-only | any target | paired old name → new name |
+| absent | `MovedIn`, paired source unchanged/props-only | new name → paired old name |
+
+Other cases execute the source's ordered copy/delete subactions as one UI
+decision. Stop at the first failed subaction, retaining successful archive
+updates. Only cross-device `EXDEV` from an attempted rename selects this
+fallback; other failures remain failures. Preserve overwrite/conflict backups,
+concurrent-change checks and inode identity when a native rename succeeds.
+Audit successful native moves separately from copy/delete fallbacks.
+
+**C-MOVE-5** (P0) Validate the approved source/target snapshots before a
+destructive rename and use the existing safe replacement/rollback machinery.
+Do not advance history before filesystem success. After success, move the
+previous common archive subtree to the new path (or remove the reverted
+new path), preserving replica orientation, then apply root properties.
+Root-property failure must not discard the completed rename's history.
+Directory moves update only root properties: retain old child-property history
+so differing child properties propagate on the next sync
+(`files.ml:781-934`). Targets: `core/types.go`, `recon/recon.go`, move helpers,
+`session/session.go`, `prop/replace.go`, `replica` error transport, `state`.
+
 ## 4. Propagation
 
 **C-PROP-1** (P0) Copy: data goes to a temp file
