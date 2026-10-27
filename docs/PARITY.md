@@ -29,6 +29,26 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Connection-only diagnostics — 2026-10-27
+
+Full comparison: **1,450 passing / 0 failing checks**, zero skips/incomplete,
+runner/container exit 0 (`parity-results/run-563pzgg5/`). The 13 new comparisons
+exercise local/SSH connection-only runs, alias/boolean precedence, quiet modes,
+preference/SSH failures and inactive socket listeners. Connection-only runs
+neither create archive state nor propagate changes; later ordinary runs retain
+deletion history. Repeat scheduling and scan-only mountpoint checks are bypassed.
+Source does not calculate/show archive hashes before this early exit.
+
+Native unit checks preserve archive bytes and target contents. Host race tests,
+build, vet, six Python report tests and diff checks pass. Image
+`sha256:cf6d6e39e2fdcb3a22ed3ad19b59d40c43476750aa5c4e38b27f26824079e3b7`
+matched all 194 execution files; source digest
+`033ac9c93cb2534ee21fad6cf5af0a308bbf790398a3651a022ff974c96d3c43`
+and host runner hash are in `source-fingerprint.json`. The overall budget is
+25 minutes in both local and Docker runners, giving margin after the preceding
+1,437-check run took 1,151 seconds. Each CLI command still has a 30-second
+deadline. Subsequent preference-documentation work is outside this snapshot.
+
 ## Help, option syntax and native documentation — 2026-10-27
 
 Full comparison: **1,437 passing / 0 failing checks**, zero skips/incomplete,

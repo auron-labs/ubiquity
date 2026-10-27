@@ -338,6 +338,19 @@ the generic clock prefix. Timing messages never enter the action log
 own execution. Targets: `trace/diagnostics.go`, `session/diagnostics.go`,
 `session/session.go`, `prop/prop.go`, `prop/resume.go`.
 
+**C-CLI-22** (P1) `testserver` (alias `testServer`) connects and validates
+preferences, then exits before opening archives, checking scan mountpoints,
+collecting updates or propagating changes. Its boolean's last value wins:
+`false` restores normal synchronization. Connection failures and malformed
+root aliases still fail initialization. Terse, silent and contactquietly
+suppress connection status. SSH success reports the sorted canonical root
+identities. `showarchive` does not print archive hashes in this mode because
+archive loading has not occurred. Repeat scheduling, including invalid repeat
+values, is bypassed (`uitext.ml:1699-1714`, `uicommon.ml:941-990`). Existing
+history remains unchanged, and a later ordinary run retains deletion history.
+`listen` is inactive during ordinary local/SSH synchronization; it only applies
+to excluded socket server mode (`main.ml:266-277`).
+
 ## 2. Update detection (scan)
 
 **C-DET-1** (P0) The archive stores per path: file → {props, fingerprint,

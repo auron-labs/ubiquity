@@ -16,6 +16,15 @@
 
 ## In progress
 
+- **2026-10-27 Connection-only diagnostics**: `testserver` connects and
+  validates preferences without loading archives, scanning or copying files.
+  Alias/false precedence, quiet modes, failed SSH, restart history and repeat
+  bypass are exercised. Socket-only `listen` remains inactive during ordinary
+  sync. All 13 new comparisons pass; full comparison: **1,450 passing /
+  0 failing checks**, zero skips/incomplete (`parity-results/run-563pzgg5/`).
+  Host race tests, build, vet, six Python tests and diff checks pass. All 194
+  execution files matched the image. The suite now permits 25 minutes overall
+  after the preceding run used 1,151 seconds; CLI commands still have 30 seconds.
 - **2026-10-27 Help and native manual**: help now prints documented options
   on stdout, stops parsing immediately and exits 2. Argument diagnostics
   preserve their original spelling and stream. GNU double-dash forms, bare
