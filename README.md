@@ -110,6 +110,10 @@ All Unison preference spellings work as single-dash flags
 Removed prefs error out; aliases are accepted. See `docs/CONTRACTS.md`
 for the `.prf` → Pkl mapping and intentional differences.
 
+A run using the default profile creates `default.pkl` if it is absent, with
+private permissions and a local schema file. Keep that schema beside the
+profile when copying it. Command-line options are not saved into the profile.
+
 In the text UI, `I`, `N`, and `E` permanently ignore the current path, basename,
 or extension. Rules are saved in the profile's managed `interactiveIgnore`
 listing, preserving existing `ignore` expressions. Remove entries from that

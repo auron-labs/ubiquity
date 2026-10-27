@@ -76,6 +76,18 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 		fat = &value
 	}
 	path := ProfilePath(stateDir, profile)
+	if _, err := os.Stat(path); os.IsNotExist(err) && profile == "default" {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return nil, fmt.Errorf("creating default profile: %w", err)
+		}
+		schema, err := profileSchema(filepath.Dir(path))
+		if err != nil {
+			return nil, fmt.Errorf("creating default profile: %w", err)
+		}
+		if err := createProfileFile(path, []byte("amends "+strconv.Quote(schema)+"\n")); err != nil && !os.IsExist(err) {
+			return nil, fmt.Errorf("creating default profile: %w", err)
+		}
+	}
 	if _, err := os.Stat(path); err == nil {
 		evaluator, err := pkl.NewEvaluator(ctx, pkl.PreconfiguredOptions, profileEvaluatorOptions)
 		if err != nil {
@@ -96,12 +108,7 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 		if profile != "default" {
 			return nil, &ProfileNotFoundError{Profile: profile, Path: path}
 		}
-		p := DefaultProfile()
-		if fat != nil && *fat {
-			p.Perms, p.Dontchmod, p.Ignoreinodenumbers = 0, true, true
-			p.Ignorecase, p.Links = "true", "false"
-		}
-		prof = &p
+		return nil, fmt.Errorf("loading profile %s: %w", path, err)
 	}
 	if err := ApplyCLI(prof, cli); err != nil {
 		return nil, err
