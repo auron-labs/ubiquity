@@ -15,6 +15,7 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/version"
 	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
@@ -64,70 +65,36 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// splitShellWords splits s on unquoted whitespace, honoring shell
-// quoting: 'literal', "literal with \" and \\ escapes", and \x escapes.
-// Upstream runs the ssh command line through a shell, so sshargs like
-// `-o "ProxyCommand nc -x %h %p"` must tokenize the same way here even
-// though we exec ssh directly.
-func splitShellWords(s string) ([]string, error) {
+// splitSSHArgs matches Util.splitIntoWords s ' ': only spaces separate
+// arguments, backslash escapes any following byte, and quotes are literal.
+// A final backslash is discarded, including when it forms an empty argument.
+func splitSSHArgs(s string) []string {
 	var out []string
 	var cur strings.Builder
-	open := false // cur holds a (possibly empty) word
-	i := 0
-	for i < len(s) {
-		c := s[i]
-		switch {
-		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+	open := false
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case ' ':
 			if open {
 				out = append(out, cur.String())
 				cur.Reset()
 				open = false
 			}
+		case '\\':
+			open = true
 			i++
-		case c == '\\':
-			i++
-			if i >= len(s) {
-				return nil, fmt.Errorf("sshargs: trailing backslash")
+			if i < len(s) {
+				cur.WriteByte(s[i])
 			}
+		default:
 			cur.WriteByte(s[i])
 			open = true
-			i++
-		case c == '\'':
-			i++
-			for i < len(s) && s[i] != '\'' {
-				cur.WriteByte(s[i])
-				i++
-			}
-			if i >= len(s) {
-				return nil, fmt.Errorf("sshargs: unterminated single quote")
-			}
-			i++
-			open = true
-		case c == '"':
-			i++
-			for i < len(s) && s[i] != '"' {
-				if s[i] == '\\' && i+1 < len(s) &&
-					(s[i+1] == '"' || s[i+1] == '\\' || s[i+1] == '$' || s[i+1] == '`') {
-					i++
-				}
-				cur.WriteByte(s[i])
-				i++
-			}
-			if i >= len(s) {
-				return nil, fmt.Errorf("sshargs: unterminated double quote")
-			}
-			i++
-			open = true
-		default:
-			cur.WriteByte(c)
-			open = true
-			i++
 		}
 	}
 	if open {
 		out = append(out, cur.String())
 	}
-	return out, nil
+	return out
 }
 
 // dialSSH spawns `ssh -e none [-l user] [-p port] <sshargs...> host
@@ -146,9 +113,11 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 			return nil, fmt.Errorf("servercmd: cannot resolve own executable: %w", err)
 		}
 	}
-	// servercmd names the remote executable (reference semantics); the
-	// server flag is appended here. addversionno is a documented no-op:
-	// the protocol version is negotiated by ping, not by exe name.
+	if o.AddVersionNo {
+		exe += "-" + version.Major()
+	}
+	// The executable suffix identifies the application release; ping still
+	// validates the independently versioned wire protocol.
 	remoteCmd := shellQuote(exe) + " -server"
 
 	var argv []string
@@ -159,11 +128,7 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 	if r.Port != "" {
 		argv = append(argv, "-p", r.Port)
 	}
-	extra, err := splitShellWords(o.SSHArgs)
-	if err != nil {
-		return nil, err
-	}
-	argv = append(argv, extra...)
+	argv = append(argv, splitSSHArgs(o.SSHArgs)...)
 	argv = append(argv, r.Host, remoteCmd)
 
 	if os.Getenv("UNISON_DEBUG_SSH") != "" {

@@ -13,9 +13,11 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/aaronflorey/unison-rs/internal/version"
 )
 
-const Version = "Unison 0.1.0 (Go)"
+const Version = "Unison " + version.Full + " (Go)"
 
 type Config struct {
 	Enabled       bool
