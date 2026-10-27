@@ -92,6 +92,19 @@ func TestComparatorSensitivity(t *testing.T) {
 	}
 }
 
+func TestDecisionExtractionIgnoresTraceMessages(t *testing.T) {
+	var output strings.Builder
+	for _, prefix := range []string{"[copy]", "[12:34:56: copy]", "[server: copy]", "[12:34:56: server: copy]", "[BGN]"} {
+		output.WriteString(prefix + " copyRegFile(/a,f) -> (/b,f,modified on 2026-10-27 at  1:47:37  size 8         rw-r--r--)\n")
+	}
+	// Bracketed filenames in real status/arrow/path columns remain decisions.
+	output.WriteString("file ---->            [copy] payload\nchanged <-?-> changed    [BGN] payload\n")
+	want := "----> [copy] payload|<-?-> [BGN] payload"
+	if got := strings.Join(decisions(output.String()), "|"); got != want {
+		t.Fatalf("decisions=%q want=%q", got, want)
+	}
+}
+
 func TestDecisionExtraction(t *testing.T) {
 	ref := "changed  ----> file      f  \n  a            : changed file\nnew dir  <----            d\n"
 	got := decisions(ref)

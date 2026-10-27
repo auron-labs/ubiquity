@@ -82,7 +82,7 @@ func run() int {
 	}
 	if err != nil {
 		if logger.Started() {
-			_ = logger.Only("Error: " + err.Error() + "\n")
+			_ = logger.File("Error: " + err.Error() + "\n")
 		}
 		fmt.Fprintln(os.Stderr, "unison:", err)
 		var nf *prefs.ProfileNotFoundError

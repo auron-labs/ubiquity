@@ -135,7 +135,8 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		return nil, err
 	}
 	if logger := trace.FromContext(ctx); logger != nil {
-		logger.Configure(trace.Config{Enabled: prof.Log, Filename: prof.Logfile, Silent: prof.Silent, Terse: prof.Terse || prof.Silent})
+		logger.Configure(trace.Config{Enabled: prof.Log, Filename: prof.Logfile, Silent: prof.Silent, Terse: prof.Terse || prof.Silent,
+			Debug: prof.Debug, DebugTimes: prof.Debugtimes, Timers: prof.Timers})
 	}
 	var roots []string
 	if r1 != "" {
@@ -347,7 +348,8 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 	if logger == nil {
 		logger = trace.New(s.StateDir, errw)
 		defer logger.Close()
-		logger.Configure(trace.Config{Enabled: s.Prof.Log, Filename: s.Prof.Logfile, Silent: s.Silent, Terse: s.Terse})
+		logger.Configure(trace.Config{Enabled: s.Prof.Log, Filename: s.Prof.Logfile, Silent: s.Silent, Terse: s.Terse,
+			Debug: s.Prof.Debug, DebugTimes: s.Prof.Debugtimes, Timers: s.Prof.Timers})
 		ctx = trace.WithLogger(ctx, logger)
 		if err := logger.Start([]string{s.R1.Raw, s.R2.Raw}); err != nil {
 			fmt.Fprintln(errw, err)
@@ -367,10 +369,10 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 				if ctx.Err() != nil {
 					status, reason = "interrupted", "by user request"
 				}
-				_ = logger.Only(fmt.Sprintf("\nSynchronization %s at %s %s\n\n", status, time.Now().Format("15:04:05"), reason))
+				_ = logger.File(fmt.Sprintf("\nSynchronization %s at %s %s\n\n", status, time.Now().Format("15:04:05"), reason))
 			}
 			if diagnostics.last != "" {
-				_ = logger.Only("Error: " + diagnostics.last)
+				_ = logger.File("Error: " + diagnostics.last)
 			}
 		}
 	}()
@@ -488,11 +490,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 	propOpts := *s.Prop
 	propOpts.Scan = opt
 	propOpts.Context, propOpts.Output = ctx, out
-	for _, module := range s.Prof.Debug {
-		if module == "copy" || module == "all" {
-			propOpts.DebugCopy = true
-		}
-	}
+	propOpts.DebugCopy = logger.DebugEnabled("copy")
 	propSettings := *s
 	propSettings.Prop = &propOpts
 	propSettings.mergeOutput = out
@@ -555,11 +553,14 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 	opt.TrackRoot = opt.TrackRoot || filePair
 	opt.AllowMissingRoot = filePair
 
+	finishScanTimer := logger.Timer("Collecting changes")
+	logger.Debugf("update", "findOnRoot %s\n", s.Root1)
 	snap1, errs1, err := t1.Tree(s.Subpaths, opt)
 	if err != nil {
 		fmt.Fprintln(errw, err)
 		return core.ExitFatal
 	}
+	logger.Debugf("update", "findOnRoot %s\n", s.Root2)
 	snap2, errs2, err := t2.Tree(s.Subpaths, opt)
 	if err != nil {
 		fmt.Fprintln(errw, err)
@@ -575,13 +576,18 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 	o2.Fingerprint = t2.Fingerprint
 	det1 := scan.Detect(t1.Abs(""), s.Subpaths, snap1, errs1, arch1, s.Fastcheck, scanStart, &o1, s.PS)
 	det2 := scan.Detect(t2.Abs(""), s.Subpaths, snap2, errs2, arch2, s.Fastcheck, scanStart, &o2, s.PS)
+	traceUpdates(logger, t1, det1)
+	traceUpdates(logger, t2, det2)
+	finishScanTimer()
 
 	reconOptions := *s.Recon
 	reconOptions.Snapshot1, reconOptions.Snapshot2 = snap1, snap2
 	if !s.Silent {
 		fmt.Fprintln(out, "Reconciling changes")
 	}
+	logger.Debugf("recon", "reconcileAll\n")
 	out_ := recon.Reconcile(det1.Updates, det2.Updates, &reconOptions)
+	logger.Debugf("recon", "reconcile: %d results, %d equal versions\n", len(out_.Items), len(out_.Equal))
 	items := out_.Items
 	ordering := newSortOrder(s, det1, det2, arch1, arch2)
 	ordering.sort(items, true)
@@ -745,7 +751,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 
 	// Propagate.
 	if message := plannedLog(s, items, t1, t2); message != "" {
-		if err := logger.Only(message); err != nil {
+		if err := logger.File(message); err != nil {
 			fmt.Fprintln(errw, err)
 			return core.ExitFatal
 		}
@@ -763,7 +769,9 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 		}
 	}
 	transportStart := time.Now()
+	finishTransportTimer := func() {}
 	if updates > 0 {
+		finishTransportTimer = logger.Timer("Transmitting all files")
 		if err := logger.Verbose(transportMessage(s, transportStart, true, 0)); err != nil {
 			fmt.Fprintln(errw, err)
 			return core.ExitFatal
@@ -817,6 +825,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 			return core.ExitFatal
 		}
 		transportActive = false
+		finishTransportTimer()
 	}
 
 	// Final archive checkpoint after propagation.
@@ -848,7 +857,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 			fmt.Fprint(out, message)
 		}
 		if transferred+skipped+failed > 0 {
-			if err := logger.Only(message); err != nil {
+			if err := logger.File(message); err != nil {
 				fmt.Fprintln(errw, err)
 				return core.ExitFatal
 			}

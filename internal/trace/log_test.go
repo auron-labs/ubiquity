@@ -30,7 +30,7 @@ func TestChannelsAndAppend(t *testing.T) {
 	if err := l.Verbose("verbose\n"); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.Write("\x1b[31mred\x1b[0m\n", true, false, true); err != nil {
+	if err := l.Color("\x1b[31mred\x1b[0m\n"); err != nil {
 		t.Fatal(err)
 	}
 	if got := console.String(); got != "visible\n\x1b[31mred\x1b[0m\n" {

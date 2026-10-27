@@ -19,6 +19,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
 // Options are the resolved preferences propagation depends on.
@@ -209,6 +210,9 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 	expected := srcInfo.Fp
 	if expected == core.ZeroFp {
 		return nil, fmt.Errorf("missing detected source fingerprint: %s", srcAbs)
+	}
+	if logger := trace.FromContext(o.Context); logger != nil {
+		logger.Debugf("copy", "Copying %s to %s (%d bytes)\n", srcAbs, dstAbs, srcInfo.Desc.Size)
 	}
 	var tmp string
 	ok := false
