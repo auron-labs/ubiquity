@@ -393,6 +393,27 @@ Targets: `replica/canonical_root.go`, `session/root_history.go`, `session.go`.
 Executable evidence: `TestDirectoryRootLifecycle`; native regressions also
 cover legacy histories and retrying from empty-root history.
 
+**C-CLI-26** (P1) CLI `source` and `include` apply Source-style preference
+fragments at their original argument positions (`ubase/prefs.ml:369-524`).
+`source` reads the exact filename under `UNISON`; `include` tries that filename
+before appending `.prf`. Nested directives use the same state directory,
+including `source?`/`include?` for optional opens. Directive filenames support
+backslash escapes for spaces. BOM, CRLF, blank/comment lines and surrounding
+ASCII whitespace follow the Source parser. Assignment values retain literal
+quotes, `#` and additional `=` characters. Unknown and CLI-only assignments,
+malformed lines and required-file failures stop initialization with exit 3.
+Booleans and integers are validated; profile tri-state values follow Source's
+`yes|true`, `default|auto`, or false fallback. Native cyclic includes fail with
+a diagnostic rather than recurring indefinitely.
+Scalars use the last value; lists append in file/argument order after the Pkl
+profile's lists. Unrelated Pkl settings remain intact, and final `fat` overrides
+are available before evaluating derived defaults. Named-profile validation and
+ordinary default-profile creation precede file actions; early documentation and
+version commands bypass them. These CLI fragments do not replace native Pkl
+profiles or make Pkl files interchangeable with OCaml profiles.
+Targets: `cli/includes.go`, ordered CLI collection and profile loading.
+Executable checks: `TestPreferenceFileActions`, `TestPreferenceFileStartup`.
+
 ## 2. Update detection (scan)
 
 **C-DET-1** (P0) The archive stores per path: file → {props, fingerprint,

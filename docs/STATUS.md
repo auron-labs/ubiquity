@@ -16,6 +16,15 @@
 
 ## In progress
 
+- **2026-10-27 Preference-file actions**: `source`/`include` apply Source-style
+  fragments in argument order after the native Pkl profile. Nested/optional
+  directives, filename fallback, scalar/list precedence, validation, profile
+  creation and early exits are exercised by 44 executable checks. Full run
+  `run-1dbw477s`: **1,575 passing / 0 failing checks**, zero skips/incomplete,
+  runner exit 0. All 211 execution files match the image. This run also qualifies
+  the corrected directory-root guard from `9874040`. Host race tests, build,
+  vet and six Python tests pass. Later shared-fixture/selftest changes require
+  their own qualification.
 - **2026-10-27 Directory roots**: roots retain their own properties/history;
   missing roots are created or deleted through ordinary reconciliation and
   `confirmbigdel`. Physical canonicalization resolves symlinks before `..` and

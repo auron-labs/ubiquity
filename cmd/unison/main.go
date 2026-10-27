@@ -103,10 +103,11 @@ func run() int {
 	defer logger.Close()
 	ctx = trace.WithLogger(ctx, logger)
 	var s *session.Settings
+	prepareOverrides := func() error { return parsed.ExpandFiles(stateDir) }
 	if _, interactive := early["i"]; interactive && len(parsed.Positionals) == 0 {
-		s, err = session.LoadInteractive(ctx, stateDir, parsed.Overrides, os.Stdout)
+		s, err = session.LoadInteractive(ctx, stateDir, parsed.Overrides, os.Stdout, prepareOverrides)
 	} else {
-		s, err = session.Load(ctx, stateDir, parsed.Positionals, parsed.Overrides)
+		s, err = session.Load(ctx, stateDir, parsed.Positionals, parsed.Overrides, prepareOverrides)
 	}
 	if err != nil {
 		if logger.Started() {

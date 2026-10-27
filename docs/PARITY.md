@@ -29,7 +29,26 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
-## Directory-root qualification in progress — 2026-10-27
+## Preference-file actions and corrected directory roots — 2026-10-27
+
+Full comparison: **1,575 passing / 0 failing checks**, zero skips/incomplete,
+runner/container exit 0 (`parity-results/run-1dbw477s/`). All 44 new file-action
+checks pass locally/over SSH: nested and optional directives, exact-name and
+`.prf` fallback, argument-order precedence, ignored files from both Pkl and
+fragments, roots supplied by fragments, initialization failures, profile creation
+and early version bypass. Fragments retain Source preference syntax; native
+profiles remain Pkl. Unrelated profile settings are preserved.
+
+This run also qualifies the corrected root guard and all 44 directory-root
+lifecycle checks. The 14 failures in the previous root snapshot are resolved.
+Host race tests, build, vet and six Python tests pass. Image
+`sha256:08ae669bbe05a6f8cc0c79a63a47997bd4d9e5f522767cb31a76016d3ac5afd6`
+matched all 211 execution files; source digest
+`b9fd3cca53da2f8894ef6c0e5b701f83c4baffd64f9a1bf723fe460d464b0747`
+and runner hash are recorded in `source-fingerprint.json`. Later fixture sharing,
+selftest implementation and help descriptions are outside this snapshot.
+
+## Earlier directory-root regression — 2026-10-27
 
 All 44 `TestDirectoryRootLifecycle` local/SSH executable checks pass. The first
 full snapshot, `run-hsdor14t`, exposed a deletion-guard regression: an unchanged

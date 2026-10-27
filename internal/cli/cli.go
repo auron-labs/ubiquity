@@ -142,9 +142,10 @@ func (e *ArgError) Error() string { return e.Msg }
 
 // recValue collects values per flag for CliOverrides.
 type recValue struct {
-	name string
-	vals *[]string
-	tri  bool
+	name    string
+	vals    *[]string
+	tri     bool
+	ordered *[]preferenceValue
 }
 
 func (v recValue) Set(s string) error {
@@ -156,6 +157,9 @@ func (v recValue) Set(s string) error {
 		return &ArgError{fmt.Sprintf("wrong argument `%s'; option `%s' expects a boolean", s, v.name)}
 	}
 	*v.vals = append(*v.vals, s)
+	if v.ordered != nil {
+		*v.ordered = append(*v.ordered, preferenceValue{v.name, s})
+	}
 	return nil
 }
 func (v recValue) String() string   { return "" }
@@ -164,9 +168,10 @@ func (v recValue) IsBoolFlag() bool { return true } // bare -flag allowed
 
 // strValue for non-bool flags (value required).
 type strValue struct {
-	name string
-	vals *[]string
-	kind flagKind
+	name    string
+	vals    *[]string
+	kind    flagKind
+	ordered *[]preferenceValue
 }
 
 func (v strValue) Set(s string) error {
@@ -182,6 +187,9 @@ func (v strValue) Set(s string) error {
 		}
 	}
 	*v.vals = append(*v.vals, s)
+	if v.ordered != nil {
+		*v.ordered = append(*v.ordered, preferenceValue{v.name, s})
+	}
 	return nil
 }
 func (v strValue) String() string { return "" }
@@ -194,6 +202,7 @@ type Parsed struct {
 	Overrides   prefs.CliOverrides  // canonical pref name -> raw values
 	Positionals []string            // anonymous args (roots or profile)
 	Early       map[string][]string // -version/-doc/-server/... cli-only
+	ordered     []preferenceValue
 }
 
 var cliOnly = map[string]bool{
@@ -291,6 +300,7 @@ func Parse(argv []string) (*Parsed, error) {
 	fs.Usage = func() {}
 
 	vals := map[string]*[]string{}
+	var ordered []preferenceValue
 	order := []string{} // registration order for stable help
 	// Per-canonical-name value buckets; aliases write into the same bucket.
 	bucketFor := func(canon string) *[]string {
@@ -306,10 +316,10 @@ func Parse(argv []string) (*Parsed, error) {
 		bucket := bucketFor(sp.name)
 		switch sp.kind {
 		case kBool, kTri:
-			fs.Var(recValue{name: sp.name, vals: bucket, tri: sp.kind == kTri}, sp.name, "")
+			fs.Var(recValue{name: sp.name, vals: bucket, tri: sp.kind == kTri, ordered: &ordered}, sp.name, "")
 			fs.Lookup(sp.name).NoOptDefVal = "true"
 		default:
-			fs.Var(strValue{name: sp.name, vals: bucket, kind: sp.kind}, sp.name, "")
+			fs.Var(strValue{name: sp.name, vals: bucket, kind: sp.kind, ordered: &ordered}, sp.name, "")
 		}
 	}
 	for alias := range aliases {
@@ -321,10 +331,10 @@ func Parse(argv []string) (*Parsed, error) {
 			bucket := bucketFor(canon)
 			switch kind {
 			case kBool, kTri:
-				fs.Var(recValue{name: canon, vals: bucket, tri: kind == kTri}, alias, "")
+				fs.Var(recValue{name: canon, vals: bucket, tri: kind == kTri, ordered: &ordered}, alias, "")
 				fs.Lookup(alias).NoOptDefVal = "true"
 			default:
-				fs.Var(strValue{name: canon, vals: bucket, kind: kind}, alias, "")
+				fs.Var(strValue{name: canon, vals: bucket, kind: kind, ordered: &ordered}, alias, "")
 			}
 		}
 	}
@@ -366,6 +376,7 @@ func Parse(argv []string) (*Parsed, error) {
 		Overrides:   prefs.CliOverrides{},
 		Positionals: fs.Args(),
 		Early:       map[string][]string{},
+		ordered:     ordered,
 	}
 	for name, pv := range vals {
 		if len(*pv) == 0 {

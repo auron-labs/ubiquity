@@ -198,6 +198,14 @@ Counts measure checks, not completed features or universal compatibility.
   normal synchronization, boolean precedence and connection-only bypass.
   Verify local/SSH host locations, private atomic writes, aborted streams,
   read-only failures and recovery; document the native format and protocol.
+- [x] Reconcile directory roots and their properties, creation/deletion and
+  physical canonical paths locally/over SSH. Preserve guarded deletion,
+  legacy native history and copy retries; verify empty roots do not trigger
+  the guard and complete the full comparison after correcting regressions.
+- [x] Implement CLI `source`/`include` preference-file actions in argument
+  order, preserving native Pkl settings, list/scalar precedence and final FAT
+  defaults. Verify nested/optional directives, filename resolution, validation,
+  initialization and early exits through both executables and the full run.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.
