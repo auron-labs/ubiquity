@@ -114,6 +114,12 @@ A run using the default profile creates `default.pkl` if it is absent, with
 private permissions and a local schema file. Keep that schema beside the
 profile when copying it. Command-line options are not saved into the profile.
 
+`-servercmd` accepts remote command text, for example
+`-servercmd "env MY_VAR=value /usr/local/bin/unison-go"`. Quote a remote path
+containing spaces inside that text, such as
+`-servercmd "'/opt/My Unison/unison-go'"`. The remote shell interprets those
+quotes after Unison's space/backslash argument splitting.
+
 In the text UI, `I`, `N`, and `E` permanently ignore the current path, basename,
 or extension. Rules are saved in the profile's managed `interactiveIgnore`
 listing, preserving existing `ignore` expressions. Remove entries from that

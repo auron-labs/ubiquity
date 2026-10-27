@@ -118,18 +118,22 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 	}
 	// The executable suffix identifies the application release; ping still
 	// validates the independently versioned wire protocol.
-	remoteCmd := shellQuote(exe) + " -server"
+	remoteArgs := []string{shellQuote(exe) + " -server"}
+	if o.ServerCmd != "" {
+		// Source splits configured command text before handing it to SSH.
+		remoteArgs = splitSSHArgs(exe + " -server")
+	}
 
 	var argv []string
-	argv = append(argv, "-e", "none")
 	if r.User != "" {
 		argv = append(argv, "-l", r.User)
 	}
 	if r.Port != "" {
 		argv = append(argv, "-p", r.Port)
 	}
+	argv = append(argv, r.Host, "-e", "none")
 	argv = append(argv, splitSSHArgs(o.SSHArgs)...)
-	argv = append(argv, r.Host, remoteCmd)
+	argv = append(argv, remoteArgs...)
 
 	if os.Getenv("UNISON_DEBUG_SSH") != "" {
 		fmt.Fprintf(os.Stderr, "ssh argv: %s %q\n", sshcmd, argv)
