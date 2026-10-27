@@ -104,3 +104,38 @@ func TestArchiveLockCleanup(t *testing.T) {
 		})
 	}
 }
+
+func TestArchiveLockSharedByLegacySymlink(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	a, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	alias := filepath.Join(filepath.Dir(path), "canonical.db")
+	if err := os.Symlink(filepath.Base(path), alias); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(alias)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if err := a.Tx(context.Background(), func(*sql.Tx) error {
+		if err := b.SetMeta("blocked", "value"); !IsLocked(err) {
+			t.Fatalf("alias bypassed checkpoint lock: %v", err)
+		}
+		if _, err := Open(alias); !IsLocked(err) {
+			t.Fatalf("alias bypassed startup lock: %v", err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SetMeta("released", "value"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(alias + ".lock"); !os.IsNotExist(err) {
+		t.Fatalf("alias created a second lock: %v", err)
+	}
+}

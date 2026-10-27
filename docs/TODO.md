@@ -15,9 +15,9 @@ matching selectors, terminal job control, archive identity preferences and
 permanent ignores, action logging, SSH launch preferences, diagnostics, native
 moves, default-profile persistence, remote command text and Source pattern
 grammar, native diagnostics, directory roots and preference-file actions, the
-latest completed full run has **1,610 passing / 0 failing checks**
-(`parity-results/run-esumcy5d/`). Ownership and private-option changes have
-focused passing evidence; their complete runs and final audit gates remain open.
+latest completed full run has **1,634 passing / 0 failing checks**
+(`parity-results/run-lhudgfgx/`). Private-option and physical archive-lock
+changes have focused passing evidence; complete final qualification remains open.
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -111,7 +111,7 @@ Counts measure checks, not completed features or universal compatibility.
   `TestTerminalProfileKeyAndLabel` through real PTYs, with immediate keys,
   assignment/validation, fallback, shared input, filename lookup and correct
   positional/profile/CLI-root accumulation. Default-profile file creation
-  remains an explicit D-1 persistence question for the scope audit.
+  is separately implemented and qualified in §6.
 - [x] Implement sorting preferences and proceed-menu sorting using source
   priority, transfer-size estimates and temporary defaults. Preserve startup
   ordering before overrides and menu ordering after current choices. Verify
@@ -224,6 +224,8 @@ Counts measure checks, not completed features or universal compatibility.
   lock before data changes; document centralized-history consequences.
 - [x] Reject Source-private negotiation preferences and invented compatibility
   names at the public CLI, with reference/port startup comparisons.
+- [x] Share archive locks across canonical/legacy symlinks to the same
+  physical database; verify contention and local/SSH stale-lock recovery.
 - [x] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.
@@ -245,14 +247,14 @@ Counts measure checks, not completed features or universal compatibility.
 
 ## 7. Verify and record the final state
 
-- [ ] Format changed Go files with `gofmt` and run `git diff --check`.
-- [ ] Run `go build ./cmd/unison`,
+- [x] Format changed Go files with `gofmt` and run `git diff --check`.
+- [x] Run `go build ./cmd/unison`,
   `go test -race ./internal/... ./cmd/...`, `go vet ./...`, and
   `python3 -m unittest discover -s scripts -p 'test_*.py'`.
 - [ ] Run `python3 scripts/parity.py` after the final relevant change. Confirm
   every required check ran and passed, including comparator sensitivity and
   the real CLI local/SSH workflows. Record unresolved failures as unfinished.
-- [ ] When qualifying Watchman-rs, run
+- [x] Not applicable: Watchman-rs was not requested. When qualifying it, run
   `python3 scripts/parity.py --watchman-src /path/to/watchman-rs` against a
   recorded source revision and require all three integration cases. A default
   run does not establish optional Watchman-rs coverage.

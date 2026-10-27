@@ -108,7 +108,11 @@ CREATE INDEX IF NOT EXISTS ops_ts ON ops(ts);
 // Open opens (or creates) the archive DB at path.
 func Open(path string, ignoreLocks ...bool) (*Archive, error) {
 	ignore := len(ignoreLocks) > 0 && ignoreLocks[0]
-	unlock, err := acquireArchiveLock(path, ignore)
+	lockTarget, err := archiveLockTarget(path)
+	if err != nil {
+		return nil, err
+	}
+	unlock, err := acquireArchiveLock(lockTarget, ignore)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +125,7 @@ func Open(path string, ignoreLocks ...bool) (*Archive, error) {
 		db.Close()
 		return nil, fmt.Errorf("archive schema: %w", err)
 	}
-	a := &Archive{db: db, path: path, ignoreLocks: ignore, opening: true}
+	a := &Archive{db: db, path: lockTarget, ignoreLocks: ignore, opening: true}
 	var v string
 	err = db.QueryRow(`SELECT value FROM meta WHERE key='schema_version'`).Scan(&v)
 	if err == sql.ErrNoRows {

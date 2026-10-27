@@ -1,5 +1,16 @@
 # Status
 
+Physical archive-lock follow-up: canonical/legacy symlinks now use the resolved
+database's lock, preventing aliases from bypassing held/stale markers. All 68
+focused lock and identity checks pass; both new local/SSH alias refusals fail
+against the earlier binary. The first focused rerun exposed an independent
+reference fixture bug: the first printed archive could belong to the remote
+host. It now selects the client's explicit root identity before writing the
+client lock. Host race, build and vet checks pass. Ownership full run
+`run-lhudgfgx` completes with **1,634 passing, zero failures/skips/incomplete**,
+runner exit 0; all 232 inputs match committed snapshot `55186b0` and its frozen
+Docker image. Final qualification must include the later physical-lock change.
+
 Public CLI audit follow-up: removed private negotiated preferences and
 nonexistent compatibility option names. All 62 focused private-option and
 manual-topic leaf checks pass without failures/skips/incomplete checks,
@@ -524,18 +535,18 @@ full run and the ownership/audit work are still required before final push.
 
 ## Blockers
 
-- Full replacement cannot be declared complete: documented differences in
-  CONTRACTS §8 still await user sign-off; source-surface inventory closure
-  and all required behavioral checks remain outstanding. No infrastructure
-  blocker prevented live Linux/SSH reference comparisons in this session.
+- No infrastructure blocker prevents the required Linux/SSH checks. Final
+  complete execution and source/evidence verification remain required before
+  push. CONTRACTS §8 and SCOPE-AUDIT record pending adoption choices separately;
+  those choices do not block the authorized independent work.
 
 ## Next task
 
-Implement the four native-move propagation/reversion cases (34 failing
-checks), with typed EXDEV fallback, snapshot checks, backups, preserved identity
-and common-history relocation before root properties. Preserve child-property
-history for the next sync. Then finish the public-surface/scope audit and
-final local verification gates before the authorized push.
+Complete the full run including physical archive aliases, verify its frozen
+inputs against the final committed source, record final local evidence and
+perform the authorized push. Native moves and public-surface implementation
+are complete for the recorded scope; their earlier failing reports remain
+historical evidence.
 
 ## Environment notes
 
