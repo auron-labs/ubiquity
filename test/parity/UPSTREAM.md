@@ -28,6 +28,7 @@ combinations. Its compiler matrix belongs to the OCaml implementation.
 | Upstream case or method | Test here | Observable checks |
 | --- | --- | --- |
 | `make test` / built-in suite | `TestReferenceSelftest`, `TestReferenceSSHSelftest` | Upstream's real suite passes locally and over SSH |
+| Native `-selftest` | `TestNativeSelftest`, `TestSelftestStartup` | Shared propagation/backup/link/unsafe-fastcheck/move/RPC fixtures run without profile/Pkl evaluation; startup precedence, false behavior and refusal guards are compared with Source; progress/corpus are native |
 | Propagation 1.1–1.5 | `TestUpstreamScenarios/propagation-threads-*` | Bidirectional tree union at thread limits 0, 1, 5, 6, 7 |
 | Atomic directories 1 and 2 | `atomic-directories-*` | Whole-directory selection using deterministic directory times; conflicting children remain separate |
 | Backups 1–4, 2a | `backups-1-*` through `backups-4-*`, `backups-2a-*` | Delete/recreate, remote backup location, current-version backup, exclusion of backup files from sync |

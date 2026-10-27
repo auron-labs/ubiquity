@@ -18,6 +18,15 @@ type BackupOptions struct {
 	Max                                 int
 }
 
+func (l *Local) CentralBackupDirectory(o BackupOptions) (string, error) {
+	o.Location = "central"
+	dir, _, err := backupLocation("", "", o)
+	if err != nil {
+		return "", err
+	}
+	return CanonicalRootPath(dir)
+}
+
 // Backup copies an approved object without removing the live destination.
 // The caller must verify it again before performing a destructive operation.
 func (l *Local) Backup(root, path, abs string, o BackupOptions) error {

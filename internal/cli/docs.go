@@ -140,9 +140,9 @@ func Help(w io.Writer) {
 		"ui": "Select text UI; graphical UI is unavailable.", "server": "Serve the Go protocol on standard input/output.",
 		"socket": "Unavailable: use SSH roots.", "listen": "Listener address for socket mode; inactive without socket mode.",
 		"i": "Choose a native profile interactively.", "help": "Print options and exit 2.",
-		"selftest": "Internal test mode; implementation pending.", "testserver": "Connect and validate preferences, then exit without scanning or syncing.",
-		"dumparchives": "Export loaded native history to private per-root dump files before scanning.", "source": "File preference inclusion; implementation pending.",
-		"include": "Profile preference inclusion; implementation pending.", "prefsman": "Emit native mdoc preference documentation (short or full).",
+		"selftest": "Run native internal tests; clears roots and backups whose names contain 'test'.", "testserver": "Connect and validate preferences, then exit without scanning or syncing.",
+		"dumparchives": "Export loaded native history to private per-root dump files before scanning.", "source": "Apply a Source-style preference fragment from the state directory.",
+		"include": "Apply a Source-style fragment, trying the filename then its .prf suffix.", "prefsman": "Emit native mdoc preference documentation (short or full).",
 		"prefsdocs": "Emit native TeX preference documentation on stderr and exit.",
 	} {
 		docs[name] = text

@@ -16,6 +16,16 @@
 
 ## In progress
 
+- **2026-10-27 Native selftest**: `selftest` presence bypasses profiles/Pkl;
+  false performs ordinary sync, while true runs the shared propagation,
+  backup, link, unsafe-fastcheck, move and SSH RPC fixtures. Test-name guards
+  precede fixture changes. In-place fixture edits preserve inode/mode; assertions
+  cover contents, backups, metadata, operation counts and move identity. All 21
+  executable checks pass. Full run `run-b9vi8ma8`: **1,596 passing / 0 failing
+  checks**, zero skips/incomplete, runner exit 0; all 221 execution files match
+  the image. Host build, race tests, vet and six Python tests pass. Protocol
+  0.10.0 requires matching peers. The remaining consumer audit identified
+  retry, numeric owner/group mapping and archive-lock behavior for investigation.
 - **2026-10-27 Preference-file actions**: `source`/`include` apply Source-style
   fragments in argument order after the native Pkl profile. Nested/optional
   directives, filename fallback, scalar/list precedence, validation, profile

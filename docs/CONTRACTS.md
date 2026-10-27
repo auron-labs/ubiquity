@@ -248,7 +248,7 @@ Go migration, not OCaml archive interchange.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
 replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
-current protocol 0.9.0 also requires matching Source pattern semantics and structured
+current protocol 0.10.0 also requires matching Source pattern semantics and structured
 cross-device rename errors.
 Older peers fail negotiation.
 
@@ -413,6 +413,30 @@ version commands bypass them. These CLI fragments do not replace native Pkl
 profiles or make Pkl files interchangeable with OCaml profiles.
 Targets: `cli/includes.go`, ordered CLI collection and profile loading.
 Executable checks: `TestPreferenceFileActions`, `TestPreferenceFileStartup`.
+
+**C-CLI-27** (P1) Presence of `selftest`, including false, skips profile
+loading/creation and Pkl evaluation. Named profiles must still exist. The last
+boolean controls whether to run tests; false performs ordinary synchronization.
+True installs temporary roots when none are supplied and a temporary default
+backup directory. `testserver` takes priority over test execution
+(`uicommon.ml:1021-1072`, `uitext.ml:1709-1720`).
+Before clearing fixture data, require `test` in both raw root strings and the
+resolved central backup directories. The native command checks both hosts'
+backup directories; Source checks the client's directory (`test.ml:270-285`).
+Guard failures exit 3 without starting the fixtures. The native suite reuses the
+adapted propagation, backup, link, unsafe-fastcheck and move cases in
+`internal/testcases`, adding RPC cases for SSH. It asserts independent contents,
+backup versions, tree properties, operation counts and preserved move identities;
+failures exit 3 and success prints `Success :-)` and exits 0. Its case list and
+progress text are native, not the OCaml suite's exact output. Fixture writes
+retain inodes/permissions to exercise update detection. Private case histories
+and automatically generated test directories are cleaned on exit; supplied test roots
+and backup directories retain the suite's resulting contents.
+Protocol 0.10.0 adds host backup-directory resolution and bounded in-place test
+fixture streams. Ordinary propagation retains staged, verified replacements.
+Targets: `session/selftest.go`, profile loading and CLI startup. Executable
+checks: `TestNativeSelftest`, `TestSelftestStartup`; native regressions check
+refusal, incorrect-result detection, inode retention and malformed-frame recovery.
 
 ## 2. Update detection (scan)
 
@@ -721,7 +745,7 @@ Attribute names and values are binary-safe, including empty values.
 - The port stores deterministic selected attribute sets introduced in SQLite
   schema 2. Current schema 3 also records pseudo-fingerprint provenance;
   schema-1/2 upgrades are transactional and retain existing entries and xattrs.
-  SSH protocol 0.9.0 carries these
+  SSH protocol 0.10.0 carries these
   values and their selection policy; older peers fail negotiation.
 
 The pinned Linux build's separate `acl` interface reports native ACLs
@@ -769,7 +793,7 @@ represent a valid expression or when line anchors have Source-specific behavior.
 `BelowPath` descendants include newline bytes. Rules remain fixed and matching
 caches are synchronized for local/SSH consumers
 (`ubase/rx.ml:95-145,196-315,610-716`).
-Protocol 0.9.0 rejects peers with the previous scan/matching semantics.
+Protocol 0.10.0 rejects peers with the previous scan/matching semantics.
 
 **C-PAT-4** (P1) On Linux, case-sensitive names compare as bytes.
 With `ignorecase=true`, `unicode` defaults to true and uses the normalization
@@ -789,7 +813,7 @@ The Go tables are generated from hash-pinned upstream sources with
 `python3 scripts/generate_unicode.py | gofmt`; normal runtime use needs
 neither the reference checkout nor OCaml. The port's SSH protocol preserves
 arbitrary POSIX filename and symlink-target bytes using escaped strings,
-including its reserved prefix. Protocol version 0.9.0 requires matching
+including its reserved prefix. Protocol version 0.10.0 requires matching
 client/server versions before synchronization.
 
 ## 7. Transfers / remote (later slices)
@@ -985,6 +1009,17 @@ the file and load user edits. Existing profiles are not replaced. Creation
 failure is fatal; explicitly naming a missing `default` profile still exits 1
 without creating it (`uicommon.ml:1021-1040,1205-1210`). Local/SSH CLI tests
 and Pkl persistence regressions exercise this behavior.
+
+CLI `source`/`include` remain available for Source-style preference fragments
+(C-CLI-26), including nested directives. Ordinary named/default profiles remain
+Pkl. Convert them and their imports before using normal profile selection;
+explicit fragment actions do not provide OCaml archive or wire interoperability.
+
+The native manual, preference documentation, archive JSON diagnostics and
+built-in selftest corpus are native formats/implementations (C-CLI-21/23/24/27).
+Selftest additionally validates the remote host's resolved backup directory
+before clearing fixtures; Source's guard validates only the client's. This
+stricter developer-test refusal does not change ordinary synchronization.
 
 ## 9. `.prf` → Pkl mapping
 

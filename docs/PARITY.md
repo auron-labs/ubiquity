@@ -29,6 +29,27 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Native selftest and shared fixture corpus — 2026-10-27
+
+Full comparison: **1,596 passing / 0 failing checks**, zero skips/incomplete,
+runner/container exit 0 (`parity-results/run-b9vi8ma8/`). The 21 new executable
+checks cover automatic/provided roots, a complete local/SSH native suite,
+profile/Pkl bypass, last-boolean behavior, testserver/version priority, missing
+profiles and refusal before clearing unsafe roots/backups. The native command
+uses the same source-derived fixture functions as the parity runners, including
+unsafe-fastcheck, backups, links, moves and remote RPC cases; it does not execute
+the OCaml test API or depend on a Go test binary. The source-derived data retain
+their upstream attribution. Fixture writes preserve inode/mode, and native
+regressions verify assertion sensitivity and malformed-stream recovery.
+
+Host build, full race tests, vet, six Python tests and diff checks pass. Image
+`sha256:f35c7d708119e13058570e6380a6d984b3300dacdd45d0c99b393af498129eff`
+matched all 221 execution files; source digest
+`e5018368a177d30bf6df7e3fb2f583f304a78629266b7c63fac865bb18a0cf87`
+and runner hash are recorded in `source-fingerprint.json`. Protocol 0.10.0
+adds backup-directory resolution and bounded test-fixture writes. This does not
+close the later retry/identity/locking consumer audit by implication.
+
 ## Preference-file actions and corrected directory roots — 2026-10-27
 
 Full comparison: **1,575 passing / 0 failing checks**, zero skips/incomplete,
