@@ -140,7 +140,7 @@ func Help(w io.Writer) {
 		"ui": "Select text UI; graphical UI is unavailable.", "server": "Serve the Go protocol on standard input/output.",
 		"socket": "Unavailable: use SSH roots.", "listen": "Listener address for socket mode; inactive without socket mode.",
 		"i": "Choose a native profile interactively.", "help": "Print options and exit 2.",
-		"selftest": "Internal test mode; implementation pending.", "testserver": "Connection-only mode; implementation pending.",
+		"selftest": "Internal test mode; implementation pending.", "testserver": "Connect and validate preferences, then exit without scanning or syncing.",
 		"dumparchives": "Archive diagnostics mode; implementation pending.", "source": "File preference inclusion; implementation pending.",
 		"include": "Profile preference inclusion; implementation pending.", "prefsman": "Manpage generation; implementation pending.",
 		"prefsdocs": "Preference documentation generation; implementation pending.",

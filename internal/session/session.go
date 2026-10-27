@@ -44,6 +44,7 @@ type Settings struct {
 	Auto                                               bool
 	Silent                                             bool
 	Terse                                              bool
+	TestServer                                         bool // CLI-only: connect and validate, then exit before archive/scans
 	DumbTTY                                            bool
 	color                                              bool
 	Fastcheck                                          bool
@@ -395,7 +396,7 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 	s.color = color
 	// Resolve each root to a replica.Target (local dir or ssh://
 	// remote server — C-XFER-2).
-	if !s.Silent && !s.Prof.Contactquietly {
+	if !s.Silent && !s.Terse && !s.Prof.Contactquietly {
 		fmt.Fprintln(out, "Contacting server")
 	}
 	ssho := replica.SSHOptions{
@@ -416,6 +417,18 @@ func Run(ctx context.Context, s *Settings, out, errw io.Writer) (exitCode int) {
 		return core.ExitFatal
 	}
 	defer t2.Close()
+	if s.TestServer {
+		names, err := archiveIdentities(s, t1, t2)
+		if err != nil {
+			fmt.Fprintln(errw, err)
+			return core.ExitFatal
+		}
+		if !s.Silent && !s.Terse && !s.Prof.Contactquietly && (s.R1.Kind == replica.SSHKind || s.R2.Kind == replica.SSHKind) {
+			sort.Strings(names[:])
+			fmt.Fprintf(out, "Connected [%s -> %s]\n", names[0], names[1])
+		}
+		return core.ExitPerfect
+	}
 	ui, restore := newTextInput(ctx, out, !s.Batch && !s.DumbTTY)
 	if s.input != nil && !s.Batch {
 		ui.reader, ui.pending = s.input.reader, s.input.pending
