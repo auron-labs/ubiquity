@@ -103,6 +103,10 @@ Output assertions also exercise debug modules and timestamps, timers, contact
 messages, canonical root aliases and host names, and archive-name display.
 Custom SSH and server commands write invocation evidence; versioned-command
 tests check that the version-suffixed executable was actually selected.
+`TestSSHServerCommandLanguage` checks configured command arguments, quoting,
+shell conditions, whitespace and backslash processing, including failed setup
+without replica changes. `TestSSHServerCommandArguments` captures the actual
+SSH argv to verify host/option ordering and literal quote-token boundaries.
 An explicit backup directory differs from the environment's default location.
 The harness unsets `UNISONBACKUPDIR` for that test because upstream gives the
 environment priority over the `backupdir` preference.

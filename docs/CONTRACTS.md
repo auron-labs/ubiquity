@@ -697,8 +697,8 @@ no legacy marshalling compatibility, per plan scope). Differences from
 upstream: (a) `ssh://host/path` addresses the ABSOLUTE remote path —
 upstream treats it as home-relative and wants `ssh://host//path` for
 absolute; this port accepts and normalizes the `//` form too;
-(b) `servercmd` names the remote executable (" -server" appended);
-default is `os.Executable()`.
+(b) omitted `servercmd` selects `os.Executable()` as a quoted executable
+path, rather than upstream's application name.
 
 `sshargs` uses the pinned source's `Util.splitIntoWords` rules: only ASCII
 spaces separate arguments, backslash consumes the next byte literally, a
@@ -707,7 +707,15 @@ Tabs/newlines remain argument bytes. In particular `LogLevel\ ERROR` forms
 one argument, while `'LogLevel ERROR'` retains its quotes and splits at the
 space (`remote.ml:1825-1858`, `ubase/util.ml:480-500`).
 
-`addversionno=true` appends `-X.Y` to the configured/default server executable,
+A configured `servercmd` is command text: append the version suffix and
+` -server`, then apply the same space/backslash splitting before passing its
+arguments to SSH. SSH's remote shell subsequently interprets the text, including
+quotes and conditions. A path containing spaces therefore needs explicit
+remote-shell quoting. Custom SSH wrappers receive user/port arguments, host,
+`-e none`, `sshargs`, then the split command arguments in Source order.
+
+`addversionno=true` appends `-X.Y` to configured command text or the default
+server executable before argument splitting,
 using the client application's version rather than the independent wire
 protocol version. Missing suffixed executables fail connection setup with
 exit 3 before replica changes. Client version, log headers and this suffix
