@@ -16,6 +16,19 @@
 
 ## In progress
 
+- **2026-10-27 move grouping and compound fallback**: creates/deletes now
+  form one decision before overrides, with source conflict anchoring,
+  annotations, time choices and current-name diff/details. Ordered ordinary
+  subactions preserve each successful archive checkpoint and stop on failure.
+  Full comparison: **1,167 passing / 34 failing checks**, no new failures,
+  skips or incomplete checks (`parity-results/run-3s0z_dm9/`). Eight prior
+  fallback-only failures are resolved; 16 new local/SSH grouping checks and
+  eight terminal diff checks pass. All upstream move decisions/counts and
+  replica data match; 34 native-move count/identity failures remain. All 175
+  source/harness files match the image. Host units, affected race checks and
+  vet pass. Native rename/common-history relocation and final-audit gates
+  remain open.
+
 - **2026-10-27 diagnostics and phase timers**: module filtering, verbose
   qualifiers, case sensitivity and timestamps now drive real scan, reconciliation
   and copy diagnostics. Timers measure collecting changes and propagation;
@@ -340,10 +353,11 @@
 
 ## Next task
 
-Implement the dedicated move-optimization slice (42 failing checks), preserving
-source grouping, conflicts, native rename identity, safe fallback and archive
-ordering. Then complete the public-surface/scope audit and final local
-verification gates before the authorized push.
+Implement the four native-move propagation/reversion cases (34 failing
+checks), with typed EXDEV fallback, snapshot checks, backups, preserved identity
+and common-history relocation before root properties. Preserve child-property
+history for the next sync. Then finish the public-surface/scope audit and
+final local verification gates before the authorized push.
 
 ## Environment notes
 

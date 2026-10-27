@@ -21,20 +21,20 @@ func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.T
 		return fmt.Errorf("Can't diff files: there was a problem during update detection")
 	}
 	targets := [2]replica.Target{t1, t2}
-	infos := [2]*scan.Info{snap1[it.PathFor(1)], snap2[it.PathFor(2)]}
+	infos := [2]*scan.Info{snap1[it.LivePath(1)], snap2[it.LivePath(2)]}
 	paths := [2]string{}
 	local := -1
 	for i, target := range targets {
 		if infos[i] == nil || infos[i].Typ != core.File {
 			return fmt.Errorf("Can't diff: path doesn't refer to a file in both replicas")
 		}
-		paths[i] = target.Abs(it.PathFor(i + 1))
+		paths[i] = target.Abs(it.LivePath(i + 1))
 		if infos[i].ResolvedPath != "" {
 			paths[i] = infos[i].ResolvedPath
 		}
 		if replica.IsLocal(target) {
 			local = i
-		} else if err := prop.Verify(target, paths[i], it.PathFor(i+1), infos[i], s.Prop.Scan); err != nil {
+		} else if err := prop.Verify(target, paths[i], it.LivePath(i+1), infos[i], s.Prop.Scan); err != nil {
 			return err
 		}
 	}

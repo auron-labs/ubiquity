@@ -126,7 +126,7 @@ const (
 )
 
 // Status is the per-replica classification shown in the UI
-// (Common.status; MovedOut/MovedIn are added by the moves slice).
+// (Common.status).
 type Status int
 
 const (
@@ -135,6 +135,8 @@ const (
 	Modified
 	PropsChanged
 	Deleted
+	MovedOut
+	MovedIn
 )
 
 // Direction of propagation or conflict (Common.direction).
@@ -167,6 +169,7 @@ type ReconItem struct {
 	DefaultDirection Direction
 	Reason           string // conflict reason
 	Errors1, Errors2 []string
+	Move             *Move
 }
 
 // IsDifferent reports whether this item needs propagation.

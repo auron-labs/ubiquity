@@ -468,8 +468,9 @@ recon.ml:783-790)
 unresolved conflicts are skipped, not propagated. (transport.ml
 dispatch)
 
-Experimental-move rules below are characterized requirements; implementation
-and qualification remain pending the move slice.
+Experimental-move rules below are characterized requirements. Recognition,
+grouping and compound copy/delete fallback are implemented; native renaming
+and common-history relocation remain pending the next move slice.
 
 **C-MOVE-1** (P1) With `moves-experimental=false`, leave normal reconciliation
 unchanged. When enabled, pair creates and deletes within each replica before
