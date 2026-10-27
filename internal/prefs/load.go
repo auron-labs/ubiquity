@@ -26,14 +26,7 @@ type CliOverrides map[string][]string
 
 // StateDir is the Unison state directory ($UNISON or ~/.unison).
 func StateDir() string {
-	if d, ok := os.LookupEnv("UNISON"); ok {
-		return d
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ".unison"
-	}
-	return filepath.Join(home, ".unison")
+	return replica.StateDirectory()
 }
 
 // ProfileNotFoundError is returned when a named profile is absent

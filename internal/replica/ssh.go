@@ -420,6 +420,10 @@ func (s *SSH) WritePartial(dstAbs string, offset int64, data io.Reader) (string,
 }
 
 func (s *SSH) writeTemp(dstAbs string, offset int64, resume bool, data io.Reader) (string, error) {
+	return s.writeStream("writeTemp", dstAbs, offset, resume, data)
+}
+
+func (s *SSH) writeStream(op, dstAbs string, offset int64, resume bool, data io.Reader) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.nextID++
@@ -430,7 +434,7 @@ func (s *SSH) writeTemp(dstAbs string, offset int64, resume bool, data io.Reader
 	for {
 		n, rerr := data.Read(buf)
 		if n > 0 {
-			req := &WireRequest{ID: id, Op: "writeTemp", Dst: dstAbs, Scope: s.canon, Resume: resume, Offset: offset,
+			req := &WireRequest{ID: id, Op: op, Dst: dstAbs, Scope: s.canon, Resume: resume, Offset: offset,
 				Data: base64.StdEncoding.EncodeToString(buf[:n]), More: true}
 			if err := s.send(req); err != nil {
 				return "", err
@@ -445,7 +449,7 @@ func (s *SSH) writeTemp(dstAbs string, offset int64, resume bool, data io.Reader
 			break
 		}
 	}
-	last := &WireRequest{ID: id, Op: "writeTemp", Dst: dstAbs, Scope: s.canon, Resume: resume, Offset: offset}
+	last := &WireRequest{ID: id, Op: op, Dst: dstAbs, Scope: s.canon, Resume: resume, Offset: offset}
 	if failed {
 		last.Abort = true
 	}

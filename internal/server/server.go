@@ -1,8 +1,8 @@
 // Package server implements `unison -server`: a thin stateless
 // filesystem-access endpoint speaking the newline-delimited JSON
 // protocol defined in internal/replica/wire.go over stdin/stdout.
-// The remote side never does reconciliation or archive work — the
-// initiator keeps all state (plan §6; C-XFER-2).
+// The remote side never reconciles or keeps live archives — the initiator
+// keeps state. Diagnostic exports write client-supplied snapshots only.
 //
 // stdout carries ONLY protocol frames; all diagnostics go to stderr.
 package server
@@ -148,6 +148,25 @@ func (s *srv) handle(req *replica.WireRequest) {
 
 	case "writeTemp":
 		s.serveWriteTemp(req)
+	case "dumpArchive":
+		dir := replica.StateDirectory()
+		path, err := replica.ArchiveDumpPath(dir, req.Dst)
+		if err == nil && (req.Resume || req.Offset != 0) {
+			err = fmt.Errorf("archive dumps cannot resume partial writes")
+		}
+		if err == nil {
+			err = os.MkdirAll(dir, 0700)
+		}
+		if err == nil {
+			err = replica.CheckArchiveDumpDestination(path)
+		}
+		if err != nil {
+			s.drainWriteTemp(req)
+			s.replyErr(req.ID, err)
+			return
+		}
+		req.Dst = path
+		s.serveWriteTemp(req)
 
 	case "rename":
 		if err := os.Rename(req.Src, req.Dst); err != nil {
@@ -258,7 +277,11 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 		local := &replica.Local{RootPath: first.Scope}
 		f, tmp, err = local.OpenPartial(first.Dst, first.Offset)
 	} else {
-		f, err = os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		mode := os.FileMode(0o666)
+		if first.Op == "dumpArchive" {
+			mode = 0o600
+		}
+		f, err = os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	}
 	if err != nil {
 		// Drain remaining frames best-effort, then report.
@@ -272,6 +295,9 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 		if !first.Resume {
 			os.Remove(tmp)
 		}
+		if first.Op == "dumpArchive" {
+			s.drainWriteTemp(req)
+		}
 		s.replyErr(first.ID, err)
 	}
 	for {
@@ -283,6 +309,10 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 			b, err := base64.StdEncoding.DecodeString(req.Data)
 			if err != nil {
 				fail(err)
+				return
+			}
+			if first.Op == "dumpArchive" && len(b) > 256*1024 {
+				fail(fmt.Errorf("archive dump frame exceeds 256 KiB"))
 				return
 			}
 			if _, err := f.Write(b); err != nil {
@@ -298,8 +328,8 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 			fail(fmt.Errorf("reading chunk frame: %w", err))
 			return
 		}
-		if nxt.ID != first.ID || nxt.Op != "writeTemp" {
-			fail(fmt.Errorf("expected writeTemp frame id=%d, got op=%q id=%d", first.ID, nxt.Op, nxt.ID))
+		if nxt.ID != first.ID || nxt.Op != first.Op {
+			fail(fmt.Errorf("expected %s frame id=%d, got op=%q id=%d", first.Op, first.ID, nxt.Op, nxt.ID))
 			return
 		}
 		req = &nxt
@@ -313,6 +343,15 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 			os.Remove(tmp)
 		}
 		s.replyErr(first.ID, err)
+		return
+	}
+	if first.Op == "dumpArchive" {
+		if err := os.Rename(tmp, first.Dst); err != nil {
+			os.Remove(tmp)
+			s.replyErr(first.ID, err)
+			return
+		}
+		s.replyOK(first.ID, nil)
 		return
 	}
 	s.replyOK(first.ID, &replica.WireResult{Tmp: tmp})
