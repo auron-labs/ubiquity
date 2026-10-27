@@ -255,6 +255,7 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		PS: scan.PropsSync{
 			PermMask: uint32(prof.Perms), Times: prof.Times,
 			Owner: prof.Owner, Group: prof.Group,
+			NumericIDs: prof.Numericids,
 		},
 		IgnoreNot: ign,
 		Follow:    mk(prof.Follow),
@@ -493,6 +494,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		Perms:              s.PS.PermMask,
 		SyncOwner:          s.Owner,
 		SyncGroup:          s.Group,
+		NumericIDs:         s.Prof.Numericids,
 		IgnoreCase:         s.IgnoreCase,
 		Latin1:             s.Latin1,
 	}
@@ -1364,6 +1366,7 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 				return err
 			}
 			post.Desc.Xattrs, post.XattrPolicy = inf.Desc.Xattrs, inf.XattrPolicy
+			post.Desc = s.PS.StripIdentities(post.Desc)
 			post.Pseudo = inf.Pseudo
 			if err := arch.PutEntry(tx, entryFor(srcSide, p, inf, inf.Fp)); err != nil {
 				return err

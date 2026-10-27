@@ -215,13 +215,15 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Implement `retry` semantics for the text CLI and repetition,
   preserving history, configured path scope and shared input between attempts.
   Reproduce transient failures and bounded/negative retry behavior against Source.
-- [ ] Implement name-based owner/group identities and `numericids` selection,
+- [x] Implement name-based owner/group identities and `numericids` selection,
   including ignored identities, unknown-ID fallback, UID/GID zero safety,
   archive persistence and matching-peer transport. Verify differing UID/GID
   namespaces through real local/SSH consumers and Source comparisons.
 - [x] Implement native archive locking and `ignorelocks` handling. Verify
   contention, stale locks, failure cleanup and preservation of another run's
   lock before data changes; document centralized-history consequences.
+- [ ] Reject Source-private negotiation preferences and invented compatibility
+  names at the public CLI, with reference/port startup comparisons.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.

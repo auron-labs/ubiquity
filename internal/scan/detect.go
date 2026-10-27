@@ -28,11 +28,26 @@ type Result struct {
 // PropsSync describes which Props fields take part in similarity
 // comparisons and get propagated (resolved preferences).
 type PropsSync struct {
-	Xattrs   bool
-	PermMask uint32
-	Times    bool
-	Owner    bool
-	Group    bool
+	Xattrs     bool
+	PermMask   uint32
+	Times      bool
+	Owner      bool
+	Group      bool
+	NumericIDs bool
+}
+
+func (ps PropsSync) StripIdentities(p core.Props) core.Props {
+	if !ps.Owner {
+		p.Uid, p.UidName = -1, ""
+	} else if ps.NumericIDs {
+		p.UidName = ""
+	}
+	if !ps.Group {
+		p.Gid, p.GidName = -1, ""
+	} else if ps.NumericIDs {
+		p.GidName = ""
+	}
+	return p
 }
 
 // similar mirrors Props.similar (props.ml:1374): compare only the parts
@@ -46,10 +61,10 @@ func (ps PropsSync) Similar(a, b core.Props) bool {
 	if (a.Perm^b.Perm)&ps.PermMask != 0 {
 		return false
 	}
-	if ps.Owner && a.Uid != b.Uid {
+	if ps.Owner && !core.SameIdentity(a.Uid, a.UidName, b.Uid, b.UidName) {
 		return false
 	}
-	if ps.Group && a.Gid != b.Gid {
+	if ps.Group && !core.SameIdentity(a.Gid, a.GidName, b.Gid, b.GidName) {
 		return false
 	}
 	if ps.Times {
@@ -191,9 +206,11 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 					inf.Desc.Perm = current.Desc.Perm&^ps.PermMask | entry.Desc.Perm&ps.PermMask
 					if ps.Owner {
 						inf.Desc.Uid = entry.Desc.Uid
+						inf.Desc.UidName = entry.Desc.UidName
 					}
 					if ps.Group {
 						inf.Desc.Gid = entry.Desc.Gid
+						inf.Desc.GidName = entry.Desc.GidName
 					}
 					if ps.Xattrs {
 						inf.Desc.Xattrs = entry.Desc.Xattrs

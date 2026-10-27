@@ -247,6 +247,7 @@ func ensureMoveParents(source, destination replica.Target, live, to string, s *S
 	if err != nil {
 		return err
 	}
+	info.Desc = s.PS.StripIdentities(info.Desc)
 	if s.PS.Xattrs {
 		info.Desc.Xattrs, err = source.ReadXattrs(sourceParent, s.Xattrs.Specs)
 		if err != nil {

@@ -300,6 +300,8 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 		return nil, err
 	}
 	final.Desc.Xattrs, final.XattrPolicy = post.Desc.Xattrs, post.XattrPolicy
+	final.Desc.Uid, final.Desc.UidName = post.Desc.Uid, post.Desc.UidName
+	final.Desc.Gid, final.Desc.GidName = post.Desc.Gid, post.Desc.GidName
 	final.Pseudo, final.Fp = srcInfo.Pseudo, srcInfo.Fp
 	return final, nil
 }
@@ -314,12 +316,6 @@ func MkDir(dst replica.Target, dstAbs string, srcInfo *scan.Info, o *Options) (*
 		return nil, err
 	}
 	res := *post
-	if o.PS.Owner {
-		res.Desc.Uid = srcInfo.Desc.Uid
-	}
-	if o.PS.Group {
-		res.Desc.Gid = srcInfo.Desc.Gid
-	}
 	return &res, nil
 }
 

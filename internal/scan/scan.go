@@ -29,6 +29,7 @@ type Options struct {
 	Perms              uint32 // perms mask
 	SyncOwner          bool
 	SyncGroup          bool
+	NumericIDs         bool
 	IgnoreCase         bool
 	Latin1             bool          // unicode=false: compare Latin-1 bytes, not UTF-8 characters
 	PathPrefix         string        // root-relative path when scanning a subtree for verification
@@ -112,11 +113,17 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 	inf.Desc.Perm = uint32(st.Mode) & 0o7777
 	if opt.SyncOwner {
 		inf.Desc.Uid = int(st.Uid)
+		if !opt.NumericIDs {
+			inf.Desc.UidName = core.IdentityName(inf.Desc.Uid, false)
+		}
 	} else {
 		inf.Desc.Uid = -1
 	}
 	if opt.SyncGroup {
 		inf.Desc.Gid = int(st.Gid)
+		if !opt.NumericIDs {
+			inf.Desc.GidName = core.IdentityName(inf.Desc.Gid, true)
+		}
 	} else {
 		inf.Desc.Gid = -1
 	}
