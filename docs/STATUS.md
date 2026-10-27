@@ -1,5 +1,18 @@
 # Status
 
+Ownership follow-up (2026-10-27): native named/numeric identities, destination
+lookup, schema-4 migration and protocol 0.11.0 are implemented. All 85 focused
+ownership and upstream local/SSH leaf checks pass without failures or skips;
+24 new cases cover files/directories, default/explicit names and numeric mode
+across distinct real UIDs/GIDs. Server-only nss_wrapper lookup fixtures follow
+[cwrap's documented environment interface](https://cwrap.org/nss_wrapper.html);
+they do not grant chown privileges. Four original name-mode probes fail against
+the pre-change Go binary, confirming sensitivity. Expanded directory probes
+initially failed only at test cleanup because the remote user owned their
+directories; cleanup now runs through that user after assertions. Native race,
+build and vet checks pass. Full snapshot run `run-lhudgfgx` is still pending;
+it must finish before claiming complete qualification.
+
 Retry and archive locking follow-up (2026-10-27): `TestFailedPathRetry` and
 `TestArchiveLockLifecycle` pass all 14 leaf checks in the pinned Linux Docker
 image, including real SSH. Native state/session tests pass under the race

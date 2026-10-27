@@ -50,14 +50,16 @@ var ZeroFp = Fingerprint{}
 // (subset of Props.t: perm, uid, gid, time, length, ctime;
 // TypeCreator/ACL are out of scope — see CONTRACTS.md).
 type Props struct {
-	Xattrs string // canonical selected attributes; empty means disabled/unsupported
-	Perm   uint32 // permission bits (already masked)
-	Uid    int    // -1 = not synced
-	Gid    int    // -1 = not synced
-	Mtime  int64  // modification time, ns since epoch
-	Size   int64  // file size in bytes
-	Inode  uint64 // inode number (0 when unavailable)
-	Ctime  int64  // ctime, ns since epoch (used for props-rescan bookkeeping)
+	Xattrs  string // canonical selected attributes; empty means disabled/unsupported
+	Perm    uint32 // permission bits (already masked)
+	Uid     int    // -1 = not synced
+	Gid     int    // -1 = not synced
+	UidName string // nonempty selects a named identity instead of the local numeric ID
+	GidName string
+	Mtime   int64  // modification time, ns since epoch
+	Size    int64  // file size in bytes
+	Inode   uint64 // inode number (0 when unavailable)
+	Ctime   int64  // ctime, ns since epoch (used for props-rescan bookkeeping)
 }
 
 // PermChange records whether a directory's own properties changed

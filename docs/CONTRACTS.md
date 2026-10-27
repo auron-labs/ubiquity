@@ -738,8 +738,23 @@ Remote staging follows C-XFER-1.2 and retains verified bytes for retry; the
 negative-time failure comparisons assert each engine's private staging
 name, mode and contents separately from the complete user-file tree.
 
-**C-META-3** (P1) `owner`/`group` sync uid/gid; `numericids` compares
-numerically (props.ml:281, 403, 425).
+**C-META-3** (P1) `owner`/`group` select synchronized ownership independently.
+Disabled identities use -1 and do not participate in comparisons. By default,
+known nonzero IDs become user/group names; matching names compare equal across
+different numeric namespaces. Unknown IDs and zero remain numeric.
+`numericids=true` keeps all identities numeric. Numeric and named variants
+remain distinct. Destination account lookup resolves each selected name and
+rejects unknown names or a non-root name mapping to zero before changing
+properties (`props.ml:280-289,330-390,403,425`). Native SQLite schema 4 retains
+both the identity variant and observed local numeric ID; schemas 1–3 migrate
+without inventing names for historical numeric/ignored rows. Protocol 0.11.0
+requires matching Go peers for names and numeric scan/property policy.
+`TestIdentityNamespacesSSH` exercises default/false/true numeric selection,
+individual files, directory copies and restart over real distinct-user SSH;
+server-only NSS fixtures assign the same names different numeric IDs. Native
+regressions check ignored/unknown/zero identities, account lookup failure,
+wire policy, archive migration and restart. Successful privileged ownership
+changes and non-Linux NSS implementations remain unqualified.
 
 **C-META-4** (P1) `xattrs` defaults to false. When enabled, selected extended
 attributes on regular files and directories participate in detection,

@@ -3,8 +3,26 @@ package replica
 import (
 	"testing"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 )
+
+func TestIdentityWireRoundTrip(t *testing.T) {
+	p := core.Props{Uid: 1000, UidName: "alice", Gid: 1001, GidName: "staff"}
+	if got := PropsFromWire(PropsToWire(&p)); *got != p {
+		t.Fatalf("identities lost: %+v", got)
+	}
+	for _, numeric := range []bool{false, true} {
+		s, err := ScanOptsFromWire(ScanOptsToWire(&scan.Options{SyncOwner: true, SyncGroup: true, NumericIDs: numeric}))
+		if err != nil || s.NumericIDs != numeric || !s.SyncOwner || !s.SyncGroup {
+			t.Fatal(s, err)
+		}
+		p, err := PropOptsFromWire(PropOptsToWire(&PropOpts{PS: scan.PropsSync{Owner: true, Group: true, NumericIDs: numeric}}))
+		if err != nil || p.PS.NumericIDs != numeric || !p.PS.Owner || !p.PS.Group {
+			t.Fatal(p, err)
+		}
+	}
+}
 
 func TestScanOptionsWireRoundTripPathPrefix(t *testing.T) {
 	wire := ScanOptsToWire(&scan.Options{PathPrefix: "d", IgnoreSpecs: []string{"Path d/skip"}, LinksOff: true})

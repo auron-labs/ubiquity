@@ -37,7 +37,7 @@ import (
 
 const wireChunk = 256 * 1024
 
-const ProtocolVersion = "unison-rs/0.10.0"
+const ProtocolVersion = "unison-rs/0.11.0"
 
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.
@@ -108,6 +108,7 @@ type WireScanOpts struct {
 	Perms              uint32      `json:"perms,omitempty"`
 	SyncOwner          bool        `json:"syncOwner,omitempty"`
 	SyncGroup          bool        `json:"syncGroup,omitempty"`
+	NumericIDs         bool        `json:"numericIDs,omitempty"`
 	IgnoreCase         bool        `json:"ignoreCase,omitempty"`
 	Latin1             bool        `json:"latin1,omitempty"`
 	PathPrefix         string      `json:"pathPrefix,omitempty"`
@@ -119,12 +120,13 @@ type WireScanOpts struct {
 
 // WirePropOpts serializes PropOpts for the setprops op.
 type WirePropOpts struct {
-	Xattrs    xattr.Specs `json:"xattrs,omitempty"`
-	PermMask  uint32      `json:"permask,omitempty"`
-	Times     bool        `json:"times,omitempty"`
-	Owner     bool        `json:"owner,omitempty"`
-	Group     bool        `json:"group,omitempty"`
-	DontChmod bool        `json:"dontchmod,omitempty"`
+	Xattrs     xattr.Specs `json:"xattrs,omitempty"`
+	PermMask   uint32      `json:"permask,omitempty"`
+	Times      bool        `json:"times,omitempty"`
+	Owner      bool        `json:"owner,omitempty"`
+	Group      bool        `json:"group,omitempty"`
+	NumericIDs bool        `json:"numericIDs,omitempty"`
+	DontChmod  bool        `json:"dontchmod,omitempty"`
 }
 
 // WireInfo is the JSON form of scan.Info.
@@ -139,14 +141,16 @@ type WireInfo struct {
 
 // WireProps is the JSON form of core.Props.
 type WireProps struct {
-	Xattrs string `json:"xattrs,omitempty"`
-	Perm   uint32 `json:"perm"`
-	Uid    int    `json:"uid"`
-	Gid    int    `json:"gid"`
-	Mtime  int64  `json:"mtime"`
-	Size   int64  `json:"size"`
-	Inode  uint64 `json:"inode"`
-	Ctime  int64  `json:"ctime"`
+	Xattrs  string `json:"xattrs,omitempty"`
+	Perm    uint32 `json:"perm"`
+	Uid     int    `json:"uid"`
+	Gid     int    `json:"gid"`
+	UidName string `json:"uidName,omitempty"`
+	GidName string `json:"gidName,omitempty"`
+	Mtime   int64  `json:"mtime"`
+	Size    int64  `json:"size"`
+	Inode   uint64 `json:"inode"`
+	Ctime   int64  `json:"ctime"`
 }
 
 // ScanOptsToWire serializes scan.Options for a remote scan.
@@ -161,6 +165,7 @@ func ScanOptsToWire(o *scan.Options) *WireScanOpts {
 		Perms:              o.Perms,
 		SyncOwner:          o.SyncOwner,
 		SyncGroup:          o.SyncGroup,
+		NumericIDs:         o.NumericIDs,
 		IgnoreCase:         o.IgnoreCase,
 		Latin1:             o.Latin1,
 		PathPrefix:         o.PathPrefix,
@@ -183,6 +188,7 @@ func ScanOptsFromWire(w *WireScanOpts) (*scan.Options, error) {
 	o.Perms = w.Perms
 	o.SyncOwner = w.SyncOwner
 	o.SyncGroup = w.SyncGroup
+	o.NumericIDs = w.NumericIDs
 	o.IgnoreCase = w.IgnoreCase
 	o.Latin1 = w.Latin1
 	o.PathPrefix = w.PathPrefix
@@ -220,6 +226,7 @@ func PropOptsToWire(o *PropOpts) *WirePropOpts {
 		Xattrs:   o.Xattrs.Specs,
 		PermMask: o.PS.PermMask, Times: o.PS.Times,
 		Owner: o.PS.Owner, Group: o.PS.Group, DontChmod: o.DontChmod,
+		NumericIDs: o.PS.NumericIDs,
 	}
 }
 
@@ -238,6 +245,7 @@ func PropOptsFromWire(w *WirePropOpts) (*PropOpts, error) {
 			Xattrs:   w.Xattrs.Enabled,
 			PermMask: w.PermMask, Times: w.Times,
 			Owner: w.Owner, Group: w.Group,
+			NumericIDs: w.NumericIDs,
 		},
 		DontChmod: w.DontChmod,
 	}, nil
@@ -289,7 +297,7 @@ func PropsToWire(p *core.Props) *WireProps {
 	if p == nil {
 		return nil
 	}
-	return &WireProps{Xattrs: p.Xattrs, Perm: p.Perm, Uid: p.Uid, Gid: p.Gid,
+	return &WireProps{Xattrs: p.Xattrs, Perm: p.Perm, Uid: p.Uid, Gid: p.Gid, UidName: p.UidName, GidName: p.GidName,
 		Mtime: p.Mtime, Size: p.Size, Inode: p.Inode, Ctime: p.Ctime}
 }
 
@@ -298,7 +306,7 @@ func PropsFromWire(w *WireProps) *core.Props {
 	if w == nil {
 		return &core.Props{}
 	}
-	return &core.Props{Xattrs: w.Xattrs, Perm: w.Perm, Uid: w.Uid, Gid: w.Gid,
+	return &core.Props{Xattrs: w.Xattrs, Perm: w.Perm, Uid: w.Uid, Gid: w.Gid, UidName: w.UidName, GidName: w.GidName,
 		Mtime: w.Mtime, Size: w.Size, Inode: w.Inode, Ctime: w.Ctime}
 }
 
