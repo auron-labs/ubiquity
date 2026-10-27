@@ -29,6 +29,33 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Histories relocated before canonical upgrade — 2026-10-27
+
+Full comparison: **1,381 passing / 0 failing checks**, zero skips/incomplete,
+runner/container exit 0 (`parity-results/run-81216ois/`). All 56 archive-identity
+CLI checks pass, including 24 new local/SSH checks that move either or both
+roots before the first canonical-identity upgrade and reverse their order.
+Port fixtures restore the legacy hashed filename and raw-root metadata;
+upstream retains its own native history. Both engines must propagate a
+recorded deletion. The port also preserves the database inode and restart
+identity. This does not test cross-implementation archive reuse.
+
+Eight new native unit cases exercise an open WAL observer, crossed alias
+orientation and refusal of duplicate histories before file/database changes.
+Session/state race tests, host build, vet, six Python report tests and diff
+checks pass. Image
+`sha256:acc9780d9b19f0c8c8d26712448fd26fd0602300541a51b917625c06b9296b3c`
+matched all 189 execution files; source digest
+`184eae3dc66ca684fd771ce9ee32388deab0346aa70fe4660330694f36cd1d2a`
+and host runner hash are in `source-fingerprint.json`. Later help/manual work
+is outside this snapshot.
+
+Legacy SSH URI reconstruction retains the current connection address. Earlier
+usernames, connection hostnames or ports cannot be recovered from a canonical
+host/path alias alone. Those transitions, and arbitrary aliases without old
+paths, remain unqualified; no claim of universal migration follows from these
+path-relocation cases.
+
 ## Empty and unset environment values — 2026-10-27
 
 Full comparison: **1,357 passing / 0 failing checks**, zero skips/incomplete,

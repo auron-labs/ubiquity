@@ -45,51 +45,98 @@ func showArchiveNames(out io.Writer, names [2]string) {
 
 func sameRoots(a, b, x, y string) bool { return a == x && b == y || a == y && b == x }
 
-func identityArchivePath(s *Settings, names [2]string) (string, error) {
+// legacyRootCandidates retains the current connection address while replacing
+// its path with an explicitly aliased archive path. Legacy databases used
+// canonical local paths / SSH URIs, before host-qualified archive identities.
+func legacyRootCandidates(root replica.Root, name string) []string {
+	roots := []string{root.Canon}
+	if !strings.HasPrefix(name, "//") {
+		return roots
+	}
+	_, oldPath, ok := strings.Cut(name[2:], "/")
+	if !ok || !filepath.IsAbs(oldPath) {
+		return roots
+	}
+	oldRoot := oldPath
+	if root.Kind == replica.SSHKind {
+		oldRoot = strings.TrimSuffix(root.Canon, root.Path) + oldPath
+	}
+	if oldRoot != root.Canon {
+		// Explicit identities determine replica orientation when old and
+		// current path pairs overlap (for example, crossed root aliases).
+		roots = []string{oldRoot, root.Canon}
+	}
+	return roots
+}
+
+func identityArchivePath(s *Settings, names [2]string) (string, [2]string, error) {
+	current := [2]string{s.Root1, s.Root2}
 	x, y := names[0], names[1]
 	if y < x {
 		x, y = y, x
 	}
 	canonical := orderedArchivePath(s.StateDir, x, y)
-	paths := []string{canonical, orderedArchivePath(s.StateDir, s.Root1, s.Root2), orderedArchivePath(s.StateDir, s.Root2, s.Root1)}
+	paths := []string{canonical}
+	seen := map[string]bool{canonical: true}
+	var pairs [][2]string
+	for _, a := range legacyRootCandidates(s.R1, names[0]) {
+		for _, b := range legacyRootCandidates(s.R2, names[1]) {
+			pairs = append(pairs, [2]string{a, b})
+			for _, pair := range [][2]string{{a, b}, {b, a}} {
+				path := orderedArchivePath(s.StateDir, pair[0], pair[1])
+				if !seen[path] {
+					paths, seen[path] = append(paths, path), true
+				}
+			}
+		}
+	}
 	var selected string
 	var selectedInfo os.FileInfo
+	legacy := current
 	for i, path := range paths {
 		if _, err := os.Lstat(path); os.IsNotExist(err) {
 			continue
 		} else if err != nil {
-			return "", err
+			return "", current, err
 		}
 		info, err := os.Stat(path)
 		if err != nil {
-			return "", err
+			return "", current, err
 		}
 		a, b, err := state.ReadRoots(path)
 		if err != nil {
-			return "", err
+			return "", current, err
 		}
-		matches := sameRoots(a, b, names[0], names[1]) || sameRoots(a, b, s.Root1, s.Root2) || a == "" && b == ""
+		candidate := current
+		matches := sameRoots(a, b, names[0], names[1]) || a == "" && b == ""
+		for _, pair := range pairs {
+			if sameRoots(a, b, pair[0], pair[1]) {
+				matches, candidate = true, pair
+				break
+			}
+		}
 		if !matches {
 			if i == 0 {
-				return "", fmt.Errorf("archive belongs to different roots: %q and %q", a, b)
+				return "", current, fmt.Errorf("archive belongs to different roots: %q and %q", a, b)
 			}
 			continue
 		}
 		if selectedInfo != nil && !os.SameFile(selectedInfo, info) {
-			return "", fmt.Errorf("two archives exist for this root pair: %s and %s; refusing to choose synchronization history; preserve both and resolve the duplicate archives before retrying", selected, path)
+			return "", current, fmt.Errorf("two archives exist for this root pair: %s and %s; refusing to choose synchronization history; preserve both and resolve the duplicate archives before retrying", selected, path)
 		}
 		selected, selectedInfo = path, info
+		legacy = candidate
 	}
 	if err := os.MkdirAll(filepath.Dir(canonical), 0o755); err != nil {
-		return "", err
+		return "", current, err
 	}
 	if selected != "" && selected != canonical {
 		if err := os.Symlink(filepath.Base(selected), canonical); err != nil {
 			info, statErr := os.Stat(canonical)
 			if !os.IsExist(err) || statErr != nil || !os.SameFile(selectedInfo, info) {
-				return "", fmt.Errorf("linking legacy archive: %w", err)
+				return "", current, fmt.Errorf("linking legacy archive: %w", err)
 			}
 		}
 	}
-	return canonical, nil
+	return canonical, legacy, nil
 }

@@ -16,6 +16,15 @@
 
 ## In progress
 
+- **2026-10-27 Relocated legacy histories**: pre-upgrade archives can be
+  discovered through aliased old paths without replacing the database or
+  losing deletion history. Metadata validation, duplicate refusal, crossed
+  alias orientation and open-WAL identity are retained. Eight new unit cases
+  and 24 new local/SSH CLI checks pass; full comparison: **1,381 passing /
+  0 failing checks**, zero skips/incomplete (`parity-results/run-81216ois/`).
+  Session/state race tests, host build, vet, six Python tests and diff checks
+  pass. All 189 execution files matched the frozen image. Earlier SSH
+  connection addresses and aliases without old paths remain unqualified.
 - **2026-10-27 Environment presence**: empty `UNISON` fails state creation
   instead of selecting the home-directory default. Server and normal startup
   retain distinct exit codes. Missing Unix HOME without UNISON fails before
