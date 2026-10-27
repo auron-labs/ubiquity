@@ -438,6 +438,15 @@ Targets: `session/selftest.go`, profile loading and CLI startup. Executable
 checks: `TestNativeSelftest`, `TestSelftestStartup`; native regressions check
 refusal, incorrect-result detection, inode retention and malformed-frame recovery.
 
+**C-CLI-28** (P1) `retry=N` permits N additional attempts after completed
+propagation failures; zero disables retries and a negative value retries until
+success or cancellation. Each ordinary text attempt rescans the configured
+path scope, preserving committed history and interactive input. New changes
+inside that scope can join a retry. Fatal initialization, archive and UI errors
+do not retry. The internal selftest bypasses this text-UI policy, as Source does.
+Source: `uitext.ml:1477-1489`, `update.ml:2646-2691`. Checks:
+`TestFailedPathRetry`, native bounded retry/cancellation regressions.
+
 ## 2. Update detection (scan)
 
 **C-DET-1** (P0) The archive stores per path: file → {props, fingerprint,
