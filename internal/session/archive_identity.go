@@ -35,12 +35,16 @@ func archiveIdentities(s *Settings, targets ...replica.Target) ([2]string, error
 }
 
 func showArchiveNames(out io.Writer, names [2]string) {
-	ordered := []string{names[0], names[1]}
-	sort.Strings(ordered)
 	for _, name := range names {
-		full := name + ";" + strings.Join(ordered, ", ") + ";23"
-		fmt.Fprintf(out, "Archive name is %s; hashcode is %x\n", full, md5.Sum([]byte(full)))
+		full, hash := archiveNameRecord(name, names)
+		fmt.Fprintf(out, "Archive name is %s; hashcode is %s\n", full, hash)
 	}
+}
+
+func archiveNameRecord(name string, names [2]string) (string, string) {
+	sort.Strings(names[:])
+	full := name + ";" + strings.Join(names[:], ", ") + ";23"
+	return full, fmt.Sprintf("%x", md5.Sum([]byte(full)))
 }
 
 func sameRoots(a, b, x, y string) bool { return a == x && b == y || a == y && b == x }

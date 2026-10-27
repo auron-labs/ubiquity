@@ -194,6 +194,10 @@ Counts measure checks, not completed features or universal compatibility.
   early-command precedence, false/presence behavior and unknown-format exits.
   Verify repeated early scalars use their last values and documentation avoids
   state/profile evaluation through both executables and the full comparison.
+- [x] Export loaded per-root archive diagnostics before scanning, preserving
+  normal synchronization, boolean precedence and connection-only bypass.
+  Verify local/SSH host locations, private atomic writes, aborted streams,
+  read-only failures and recovery; document the native format and protocol.
 - [ ] Reconcile the upstream public surface with CONTRACTS and the upstream
   coverage inventory: CLI entry points, flags and aliases, defaults, profiles,
   environment precedence, exit codes, output, persistence, and SSH behavior.

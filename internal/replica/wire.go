@@ -19,7 +19,7 @@ import (
 //	{"id":N,"op":"...",...}
 //	{"id":N,"ok":true,"result":{...}}  or  {"id":N,"ok":false,"err":"...","code":"ENOENT"}
 //
-// Two ops are streaming:
+// readFile streams replies; writeTemp and dumpArchive stream requests:
 //
 //	readFile:  one request -> many response frames
 //	           {id,ok:true,result:{"data":"<b64>","more":true}} until
@@ -29,14 +29,14 @@ import (
 //	           then {"more":false} -> {id,ok,result:{"tmp":...}}.
 //	           {"abort":true} abandons the temp file mid-stream.
 //
-// Ops: ping, scan, lstat, fingerprint, readFile, writeTemp, rename,
+// Ops: ping, scan, lstat, fingerprint, readFile, writeTemp, dumpArchive, rename,
 // removeTmp, mkdir, symlink, removeAll, setprops, tempCleanup, quit.
 //
 // File data frames are capped at wireChunk bytes (base64 encoded).
 
 const wireChunk = 256 * 1024
 
-const ProtocolVersion = "unison-rs/0.7.0"
+const ProtocolVersion = "unison-rs/0.8.0"
 
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.
@@ -51,7 +51,7 @@ type WireRequest struct {
 	Opts      *WireScanOpts  `json:"opts,omitempty"`     // scan
 	Path      string         `json:"path,omitempty"`     // lstat/fingerprint/readFile/removeTmp/removeAll/symlink
 	Src       string         `json:"src,omitempty"`      // rename
-	Dst       string         `json:"dst,omitempty"`      // writeTemp (dir anchor) / rename (destination)
+	Dst       string         `json:"dst,omitempty"`      // writeTemp/rename path; dumpArchive diagnostic basename
 	Target    string         `json:"target,omitempty"`   // symlink target text
 	Mode      uint32         `json:"mode,omitempty"`     // mkdir
 	Props     *WireProps     `json:"props,omitempty"`    // setprops

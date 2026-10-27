@@ -16,6 +16,16 @@
 
 ## In progress
 
+- **2026-10-27 Archive diagnostics**: `dumparchives` exports each loaded
+  archive before scanning and continues synchronization. Local/SSH lifecycle
+  checks cover empty/history exports, per-host state, overrides, connection-only
+  bypass and failure recovery. Native JSON preserves metadata and arbitrary
+  filename bytes; private atomic writes and bounded SSH streams retain old
+  dumps after failure. Protocol 0.8.0 requires matching peers. Full comparison:
+  **1,487 passing / 0 failing checks**, zero skips/incomplete
+  (`parity-results/run-y6q3v3n4/`); all 203 execution files matched the image.
+  Host race checks, build, vet and six Python tests pass. Canonical-root work
+  remains outside this qualified snapshot.
 - **2026-10-27 Preference documentation commands**: `prefsdocs` emits native
   TeX on stderr; `prefsman short|full` emits mdoc on stdout. Precedence,
   presence/false behavior, unknown formats and last scalar values match Source.
