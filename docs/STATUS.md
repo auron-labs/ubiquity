@@ -16,6 +16,15 @@
 
 ## In progress
 
+- **2026-10-27 Environment presence**: empty `UNISON` fails state creation
+  instead of selecting the home-directory default. Server and normal startup
+  retain distinct exit codes. Missing Unix HOME without UNISON fails before
+  argument parsing. Empty central-backup environment overrides select the
+  working directory and suppress later defaults. All 26 new executable cases
+  pass; full comparison: **1,357 passing / 0 failing checks**, zero
+  skips/incomplete (`parity-results/run-5qntzq2w/`). Host race tests, vet and
+  build pass. All 188 execution files matched the frozen image; subsequent
+  legacy-relocation work is outside this snapshot.
 - **2026-10-27 Fractional timestamps**: synced comparisons truncate each
   floating-point timestamp to integer seconds before applying tolerance.
   Older/newer choices and move ranking use Source float values; writes retain

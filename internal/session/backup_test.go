@@ -14,8 +14,12 @@ func TestBackupFailurePreventsOverwrite(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(a, "f"), "replacement")
 	writeFile(t, filepath.Join(state, "blocked"), "not a directory")
-	t.Setenv("UNISONBACKUPDIR", "")
-	t.Setenv("UNISONMIRRORDIR", "")
+	for _, name := range []string{"UNISONBACKUPDIR", "UNISONMIRRORDIR"} {
+		t.Setenv(name, "") // restore the original environment after this test
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
+	}
 	code, out := runSync(t, a, b, state, map[string]string{"backup": "Name *", "backupdir": filepath.Join(state, "blocked/backup")})
 	if code != 2 {
 		t.Fatalf("wanted failure, got %d: %s", code, out)
