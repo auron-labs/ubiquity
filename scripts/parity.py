@@ -12,9 +12,29 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = "unison-parity:2.53.8"
+EXPECTED_FAILURES = ROOT / "test/parity/MISMATCHES.json"
 
 
-def summarize(events, returncode, watchman=False):
+def load_expected_failures(path=EXPECTED_FAILURES):
+    data = json.loads(path.read_text())["expected_failures"]
+    if not isinstance(data, list):
+        raise ValueError("expected_failures must be a list")
+    contracts = (ROOT / "docs/CONTRACTS.md").read_text()
+    seen = set()
+    for entry in data:
+        if (not isinstance(entry, dict) or set(entry) != {"package", "test", "contract_id"}
+                or not all(isinstance(value, str) and value for value in entry.values())
+                or "**" + entry["contract_id"] + "**" not in contracts
+                and "| " + entry["contract_id"] + " |" not in contracts):
+            raise ValueError(f"Invalid expected failure: {entry!r}")
+        key = (entry["package"], entry["test"])
+        if key in seen:
+            raise ValueError(f"Duplicate expected failure: {key}")
+        seen.add(key)
+    return data
+
+
+def summarize(events, returncode, watchman=False, expected_failures=()):
     tests, packages = {}, {}
     for event in events:
         package = event.get("Package", "")
@@ -38,11 +58,32 @@ def summarize(events, returncode, watchman=False):
     passed = complete and returncode == 0 and not counts["fail"] and all(s == "pass" for s in packages.values())
     result = {"passed": passed, "complete": complete, "exit_code": returncode,
               "counts": counts, "packages": packages, "tests": leaves}
+    expected = {(entry["package"], entry["test"]): entry for entry in expected_failures}
+    observed = {(test["package"], test["name"]): test for test in leaves}
+    unexpected_failures = []
+    for key, test in observed.items():
+        if key in expected:
+            test["contract_id"] = expected[key]["contract_id"]
+            test["expectation"] = "expected failure" if test["status"] == "fail" else "unexpected " + test["status"]
+        elif test["status"] == "fail":
+            unexpected_failures.append(test["name"])
+    stale = [entry for key, entry in expected.items()
+             if key not in observed or observed[key]["status"] != "fail"]
+    failed_packages = {test["package"] for test in leaves if test["status"] == "fail"}
+    # Go exits 1 for test failures; other exits and package-only failures remain errors.
+    gate_passed = (complete and not unexpected_failures and not stale
+                   and returncode == (1 if counts["fail"] else 0)
+                   and all(status == ("fail" if package in failed_packages else "pass")
+                           for package, status in packages.items())
+                   and all(test["package"] in packages for test in leaves))
+    result.update(parity_passed=passed, passed=gate_passed,
+                  expected_failures=list(expected_failures), unexpected_failures=unexpected_failures,
+                  stale_expected_failures=stale)
     if watchman:
         required = {"TestPortDaemonConfig/watchman-rs/" + name for name in ("events", "event-driven-sync", "safety-rescan")}
         passed_names = {test["name"] for test in leaves if test["status"] == "pass"}
         if not required <= passed_names:
-            result.update(passed=False, complete=False,
+            result.update(passed=False, parity_passed=False, complete=False,
                           error="Required watchman-rs checks did not all pass: " + ", ".join(sorted(required - passed_names)))
     return result
 
@@ -50,14 +91,21 @@ def summarize(events, returncode, watchman=False):
 def write_report(output, result):
     (output / "report.json").write_text(json.dumps(result, indent=2) + "\n")
     counts = result["counts"]
-    lines = ["# Unison parity report", "", "Result: " + ("PASS" if result["passed"] else "FAIL / INCOMPLETE"), "",
+    lines = ["# Unison parity report", "", "Gate result: " + ("PASS" if result["passed"] else "FAIL / INCOMPLETE"), "",
+             "Raw parity: " + ("PASS" if result["parity_passed"] else "FAIL / INCOMPLETE"), "",
              f"{counts['pass']} passed; {counts['fail']} failed; {counts['skip']} skipped; {counts['incomplete']} incomplete.", "",
              "Differential scenarios compare exit codes, normalized decisions and both replica trees after every step.",
              "Counts also include comparator self-checks, reference-health tests, per-engine fault probes and port-only scheduler checks; they are not a count of passing differential scenarios.", "",
              "```json", json.dumps(result["environment"], indent=2), "```", "",
              "## Checks", "", "| Check | Result |", "| --- | --- |"]
     for test in result["tests"]:
-        lines.append(f"| {test['name'].replace('|', '&#124;')} | {test['status'].upper()} |")
+        detail = test.get("expectation", "")
+        if detail:
+            detail = " — " + detail + " (" + test["contract_id"] + ")"
+        lines.append(f"| {test['name'].replace('|', '&#124;')} | {test['status'].upper()}{detail} |")
+    if result["stale_expected_failures"]:
+        lines += ["", "## Stale expected failures (passed, skipped, incomplete or missing)", "",
+                  "```json", json.dumps(result["stale_expected_failures"], indent=2), "```"]
     if result.get("error"):
         lines += ["", "## Runner error", "", "```text", result["error"], "```"]
     for test in result["tests"]:
@@ -100,8 +148,10 @@ def main():
         output = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
     environment = {"mode": "local" if args.local else "docker", "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat()}
     events, code, error = [], 2, None
+    expected_failures = []
     with (output / "runner.log").open("w") as log, (output / "events.jsonl").open("w") as raw, tempfile.TemporaryDirectory(prefix="unison-parity-") as scratch:
         try:
+            expected_failures = load_expected_failures()
             environment["revision"] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
             environment["working_tree"] = subprocess.check_output(["git", "status", "--short"], cwd=ROOT, text=True)
             watchman_src = args.watchman_src.resolve() if args.watchman_src else None
@@ -153,7 +203,7 @@ def main():
                 if cidfile.exists():
                     subprocess.run(["docker", "rm", "-f", cidfile.read_text().strip()],
                                    stdout=log, stderr=subprocess.STDOUT, timeout=15)
-        except (OSError, subprocess.SubprocessError) as exc:
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
             error = str(exc)
         except KeyboardInterrupt:
             error = "Runner interrupted; results are incomplete."
@@ -163,14 +213,14 @@ def main():
             events.append(json.loads(line))
         except json.JSONDecodeError:
             error = "Non-JSON test output; inspect events.jsonl and runner.log."
-    result = summarize(events, code, watchman=bool(args.watchman_src))
+    result = summarize(events, code, watchman=bool(args.watchman_src), expected_failures=expected_failures)
     result["environment"] = environment
     if error:
-        result.update(error=error, passed=False, complete=False)
+        result.update(error=error, passed=False, parity_passed=False, complete=False)
     write_report(output, result)
     print(f"{'PASS' if result['passed'] else 'FAIL / INCOMPLETE'}: {result['counts']}")
     print(output / "report.md")
-    return 0 if result["passed"] else (1 if result["counts"]["fail"] else 2)
+    return 0 if result["passed"] else (1 if result["complete"] else 2)
 
 
 if __name__ == "__main__":
