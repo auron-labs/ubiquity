@@ -3,7 +3,7 @@
 import argparse
 import datetime
 import json
-import os
+import re
 from pathlib import Path
 import subprocess
 
@@ -29,7 +29,10 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="new evidence directory")
     parser.add_argument("--image", default="unison-release-parity")
     parser.add_argument("--fault-seed", type=int, default=1)
+    parser.add_argument("--timeout", default="60m", help="per-mount Go suite timeout")
     args = parser.parse_args()
+    if not re.fullmatch(r"[1-9][0-9]*(s|m|h)", args.timeout):
+        parser.error("timeout must be a positive integer followed by s, m or h")
     args.output.mkdir(parents=True, exist_ok=False)
     expected = load_expected_failures()
     with (args.output / "build.log").open("w") as log:
@@ -41,14 +44,14 @@ def main():
         output = args.output / f"{index}-{kind}"
         output.mkdir()
         command = ["docker", "run", "--rm", "--init", "--network=none", "--mount", f"type=bind,src={path},dst=/qualification",
-                   "-e", "TMPDIR=/qualification", "-e", f"UNISON_FAULT_SEED={args.fault_seed}", image]
+                   "-e", "TMPDIR=/qualification", "-e", f"UNISON_FAULT_SEED={args.fault_seed}", image, "-test.timeout=" + args.timeout]
         with (output / "events.jsonl").open("w") as events, (output / "runner.log").open("w") as log:
             code = subprocess.run(command, stdout=events, stderr=log).returncode
         result = summarize([json.loads(line) for line in (output / "events.jsonl").read_text().splitlines()], code, expected_failures=expected)
         result["environment"] = {"revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                                  "working_tree": subprocess.check_output(["git", "status", "--short"], cwd=ROOT, text=True),
                                  "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                                 "image": image, "filesystem": mount, "fault_seed": args.fault_seed}
+                                 "image": image, "filesystem": mount, "fault_seed": args.fault_seed, "suite_timeout":args.timeout}
         write_report(output, result)
         passed &= result["passed"]
         print(f"{kind}: {'PASS' if result['passed'] else 'FAIL'} {output / 'report.md'}", flush=True)
