@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import random
@@ -131,7 +132,7 @@ def main():
     args = parser.parse_args()
     if args.mode=="manifest":
         data=manifest(args.root.resolve())
-        with args.output.open("x") as output: json.dump(data,output,indent=2)
+        with os.fdopen(os.open(args.output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"w") as output: json.dump(data,output,indent=2)
         return 0
     if args.mode=="canary-check":
         load=lambda path:json.loads(path.read_text())
@@ -141,7 +142,7 @@ def main():
         return int(bool(errors))
     if args.mode=="scale" and (args.files<1 or args.large_bytes<1 or args.timeout<=0):
         parser.error("scale counts and timeout must be positive")
-    if args.mode=="soak" and (args.hours<=0 or args.interval<=0 or args.convergence_timeout<=0):
+    if args.mode=="soak" and any(not math.isfinite(value) or value<=0 for value in (args.hours,args.interval,args.convergence_timeout)):
         parser.error("soak durations must be positive")
     args.output=args.output.resolve()
     args.output.mkdir(mode=0o700,parents=True,exist_ok=False)
