@@ -59,7 +59,7 @@ class ShadowTest(unittest.TestCase):
                 shutil.copy2(left/"file",right/"file")
                 return {"exit_code":0,"decisions":[]}
             with patch("shadow.subprocess.run",side_effect=copy), patch("shadow.subprocess.check_output",return_value="fixture"), patch("shadow.run_engine",side_effect=sync):
-                result=shadow(a,b,output,Path("ref"),Path("port"))
+                result=shadow(a,b,output,a/"file",a/"file")
             self.assertTrue(result["passed"])
             self.assertFalse((b/"file").exists())
             self.assertEqual((a/"file").read_text(),"original")
