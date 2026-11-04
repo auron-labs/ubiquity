@@ -29,3 +29,13 @@ The shrinker only accepts exit/decision/tree mismatches, never fixture errors or
 timeouts. It finds a deletion-minimal round history followed by a group reduction,
 not a globally minimal operation sequence or preference set. It does not alter
 individual operations because that could invalidate rename/chmod preconditions.
+
+## Initial finding: enabling times after a copy (C-META-2)
+
+The default seeds found a real divergence when `times` changes from false to
+true on existing archives. Seed 2 shrank to copying a mode-0600 file from B to A
+with a historical mtime, then enabling `times=true`. Upstream reports a property
+conflict; the port chooses propagation instead. The regression is promoted to
+`TestRandomRegressionTimesAfterCopy`; it and the random failures stay red.
+No seeds were removed or allow-listed. This PR remains draft until the mismatch
+is understood/fixed, rather than making the normal per-commit gate knowingly red.
