@@ -39,6 +39,8 @@ def scale(output, engines, files, large_bytes, timeout):
         result = run_engine(wrapper,a,b,state,[],work/"sync.log",timeout)
         result["peak_rss_kib"] = int((state/"peak-rss-kib").read_text())
         result["binary"] = str(binary)
+        with binary.open("rb") as executable:
+            result["binary_sha256"] = hashlib.file_digest(executable,"sha256").hexdigest()
         result["version"] = subprocess.check_output([str(binary),"-version"],text=True,timeout=10).strip()
         after = [manifest(root) for root in (a,b)]
         errors = checksum_errors(before,after,{})
@@ -53,6 +55,8 @@ def scale(output, engines, files, large_bytes, timeout):
 
 
 def soak(output, binary, hours, seed, interval, convergence_timeout):
+    with binary.open("rb") as executable:
+        digest = hashlib.file_digest(executable,"sha256").hexdigest()
     a,b,state = [output / child for child in ("a","b","state")]
     for path in (a,b,state): path.mkdir()
     randomizer = random.Random(seed)
@@ -101,7 +105,7 @@ def soak(output, binary, hours, seed, interval, convergence_timeout):
     before = [manifest(root) for root in (a,b)]
     idle = run_engine(binary,a,b,state,[],output/"idle.log",convergence_timeout)
     passed = idle["exit_code"]==0 and not idle["decisions"] and before==[manifest(root) for root in (a,b)]
-    return {"passed":passed,"binary":str(binary),"version":subprocess.check_output([str(binary),"-version"],text=True,timeout=10).strip(),"seed":seed,"requested_hours":hours,"elapsed_seconds":time.monotonic()-started,
+    return {"passed":passed,"binary":str(binary),"binary_sha256":digest,"version":subprocess.check_output([str(binary),"-version"],text=True,timeout=10).strip(),"seed":seed,"requested_hours":hours,"elapsed_seconds":time.monotonic()-started,
             "samples":samples,"idle":idle}
 
 
