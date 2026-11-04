@@ -1,12 +1,22 @@
 import json
+import contextlib
+import io
+from unittest.mock import patch
 from pathlib import Path
 import tempfile
 import unittest
 
-from parity import summarize, write_report, load_expected_failures
+from parity import summarize, write_report, load_expected_failures, main
 
 
 class ReportTest(unittest.TestCase):
+    def test_invalid_suite_timeout_fails_before_creating_evidence(self):
+        for timeout in ("0m", "-1h", "1.5m", "forever"):
+            with patch("sys.argv", ["parity.py", "--timeout=" + timeout]), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+                self.assertEqual(error.exception.code, 2)
+
     def test_watchman_checks_are_required_when_requested(self):
         events = [dict(Package="p", Action="pass")]
         for name in ("events", "event-driven-sync", "safety-rescan"):
