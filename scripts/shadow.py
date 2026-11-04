@@ -45,7 +45,7 @@ def manifest(root, times=False):
                 value = ["file", mode, info.st_size, digest]
             else:
                 raise ValueError(f"Unsupported special file: {path}")
-            if times and not stat.S_ISDIR(info.st_mode):
+            if times and stat.S_ISREG(info.st_mode):
                 value.append(info.st_mtime_ns)
             result[rel] = value
     walk(root)
