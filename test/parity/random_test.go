@@ -67,9 +67,15 @@ func (h randomHistory) scenario() Scenario {
 		for _, ops := range round.Groups {
 			step.Ops = append(step.Ops, ops...)
 		}
+		for _, flag := range round.Flags {
+			if flag == "-times=true" {
+				step.Ops = append(step.Ops, FileOp{Op: "write", Path: "time-probe", Data: fmt.Sprintf("time-%d", i), Side: 1, Mtime: 1700010000 + int64(i)*10})
+				step.SnapMtime = []string{"time-probe"}
+			}
+		}
 		s.Steps = append(s.Steps, step)
 	}
-	var discarded []string
+	discarded := []string{"time-probe"}
 	for _, path := range []string{"plain", "dir/child", "café", "cafe\u0301", "CASE", "case", "space name"} {
 		discarded = append(discarded, path, path+"-moved")
 	}
