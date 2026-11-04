@@ -123,7 +123,7 @@ func TestRandomHistories(t *testing.T) {
 				cmd.Env = append(os.Environ(), "UNISON_RANDOM_REPLAY="+replay)
 				output, err := cmd.CombinedOutput()
 				// Infrastructure failures are not evidence that a smaller history reproduces.
-				return ctx.Err() == nil && err != nil && (strings.Contains(string(output), "decisions differ") || strings.Contains(string(output), "trees differ") || strings.Contains(string(output), "exit mismatch"))
+				return ctx.Err() == nil && err != nil && (strings.Contains(string(output), "decisions differ") || strings.Contains(string(output), "trees differ") || strings.Contains(string(output), "exit mismatch") || strings.Contains(string(output), "leftover transfer temp") || strings.Contains(string(output), "lost old bytes") || strings.Contains(string(output), "not converged") || strings.Contains(string(output), "second sync"))
 			}
 			if fails(h) {
 				for i := 0; i < len(h.Rounds) && len(h.Rounds) > 1; {
