@@ -69,6 +69,9 @@ tests also fail the gate. Remove an entry when its gap is fixed. Expected failur
 retain FAIL status, counts and diagnostics; gate PASS does not claim full parity. Build/setup failures also
 produce a report; see `runner.log` for their diagnostics.
 
+[Seeded random histories](test/parity/RANDOM.md) run by default; use
+`--random-seeds`, `--random-rounds` and `--timeout` for larger reproducible runs.
+
 The suite includes the local/SSH corpus, explicit inputs for all 99 config fields,
 upstream-derived regression cases, repeat/daemon checks, and all 36 pairs of six
 post-sync states for one path, followed by another sync to check archive history.
