@@ -55,7 +55,9 @@ The image builds [upstream v2.53.8](https://github.com/bcpierce00/unison/tree/v2
 and this checkout, and runs as an unprivileged user with real loopback SSH.
 The first build needs network access; test execution has networking disabled
 except for loopback. No host replicas or SSH configuration are mounted.
-The cached image layers speed up later runs.
+The cached image layers speed up later runs. The suite timeout defaults to 60m;
+use `--timeout 90m` (positive integer plus s/m/h) on slower hosts. Timeout or
+interruption remains an incomplete failure, never an expected mismatch.
 
 Each run saves `report.md`, `report.json`, raw `events.jsonl`, and `runner.log`
 under a new `parity-results/run-*` directory. The report lists passing, failing,

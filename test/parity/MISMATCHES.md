@@ -142,3 +142,11 @@ All five divergences were fixed in implementation (not weakened):
   items the loser's content is preserved as `name (conflict_on_DATE)`
   (` #N` collision suffix, `_was_deleted` marker when absent, original
   perms kept). session.go preserveConflict.
+
+## Fresh baseline (2026-11-04)
+
+The [retained clean-main evidence](baselines/2026-11-04/README.md) covers all
+1,670 leaf tests successfully across two shards. The initial 25-minute runner
+invocation timed out; its raw failure is retained, not allow-listed. The JSON
+ledger distinguishes that incomplete invocation from complete corpus coverage.
+New random/fault probes are outside this baseline and their failures remain red.
