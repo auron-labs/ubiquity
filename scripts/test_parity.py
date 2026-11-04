@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from parity import summarize, write_report
+from parity import summarize, write_report, load_expected_failures
 
 
 class ReportTest(unittest.TestCase):
@@ -40,6 +40,47 @@ class ReportTest(unittest.TestCase):
         self.assertTrue(summarize(events, 0)["passed"])
         self.assertFalse(summarize(events, 1)["passed"])
         self.assertFalse(summarize(events[:-1], 0)["passed"])
+
+    def test_expected_failures_gate_without_hiding_red_tests(self):
+        expected = [{"package": "p", "test": "TestCorpus/gap", "contract_id": "C-DET-7"}]
+        events = [dict(Package="p", Test="TestCorpus/gap", Action="fail", Output="trees differ\n"),
+                  dict(Package="p", Test="TestCorpus", Action="fail"), dict(Package="p", Action="fail")]
+        result = summarize(events, 1, expected_failures=expected)
+        self.assertTrue(result["passed"])
+        self.assertFalse(result["parity_passed"])
+        self.assertEqual(result["counts"]["fail"], 1)
+        self.assertEqual(result["tests"][0]["status"], "fail")
+        result["environment"] = {}
+        with tempfile.TemporaryDirectory() as directory:
+            write_report(Path(directory), result)
+            report = (Path(directory) / "report.md").read_text()
+            self.assertIn("Raw parity: FAIL", report)
+            self.assertIn("FAIL — expected failure (C-DET-7)", report)
+            self.assertIn("trees differ", report)
+        for status in ("pass", "skip", "run"):
+            changed = [dict(Package="p", Test="TestCorpus/gap", Action=status), dict(Package="p", Action="pass")]
+            result = summarize(changed, 0, expected_failures=expected)
+            self.assertFalse(result["passed"])
+            self.assertEqual(result["stale_expected_failures"], expected)
+        self.assertFalse(summarize([], 0, expected_failures=expected)["passed"])
+        extra = events + [dict(Package="p", Test="TestOther", Action="fail")]
+        self.assertFalse(summarize(extra, 1, expected_failures=expected)["passed"])
+        for code in (0, 2, 137):
+            self.assertFalse(summarize(events, code, expected_failures=expected)["passed"])
+        self.assertFalse(summarize(events + [dict(Package="broken", Action="fail")], 1,
+                                   expected_failures=expected)["passed"])
+
+    def test_expected_failure_file_validation(self):
+        entry = {"package": "p", "test": "TestGap", "contract_id": "C-DET-7"}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "expected.json"
+            path.write_text(json.dumps({"expected_failures": [entry]}))
+            self.assertEqual(load_expected_failures(path), [entry])
+            for entries in ({}, [None], [entry, entry], [dict(entry, contract_id="C-NONEXISTENT")],
+                            [dict(entry, test="")], [{}]):
+                path.write_text(json.dumps({"expected_failures": entries}))
+                with self.assertRaises(ValueError):
+                    load_expected_failures(path)
 
     def test_reports_retain_failure_evidence(self):
         events = [dict(Package="p", Test="TestCase", Action="fail", Output="trees differ\nref: abc\ngo: abd\n"), dict(Package="p", Action="fail")]

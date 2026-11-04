@@ -1,0 +1,53 @@
+{
+  "expected_failures": [],
+  "resolved": [
+    {
+      "package": "github.com/aaronflorey/unison-rs/test/parity",
+      "test": "TestCorpus/noupdate-b",
+      "contract_id": "C-REC-19"
+    },
+    {
+      "package": "github.com/aaronflorey/unison-rs/test/parity",
+      "test": "TestCorpus/dontchmod-requires-perms0",
+      "contract_id": "C-META-1"
+    },
+    {
+      "package": "github.com/aaronflorey/unison-rs/test/parity",
+      "test": "TestCorpus/links-false-ignored",
+      "contract_id": "C-DET-7"
+    },
+    {
+      "package": "github.com/aaronflorey/unison-rs/test/parity",
+      "test": "TestCorpus/follow-symlink",
+      "contract_id": "C-DET-7"
+    },
+    {
+      "package": "github.com/aaronflorey/unison-rs/test/parity",
+      "test": "TestCorpus/copyonconflict-prefer",
+      "contract_id": "C-XFER-3"
+    }
+  ],
+  "baseline": {
+    "command": "python3 scripts/parity.py",
+    "environment": {
+      "mode": "docker",
+      "started_utc": "2026-11-01T23:34:51.369721+00:00",
+      "revision": "fd3a9cfebe81c16f81f5fa78680908ce678db1d8",
+      "working_tree": "",
+      "watchman_rs": {
+        "requested": false
+      },
+      "reference": "Unison 2.53.8 (36bdb88f96477d121d5d7b49a93fc5e316b6534c)",
+      "image": "sha256:aa8dc7bea8d5d4c264339ce45684e74ffda565005fe52541b35128b0a9bcb8f4"
+    },
+    "counts": {
+      "pass": 1670,
+      "fail": 0,
+      "skip": 0,
+      "incomplete": 0
+    },
+    "exit_code": 0,
+    "passed": true,
+    "events_sha256": "4b14aa359a2d56e6bb7776c7cbb6d64fcf56434eeb8bb70031260d588e0daa84"
+  }
+}
