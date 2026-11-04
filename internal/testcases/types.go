@@ -21,12 +21,22 @@ type Expect struct {
 	Moves *int // expected successful native move operations; nil = don't check
 }
 
+// Invariants declares the paths intentionally excluded from convergence and the
+// files whose old contents the scenario deliberately allows sync to discard.
+// Enable only for successful, convergent steps: conflicts, noupdate, partial paths,
+// metadata masks and fault probes can legitimately leave replicas different.
+type Invariants struct {
+	Ignored []string // exact paths or subtrees, not Unison patterns
+	Discard []string // exact overwritten/deleted paths
+}
+
 type Step struct {
-	Name   string
-	Input  string
-	Ops    []FileOp // edits applied between runs
-	Flags  []string
-	Expect Expect
+	Invariants *Invariants
+	Name       string
+	Input      string
+	Ops        []FileOp // edits applied between runs
+	Flags      []string
+	Expect     Expect
 	// SnapMtime lists tree paths whose mtime (nanoseconds) is also
 	// recorded in the snapshot comparison. Needed for -times checks:
 	// pair it with FileOp.Mtime so both sides start deterministic.
