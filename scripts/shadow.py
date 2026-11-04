@@ -123,6 +123,8 @@ def shadow(a, b, output, reference, port, flags=(), times=False, timeout=3600):
             version = subprocess.check_output([str(binary), "-version"], text=True, timeout=10).strip()
             result = run_engine(binary, work / "a", work / "b", work / "state", flags, work / "sync.log", timeout)
             result["version"] = version
+            with binary.open("rb") as executable:
+                result["binary_sha256"] = hashlib.file_digest(executable,"sha256").hexdigest()
             result["trees"] = [manifest(work / side, times) for side in ("a", "b")]
             result["invariant_errors"] = []
             if result["exit_code"] == 0:
