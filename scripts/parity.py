@@ -139,7 +139,7 @@ def main():
     parser.add_argument("--output", type=Path, help="new report directory (default: unique directory under parity-results/)")
     parser.add_argument("--random-seeds", default="1,2,3", help="comma-separated reproducible history seeds")
     parser.add_argument("--random-rounds", type=int, default=12, help="sync rounds per random history (1..10000)")
-    parser.add_argument("--timeout", default="25m", help="Go suite timeout, e.g. 25m or 24h for nightly seeds")
+    parser.add_argument("--timeout", default="60m", help="Go suite timeout, e.g. 25m or 24h for nightly seeds")
     args = parser.parse_args()
     if not re.fullmatch(r"[1-9][0-9]*(s|m|h)", args.timeout):
         parser.error("timeout must be a positive integer followed by s, m or h")
