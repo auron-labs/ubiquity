@@ -5,6 +5,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -136,7 +137,20 @@ def main():
     parser.add_argument("--ref-bin", default=os.environ.get("UNISON_REF_BIN"), help="upstream executable for --local (default: UNISON_REF_BIN or .ref/unison-src/src/unison)")
     parser.add_argument("--watchman-src", type=Path, help="build this watchman-rs checkout and require its event/daemon checks (needs Cargo for --local)")
     parser.add_argument("--output", type=Path, help="new report directory (default: unique directory under parity-results/)")
+    parser.add_argument("--random-seeds", default="1,2,3", help="comma-separated reproducible history seeds")
+    parser.add_argument("--random-rounds", type=int, default=12, help="sync rounds per random history (1..10000)")
+    parser.add_argument("--timeout", default="25m", help="Go suite timeout, e.g. 25m or 24h for nightly seeds")
     args = parser.parse_args()
+    if not re.fullmatch(r"[1-9][0-9]*(s|m|h)", args.timeout):
+        parser.error("timeout must be a positive integer followed by s, m or h")
+    try:
+        if not args.random_seeds or any(not value.strip() for value in args.random_seeds.split(",")):
+            raise ValueError()
+        seeds = [int(value) for value in args.random_seeds.split(",")]
+        if any(seed < -(2**63) or seed >= 2**63 for seed in seeds) or not 1 <= args.random_rounds <= 10000:
+            raise ValueError()
+    except ValueError:
+        parser.error("random seeds must be signed 64-bit integers; rounds must be 1..10000")
     if args.ref_bin and not args.local:
         parser.error("--ref-bin / UNISON_REF_BIN requires --local; Docker builds upstream 2.53.8")
     if args.output:
@@ -147,6 +161,7 @@ def main():
         parent.mkdir(exist_ok=True)
         output = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
     environment = {"mode": "local" if args.local else "docker", "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    environment["random_histories"] = {"seeds": seeds, "rounds": args.random_rounds, "suite_timeout": args.timeout}
     events, code, error = [], 2, None
     expected_failures = []
     with (output / "runner.log").open("w") as log, (output / "events.jsonl").open("w") as raw, tempfile.TemporaryDirectory(prefix="unison-parity-") as scratch:
@@ -168,11 +183,13 @@ def main():
                 print(f"Building project; diagnostics: {output / 'runner.log'}", flush=True)
                 checked(["go", "build", "-o", port, "./cmd/unison"], log, cwd=ROOT)
                 env = dict(os.environ, UNISON_REF_BIN=str(ref), UNISON_GO_BIN=port)
+                env.update(UNISON_RANDOM_SEEDS=args.random_seeds, UNISON_RANDOM_ROUNDS=str(args.random_rounds))
+                env.pop("UNISON_RANDOM_REPLAY", None)
                 env.pop("UNISON_WATCHMAN_BIN", None)
                 if watchman_src:
                     checked(["cargo", "build", "--locked", "--bin", "watchman"], log, cwd=watchman_src)
                     env["UNISON_WATCHMAN_BIN"] = str(watchman_src / "target/debug/watchman")
-                command = ["go", "test", "-json", "-count=1", "-timeout=25m", "./test/parity"]
+                command = ["go", "test", "-json", "-count=1", "-timeout=" + args.timeout, "./test/parity"]
             else:
                 print(f"Building parity image; diagnostics: {output / 'runner.log'}", flush=True)
                 checked(["docker", "build", "-t", IMAGE, "-f", "test/parity/Dockerfile", "."], log, cwd=ROOT)
@@ -183,7 +200,9 @@ def main():
                 environment["reference"] = "Unison 2.53.8 (36bdb88f96477d121d5d7b49a93fc5e316b6534c)"
                 environment["image"] = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}", image], text=True).strip()
                 command = ["docker", "run", "--rm", "--init", "--network=none",
-                           "--cidfile", str(Path(scratch) / "container.id"), image]
+                           "--cidfile", str(Path(scratch) / "container.id"),
+                           "-e", "UNISON_RANDOM_SEEDS=" + args.random_seeds,
+                           "-e", "UNISON_RANDOM_ROUNDS=" + str(args.random_rounds), image, "-test.timeout=" + args.timeout]
                 env = os.environ.copy()
             print(f"Running parity checks; evidence: {output}", flush=True)
             # Stream directly to disk so a crash or test timeout retains evidence.
