@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/aaronflorey/unison-rs/internal/testcases"
 )
 
 type historyRound struct {
@@ -67,6 +69,13 @@ func (h randomHistory) scenario() Scenario {
 		}
 		s.Steps = append(s.Steps, step)
 	}
+	var discarded []string
+	for _, path := range []string{"plain", "dir/child", "café", "cafe\u0301", "CASE", "case", "space name"} {
+		discarded = append(discarded, path, path+"-moved")
+	}
+	s.Steps = append(s.Steps, Step{Name: "converge and check independent invariants",
+		Flags: []string{"-force", "@A", "-confirmbigdel=false"}, Expect: Expect{Code: 0},
+		Invariants: &testcases.Invariants{Discard: discarded}})
 	return s
 }
 
@@ -149,7 +158,7 @@ func TestRandomHistories(t *testing.T) {
 
 func TestHistoryGenerator(t *testing.T) {
 	a, b := generateHistory(42, 20), generateHistory(42, 20)
-	if !reflect.DeepEqual(a, b) || len(a.scenario().Steps) != 20 {
+	if !reflect.DeepEqual(a, b) || len(a.scenario().Steps) != 21 {
 		t.Fatal("history is not reproducible")
 	}
 	if reflect.DeepEqual(a, generateHistory(43, 20)) {

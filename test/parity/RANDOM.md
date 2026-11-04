@@ -3,7 +3,11 @@
 `TestRandomHistories` runs seeds 1, 2 and 3, twelve sync rounds each, through
 `Run` on every normal parity invocation. Each round edits both replicas, with
 create/edit/delete/rename/chmod/symlink/directory replacement operations. The
-small shared name pool deliberately creates conflicts, Unicode normalization
+Each history finishes with an explicitly authorized `force @A` recovery round
+and the shared convergence, byte-preservation and idle-restart invariants. Random
+conflict/ignore/noupdate rounds do not falsely require convergence.
+
+The small shared name pool deliberately creates conflicts, Unicode normalization
 variants and case collisions. Preferences vary by round (prefer, ignore,
 fastcheck, times, noupdate). This samples combinations, not exhaustive coverage.
 
