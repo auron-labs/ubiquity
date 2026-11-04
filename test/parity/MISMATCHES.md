@@ -1,8 +1,14 @@
-# Parity mismatches
+# Parity mismatch history
+
+[MISMATCHES.json](MISMATCHES.json) is the machine-readable ledger used by
+`scripts/parity.py`. `expected_failures` lists exact package/test names and
+contract IDs; `resolved` preserves the five historical findings below.
+Resolved entries are not allowed failures. Raw failing tests stay FAIL in reports;
+the runner gate passes only when the observed failures exactly match the active list.
 
 Recorded verbatim on 2026-10-16 during corpus extension work. Each entry:
 scenario (subtest of `TestCorpus`), the contract rule suspected, and the
-divergent outputs. These subtests currently FAIL and document real
+divergent outputs. These subtests failed at that time and documented real
 behavioural gaps in the Go port — do not weaken them to pass.
 
 ## noupdate-b — C-REC-19 (recon.ml:341-343)

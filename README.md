@@ -60,8 +60,13 @@ The cached image layers speed up later runs.
 Each run saves `report.md`, `report.json`, raw `events.jsonl`, and `runner.log`
 under a new `parity-results/run-*` directory. The report lists passing, failing,
 and skipped checks, with exact exit, decision, and tree differences for failures.
-Exit status is 0 only when every check passes, 1 for failed checks, and 2 for
-incomplete execution (including skipped SSH checks). Build/setup failures also
+Exit status is 0 when execution is complete and failures exactly match
+[`test/parity/MISMATCHES.json`](test/parity/MISMATCHES.json), 1 for new failures
+or stale expected failures (including unexpected passes), and 2 for incomplete
+execution (including skipped SSH checks). Each expected failure names its exact
+Go package, leaf test and contract ID from `docs/CONTRACTS.md`; missing expected
+tests also fail the gate. Remove an entry when its gap is fixed. Expected failures
+retain FAIL status, counts and diagnostics; gate PASS does not claim full parity. Build/setup failures also
 produce a report; see `runner.log` for their diagnostics.
 
 The suite includes the local/SSH corpus, explicit inputs for all 99 config fields,
