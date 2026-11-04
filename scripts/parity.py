@@ -161,7 +161,8 @@ def main():
         parent.mkdir(exist_ok=True)
         output = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
     environment = {"mode": "local" if args.local else "docker", "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat()}
-    environment["random_histories"] = {"seeds": seeds, "rounds": args.random_rounds, "suite_timeout": args.timeout}
+    environment["suite_timeout"] = args.timeout
+    environment["random_histories"] = {"seeds": seeds, "rounds": args.random_rounds}
     events, code, error = [], 2, None
     expected_failures = []
     with (output / "runner.log").open("w") as log, (output / "events.jsonl").open("w") as raw, tempfile.TemporaryDirectory(prefix="unison-parity-") as scratch:
