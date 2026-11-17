@@ -693,39 +693,37 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	}
 
 	// confirmbigdel (recon.ml dangerousPath at sync-path level): a requested
-	// path counts as emptied on a side when the archive had children below
-	// it and the directory now has no entries at all (update.ml:1964-1966).
-	// Ignored entries still count as present, and a directory whose archived
-	// children are all ignored yields no update to flag (update.ml:1996-2001).
-	emptied := func(snap map[string]*scan.Info, arch map[string]*state.Entry) func(string) bool {
+	// path is emptied on a side when the archived path is now absent
+	// (update.ml:2069-2071), or is a directory with archived children and no
+	// entries at all (update.ml:1964-1966). Ignored entries still count as
+	// present. Ignore patterns apply per child afterwards, so a directory
+	// whose archived children are all ignored is flagged only when its own
+	// properties changed (update.ml:1969-1976, 2169-2173).
+	emptied := func(snap map[string]*scan.Info, arch map[string]*state.Entry, updates map[string]*core.UpdateItem) func(string) bool {
 		return func(sp string) bool {
-			// Removing one file is not an emptied directory, including a
-			// regular-file root or an explicitly requested file subpath.
-			if old := arch[sp]; old != nil && old.Typ != core.Dir {
-				return false
-			}
 			inf, present := snap[sp]
-			if present && inf.Typ != core.Dir {
-				return false
-			}
 			if !present {
 				return arch[sp] != nil || hasArchiveBelow(arch, sp, s.IgnoreCase, s.Latin1)
 			}
-			if inf.HasEntries {
+			if inf.Typ != core.Dir || inf.HasEntries {
 				return false
 			}
 			childDepth := 1
 			if sp != "" {
 				childDepth = strings.Count(sp, "/") + 2
 			}
+			hadChildren := false
 			for p := range arch {
-				if p != sp && strings.Count(p, "/")+1 == childDepth &&
-					core.UnderFold(p, sp, s.IgnoreCase, s.Latin1) &&
-					!pred.Ignored(s.Matcher, s.IgnoreNot, p) {
+				if p == sp || strings.Count(p, "/")+1 != childDepth || !core.UnderFold(p, sp, s.IgnoreCase, s.Latin1) {
+					continue
+				}
+				hadChildren = true
+				if !pred.Ignored(s.Matcher, s.IgnoreNot, p) {
 					return true
 				}
 			}
-			return false
+			ui := updates[sp]
+			return hadChildren && ui != nil && ui.New.PermChg == core.PropsUpdated
 		}
 	}
 	// A failed scan cannot establish that a requested path is empty.
@@ -744,7 +742,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 			knownPaths = append(knownPaths, sp)
 		}
 	}
-	dangerous := recon.DangerousPaths(knownPaths, emptied(snap1, arch1), emptied(snap2, arch2))
+	dangerous := recon.DangerousPaths(knownPaths, emptied(snap1, arch1, det1.Updates), emptied(snap2, arch2, det2.Updates))
 	if len(dangerous) > 0 && s.ConfirmBigDel {
 		msg := "The following paths have been completely emptied in one replica:\n"
 		for _, d := range dangerous {

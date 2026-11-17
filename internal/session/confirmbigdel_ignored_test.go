@@ -84,4 +84,41 @@ func TestConfirmBigDelCountsIgnoredEntries(t *testing.T) {
 			t.Fatalf("file deleted despite abort: %v", err)
 		}
 	})
+
+	t.Run("a changed directory whose archived children are all ignored is emptied", func(t *testing.T) {
+		a, b, st := setup(t)
+		writeFile(t, filepath.Join(a, "d/f"), "x")
+		if code, out := runSync(t, a, b, st, nil); code != 0 {
+			t.Fatalf("initial sync %d: %s", code, out)
+		}
+		if err := os.Remove(filepath.Join(a, "d/f")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(filepath.Join(a, "d"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		code, out := runSync(t, a, b, st, map[string]string{"path": "d", "ignore": "Name f"})
+		if code != 3 || !strings.Contains(out, "emptied") {
+			t.Fatalf("exit %d: %s", code, out)
+		}
+	})
+
+	t.Run("a requested file deleted on one side aborts", func(t *testing.T) {
+		a, b, st := setup(t)
+		writeFile(t, filepath.Join(a, "d/f"), "x")
+		writeFile(t, filepath.Join(a, "d/g"), "y")
+		if code, out := runSync(t, a, b, st, nil); code != 0 {
+			t.Fatalf("initial sync %d: %s", code, out)
+		}
+		if err := os.Remove(filepath.Join(a, "d/f")); err != nil {
+			t.Fatal(err)
+		}
+		code, out := runSync(t, a, b, st, map[string]string{"path": "d/f"})
+		if code != 3 || !strings.Contains(out, "emptied") {
+			t.Fatalf("exit %d: %s", code, out)
+		}
+		if got := readFile(t, filepath.Join(b, "d/f")); got != "x" {
+			t.Fatalf("d/f = %q", got)
+		}
+	})
 }
