@@ -34,3 +34,14 @@ func TestScanOptionsWireRoundTripPathPrefix(t *testing.T) {
 		t.Fatalf("round trip lost scan options: %+v", got)
 	}
 }
+
+func TestTimeSyncedWireRoundTrip(t *testing.T) {
+	p := core.Props{Mtime: 5, TimeSynced: true}
+	if got := PropsFromWire(PropsToWire(&p)); *got != p {
+		t.Fatalf("synced time lost: %+v", got)
+	}
+	s, err := ScanOptsFromWire(ScanOptsToWire(&scan.Options{SyncTimes: true}))
+	if err != nil || !s.SyncTimes {
+		t.Fatal(s, err)
+	}
+}
