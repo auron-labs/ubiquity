@@ -254,8 +254,8 @@ Go migration, not OCaml archive interchange.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
 replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
-current protocol 0.12.0 also requires matching Source pattern semantics and structured
-cross-device rename errors.
+current protocol 0.13.0 also requires matching Source pattern semantics, structured
+cross-device rename errors and per-directory entry flags.
 Older peers fail negotiation.
 
 **C-CLI-19** (P1) Text-UI `I`, `N`, `E` add literal path, basename and
@@ -635,6 +635,15 @@ path was emptied on one side but not the other — batch → message +
 Abort + `exit 3`; interactive → y/n, no → `exit 3`. Single-file deletes
 do not trigger. (uitext.ml:1241-1263, uicommon.ml:440-455,
 recon.ml:783-790)
+A directory is emptied when its archive had children and the directory now
+has no entries at all (update.ml:1964-1966); an archived directory that is absent
+also counts as emptied (update.ml:2069-2071, recon.ml:783-790). Entries matching
+`ignore` still count as present, because ignore patterns are applied per child
+afterwards (update.ml:1969-1976). A directory whose archived children are all
+ignored produces no update (update.ml:1969-1976, 2169-2173), so it is never
+flagged. Transfer temporaries are not entries (os.ml:125-155). SSH scans carry
+the directory's entry flag (protocol 0.13.0).
+Evidence: `TestConfirmBigDelIgnoredEntries` and its SSH twin.
 
 **C-REC-21** (P1) Errors under either side produce Problem items;
 unresolved conflicts are skipped, not propagated. (transport.ml
