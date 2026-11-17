@@ -24,11 +24,25 @@ func timesToggleScenarios() []Scenario {
 			{Name: "directory properties with times off", Ops: []FileOp{{Op: "chmod", Path: "d", Mode: 0o700, Side: 2}}, Expect: Expect{Code: -1}},
 			retime("d/f"),
 		}},
-		{Name: "file-properties-with-times-off-keep-synced", Steps: []Step{
+		{Name: "file-properties-with-times-off-not-synced", Steps: []Step{
 			seed("f"),
 			{Name: "file properties with times off", Ops: []FileOp{{Op: "chmod", Path: "f", Mode: 0o600, Side: 2}}, Expect: Expect{Code: -1}},
 			retime("f"),
 			{Name: "settled", Flags: times, Expect: Expect{Code: -1}},
+		}},
+		{Name: "forced-props-from-unchanged-side-keep-synced", Steps: []Step{
+			seed("f"),
+			{Name: "props from unchanged side with times off", Flags: []string{"-force", "@A"}, Ops: []FileOp{{Op: "chmod", Path: "f", Mode: 0o600, Side: 2}}, Expect: Expect{Code: -1}},
+			retime("f"),
+			{Name: "settled", Flags: times, Expect: Expect{Code: -1}},
+		}},
+		{Name: "similar-time-is-not-reapplied", Steps: []Step{
+			{Name: "copy with times off", Ops: []FileOp{{Op: "write", Path: "f", Data: "x\n", Side: 2, Mtime: 1700000052, Nsec: 100000000}}, Expect: Expect{Code: 0}},
+			{Name: "enable times with times within a second", Flags: times, Ops: []FileOp{
+				{Op: "touch", Path: "f", Side: 1, Mtime: 1700000052, Nsec: 900000000},
+				{Op: "touch", Path: "f", Side: 2, Mtime: 1700000052, Nsec: 100000000},
+			}, Expect: Expect{Code: -1}, SnapMtime: []string{"f"}},
+			{Name: "props only", Flags: times, Ops: []FileOp{{Op: "chmod", Path: "f", Mode: 0o600, Side: 2}}, Expect: Expect{Code: -1}, SnapMtime: []string{"f"}},
 		}},
 		{Name: "directory-move-with-times-off-strips-synced", Steps: []Step{
 			{Name: "copy with times", Flags: timedMoves, Ops: []FileOp{{Op: "write", Path: "d/f", Data: "x\n", Side: 2, Mtime: 1700000052}}, Expect: Expect{Code: 0}},

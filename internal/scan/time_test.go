@@ -47,6 +47,7 @@ func TestSimilarSyncedAndNotSyncedTimes(t *testing.T) {
 		{"synced against not synced", true, synced(1000000000), notSynced(1000000000), false},
 		{"not synced against synced", true, notSynced(1000000000), synced(1000000000), false},
 		{"times off ignores the distinction", false, synced(1000000000), notSynced(9000000000), true},
+		{"times off ignores synced differences", false, synced(1000000000), synced(9000000000), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := (PropsSync{Times: tc.times}).Similar(tc.a, tc.b); got != tc.want {

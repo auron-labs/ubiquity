@@ -98,7 +98,7 @@ choices for review; this audit does not record approval on the user's behalf.
 | D-1: profiles | Convert ordinary `.prf` profiles to Pkl and install Pkl. Keep the generated sibling schema with profiles. CLI source/include compatibility fragments remain supported. |
 | D-2/3: history | Start independent SQLite/SHA-256 history; OCaml archives cannot initialize it. First reconcile the actual replicas. Do not share history between engines. Native history relocation uses validated aliases, with the limits above. |
 | D-4: local transfer | Install `rsync` for local `rsync=true`, or select the built-in copy with `rsync=false`. A missing/failing executable fails the transfer. |
-| D-5/10: remote executable | Install matching Go peers (currently protocol 0.12.0). Source servers and socket transport cannot substitute. Version-suffixed executable lookup and protocol compatibility are independent checks. |
+| D-5/10: remote executable | Install matching Go peers (currently protocol 0.11.0). Source servers and socket transport cannot substitute. Version-suffixed executable lookup and protocol compatibility are independent checks. |
 | D-9: SSH roots | Translate home-relative `ssh://host/dir` to a full absolute path. Native single slash means absolute; explicit `//` absolute roots work with both engines. |
 | D-11: transfer and scheduling | Remote data uses verified full frames and tested prefix recovery, without Source deltas/content-reuse hints. Native serialized propagation can use more bandwidth and lower throughput. Source streaming/concurrency preferences do not reproduce Source's transport internals. |
 | D-6/7: repeat | Keep the native scheduler in the foreground. Watcher backend/rescan controls are extensions with port-specific evidence. |

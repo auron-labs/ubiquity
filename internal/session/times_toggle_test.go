@@ -109,3 +109,28 @@ func TestDirectoryPropertiesWithTimesOffKeepSyncedEntries(t *testing.T) {
 		t.Fatalf("synced time not propagated: %d", got)
 	}
 }
+
+// Propagating properties from the side whose content is unchanged carries
+// the archived descriptor, so both entries stay Synced even with times off.
+func TestForcedPropertiesFromUnchangedSideKeepSyncedEntries(t *testing.T) {
+	a, b, st := setup(t)
+	times := map[string]string{"times": "true"}
+	writeFile(t, filepath.Join(a, "f"), "content")
+	setMtime(t, filepath.Join(a, "f"), 1700000000)
+	if code, out := runSync(t, a, b, st, times); code != 0 {
+		t.Fatalf("initial sync %d: %s", code, out)
+	}
+	if err := os.Chmod(filepath.Join(b, "f"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := runSync(t, a, b, st, map[string]string{"force": a}); code != 0 {
+		t.Fatalf("forced props %d: %s", code, out)
+	}
+	setMtime(t, filepath.Join(b, "f"), 1700000500)
+	if code, out := runSync(t, a, b, st, times); code != 0 {
+		t.Fatalf("time update %d:\n%s", code, out)
+	}
+	if got := mtimeOf(t, filepath.Join(a, "f")); got != 1700000500 {
+		t.Fatalf("synced time not propagated: %d", got)
+	}
+}
