@@ -71,6 +71,9 @@ type Info struct {
 	ResolvedPath string       // physical target when this entry was explicitly followed
 	// Children retains the complete scanned subtree for destructive-operation checks.
 	Children map[string]*Info
+	// HasEntries is set for a directory containing any entry other than a
+	// transfer temporary, ignored entries included (update.ml getChildren).
+	HasEntries bool
 	// Fp is the content version established by detection, never a fresh post-copy digest.
 	Fp   core.Fingerprint
 	Typ  core.Type
@@ -288,7 +291,11 @@ func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt 
 		if rel != "" {
 			child = rel + "/" + name
 		}
-		if core.IsTempName(child) || ignored(opt, prefixedPath(opt, child)) {
+		if core.IsTempName(child) {
+			continue
+		}
+		inf.HasEntries = true
+		if ignored(opt, prefixedPath(opt, child)) {
 			continue
 		}
 		if err := treeInto(res, errs, filepath.Join(abs, name), child, opt); err != nil {

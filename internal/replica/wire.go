@@ -37,7 +37,7 @@ import (
 
 const wireChunk = 256 * 1024
 
-const ProtocolVersion = "unison-rs/0.12.0"
+const ProtocolVersion = "unison-rs/0.13.0"
 
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.
@@ -138,6 +138,7 @@ type WireInfo struct {
 	Typ          core.Type    `json:"typ"`
 	Desc         *WireProps   `json:"desc,omitempty"`
 	Link         string       `json:"link,omitempty"`
+	HasEntries   bool         `json:"hasEntries,omitempty"`
 }
 
 // WireProps is the JSON form of core.Props.
@@ -261,7 +262,7 @@ func InfoToWire(i *scan.Info) *WireInfo {
 	if i == nil {
 		return nil
 	}
-	return &WireInfo{Typ: i.Typ, Desc: PropsToWire(&i.Desc), Link: i.Link, ResolvedPath: i.ResolvedPath, PermMask: i.PermMask, XattrPolicy: i.XattrPolicy}
+	return &WireInfo{Typ: i.Typ, Desc: PropsToWire(&i.Desc), Link: i.Link, ResolvedPath: i.ResolvedPath, PermMask: i.PermMask, XattrPolicy: i.XattrPolicy, HasEntries: i.HasEntries}
 }
 
 // InfoFromWire deserializes scan.Info.
@@ -269,7 +270,7 @@ func InfoFromWire(w *WireInfo) *scan.Info {
 	if w == nil {
 		return nil
 	}
-	i := &scan.Info{Typ: w.Typ, Link: w.Link, ResolvedPath: w.ResolvedPath, PermMask: w.PermMask, XattrPolicy: w.XattrPolicy}
+	i := &scan.Info{Typ: w.Typ, Link: w.Link, ResolvedPath: w.ResolvedPath, PermMask: w.PermMask, XattrPolicy: w.XattrPolicy, HasEntries: w.HasEntries}
 	if w.Desc != nil {
 		i.Desc = *PropsFromWire(w.Desc)
 	}
