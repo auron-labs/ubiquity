@@ -18,6 +18,7 @@ func TestArchiveIdentityUpgradeAndRestart(t *testing.T) {
 	}
 	old := strings.ReplaceAll(schema, "  uid_name TEXT NOT NULL DEFAULT '',\n", "")
 	old = strings.ReplaceAll(old, "  gid_name TEXT NOT NULL DEFAULT '',\n", "")
+	old = strings.ReplaceAll(old, "  time_synced INTEGER NOT NULL DEFAULT 0,\n", "")
 	if _, err := db.Exec(old); err != nil {
 		t.Fatal(err)
 	}

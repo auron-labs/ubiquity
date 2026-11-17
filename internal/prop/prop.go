@@ -356,6 +356,12 @@ func SetProps(dst replica.Target, dstAbs, path string, src core.Props, o *Option
 	if expected != nil && expected.Typ == core.Dir {
 		options.PS.Times = false
 	}
+	// Time.diff (props.ml:526): a time similar to the destination's is not
+	// applied again.
+	if expected != nil && expected.Typ == core.File && expected.Desc.TimeSynced && src.TimeSynced &&
+		scan.SameTime(expected.Desc.Mtime, src.Mtime, true) {
+		options.PS.Times = false
+	}
 	post, err := dst.SetProps(dstAbs, src, options)
 	if err != nil {
 		return nil, err

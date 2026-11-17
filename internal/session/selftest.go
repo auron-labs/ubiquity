@@ -368,7 +368,7 @@ func selfTestTrees(targets [2]replica.Target, s *Settings) error {
 	for i, target := range targets {
 		infos, errors, err := target.Tree(nil, &scan.Options{Ignore: s.Matcher, IgnoreNot: s.IgnoreNot, LinksOff: s.LinksOff, Follow: s.Follow, Perms: s.PS.PermMask,
 			IgnoreSpecs: s.ignoreSpecs(), IgnoreNotSpecs: s.Prof.Ignorenot, FollowSpecs: s.Prof.Follow, IgnoreCase: s.IgnoreCase, Latin1: s.Latin1,
-			SyncOwner: s.Owner, SyncGroup: s.Group, Xattrs: s.Xattrs})
+			SyncOwner: s.Owner, SyncGroup: s.Group, SyncTimes: s.Times, Xattrs: s.Xattrs})
 		if err != nil {
 			return err
 		}

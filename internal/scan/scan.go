@@ -29,6 +29,7 @@ type Options struct {
 	Perms              uint32 // perms mask
 	SyncOwner          bool
 	SyncGroup          bool
+	SyncTimes          bool // times: regular-file modification times are Synced (props.ml:573-579)
 	NumericIDs         bool
 	IgnoreCase         bool
 	Latin1             bool          // unicode=false: compare Latin-1 bytes, not UTF-8 characters
@@ -131,6 +132,7 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 	case syscall.S_IFREG:
 		inf.Typ = core.File
 		inf.Desc.Size = int64(st.Size)
+		inf.Desc.TimeSynced = opt.SyncTimes
 	case syscall.S_IFDIR:
 		inf.Typ = core.Dir
 	case syscall.S_IFLNK:
@@ -321,15 +323,11 @@ func StampFor(inf *Info, opt *Options) (core.StampKind, int64) {
 	return core.StampInode, int64(inf.Desc.Inode)
 }
 
-// DataClearlyUnchanged mirrors Fpcache.dataClearlyUnchanged plus the
-// same-time guard in Fileinfo.unchanged: under fastcheck a file is
-// treated as unchanged when mtime, size and inode-stamp all match the
-// archive, and the mtime is not suspiciously equal to the scan start.
-// SameTime mirrors Props.same_time (props.ml:599-605): when times are
-// synced, truncated floating-point seconds differ by at most one; when not synced
-// a delta of exactly one hour is tolerated (DST).
-func SameTime(a, b int64, timesSynced bool) bool {
-	if timesSynced {
+// SameTime mirrors Props.same_time (props.ml:599-605). bothSynced is true
+// when both values are Time.Synced: truncated seconds then differ by at
+// most one. Otherwise a delta of exactly one hour is tolerated (DST).
+func SameTime(a, b int64, bothSynced bool) bool {
+	if bothSynced {
 		d := int64(core.FloatTime(a)) - int64(core.FloatTime(b))
 		return d >= -1 && d <= 1
 	}
@@ -341,11 +339,11 @@ func SameTime(a, b int64, timesSynced bool) bool {
 // same-time guard in Fileinfo.unchanged: under fastcheck a file is
 // treated as unchanged when mtime, size and inode-stamp all match the
 // archive, and the mtime is not suspiciously equal to the scan start.
-func DataClearlyUnchanged(fastCheck bool, timesSynced bool, scanStart time.Time, inf *Info, archDesc core.Props, archStamp core.StampKind, archStampVal int64) bool {
+func DataClearlyUnchanged(fastCheck bool, scanStart time.Time, inf *Info, archDesc core.Props, archStamp core.StampKind, archStampVal int64) bool {
 	if !fastCheck {
 		return false
 	}
-	if !SameTime(inf.Desc.Mtime, archDesc.Mtime, timesSynced) || inf.Desc.Size != archDesc.Size {
+	if !SameTime(inf.Desc.Mtime, archDesc.Mtime, inf.Desc.TimeSynced && archDesc.TimeSynced) || inf.Desc.Size != archDesc.Size {
 		return false
 	}
 	// If the file was modified exactly at scan start it could still be
