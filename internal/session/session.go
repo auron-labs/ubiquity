@@ -494,6 +494,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		Perms:              s.PS.PermMask,
 		SyncOwner:          s.Owner,
 		SyncGroup:          s.Group,
+		SyncTimes:          s.PS.Times,
 		NumericIDs:         s.Prof.Numericids,
 		IgnoreCase:         s.IgnoreCase,
 		Latin1:             s.Latin1,
@@ -670,7 +671,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 					inf *scan.Info
 				}{1: {p1, snap1[p1]}, 2: {p2, snap2[p2]}} {
 					if item.inf != nil {
-						if err := arch.PutEntry(tx, entryFor(side, item.p, item.inf, fp)); err != nil {
+						if err := arch.PutEntry(tx, entryFor(s, side, item.p, item.inf, fp)); err != nil {
 							return err
 						}
 					} else if err := arch.DeleteEntry(tx, side, item.p); err != nil {
@@ -1081,6 +1082,13 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 	// SetProps; else Copy (common.ml riAction).
 	srcStatus := map[bool]core.ReplicaContent{true: it.Rc1, false: it.Rc2}[srcSide == 1]
 	dstStatus := map[bool]core.ReplicaContent{true: it.Rc1, false: it.Rc2}[dstSide == 1]
+	// A props update from an unchanged side propagates the archived
+	// descriptor, so the time keeps the archive's synced state (files.ml
+	// setProp; props.ml:510-514). A changed side contributes its scan.
+	propagatedTimeSynced := srcStatus.Desc.TimeSynced
+	if srcStatus.Status != core.Unchanged {
+		propagatedTimeSynced = s.PS.Times
+	}
 	// An override can choose the unchanged side. Its actual snapshot owns
 	// the metadata and digest; the changed side's previous props do not.
 	if srcInfo != nil {
@@ -1109,7 +1117,7 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 	if srcInfo != nil && srcInfo.Typ == core.File {
 		fp = srcInfo.Fp
 	}
-	writeEntries := func(dstInfoRes *scan.Info) error {
+	writeEntries := func(dstInfoRes *scan.Info, timeSynced *bool) error {
 		if err := stashCurrent(s, dstT, dstAbs, dstPath); err != nil {
 			return err
 		}
@@ -1118,7 +1126,11 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 		}
 		return arch.Tx(ctx, func(tx *sql.Tx) error {
 			if srcInfo != nil {
-				if err := arch.PutEntry(tx, entryFor(srcSide, srcPath, srcInfo, fp)); err != nil {
+				entry := entryFor(s, srcSide, srcPath, srcInfo, fp)
+				if timeSynced != nil {
+					entry.Desc.TimeSynced = *timeSynced && entry.Typ == core.File
+				}
+				if err := arch.PutEntry(tx, entry); err != nil {
 					return err
 				}
 			}
@@ -1127,7 +1139,11 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 				if dstInfoRes.Typ == core.File {
 					dstFp = dstInfoRes.Fp
 				}
-				if err := arch.PutEntry(tx, entryFor(dstSide, dstPath, dstInfoRes, dstFp)); err != nil {
+				entry := entryFor(s, dstSide, dstPath, dstInfoRes, dstFp)
+				if timeSynced != nil {
+					entry.Desc.TimeSynced = *timeSynced && entry.Typ == core.File
+				}
+				if err := arch.PutEntry(tx, entry); err != nil {
 					return err
 				}
 			}
@@ -1164,7 +1180,7 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 			r.Err = err
 			return r
 		}
-		if err := writeEntries(post); err != nil {
+		if err := writeEntries(post, &propagatedTimeSynced); err != nil {
 			r.Err = err
 			return r
 		}
@@ -1179,7 +1195,7 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 				r.Err = err
 				return r
 			}
-			if err := writeEntries(post); err != nil {
+			if err := writeEntries(post, nil); err != nil {
 				r.Err = err
 				return r
 			}
@@ -1194,7 +1210,7 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 				r.Err = err
 				return r
 			}
-			if err := writeEntries(post); err != nil {
+			if err := writeEntries(post, nil); err != nil {
 				r.Err = err
 				return r
 			}
@@ -1368,10 +1384,10 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 			post.Desc.Xattrs, post.XattrPolicy = inf.Desc.Xattrs, inf.XattrPolicy
 			post.Desc = s.PS.StripIdentities(post.Desc)
 			post.Pseudo = inf.Pseudo
-			if err := arch.PutEntry(tx, entryFor(srcSide, p, inf, inf.Fp)); err != nil {
+			if err := arch.PutEntry(tx, entryFor(s, srcSide, p, inf, inf.Fp)); err != nil {
 				return err
 			}
-			if err := arch.PutEntry(tx, entryFor(dstSide, dp, post, inf.Fp)); err != nil {
+			if err := arch.PutEntry(tx, entryFor(s, dstSide, dp, post, inf.Fp)); err != nil {
 				return err
 			}
 		}
@@ -1440,9 +1456,12 @@ func statusWord(rc core.ReplicaContent, dir core.Direction) string {
 	return t
 }
 
-// entryFor builds the archive row for one replica's scanned state.
-func entryFor(rep int, p string, inf *scan.Info, fp core.Fingerprint) *state.Entry {
+// entryFor builds the archive row for one replica's scanned state. A synced
+// file's time is recorded as Time.Synced exactly when times are being
+// synchronized (props.ml:573-579, Time.override at props.ml:510-514).
+func entryFor(s *Settings, rep int, p string, inf *scan.Info, fp core.Fingerprint) *state.Entry {
 	e := &state.Entry{Replica: rep, Path: p, Typ: inf.Typ, Desc: inf.Desc, Link: inf.Link}
+	e.Desc.TimeSynced = s.PS.Times && inf.Typ == core.File
 	if inf.Typ == core.File {
 		e.Fp = fp
 		e.Pseudo = inf.Pseudo

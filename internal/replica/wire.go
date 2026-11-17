@@ -37,7 +37,7 @@ import (
 
 const wireChunk = 256 * 1024
 
-const ProtocolVersion = "unison-rs/0.11.0"
+const ProtocolVersion = "unison-rs/0.12.0"
 
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.
@@ -108,6 +108,7 @@ type WireScanOpts struct {
 	Perms              uint32      `json:"perms,omitempty"`
 	SyncOwner          bool        `json:"syncOwner,omitempty"`
 	SyncGroup          bool        `json:"syncGroup,omitempty"`
+	SyncTimes          bool        `json:"syncTimes,omitempty"`
 	NumericIDs         bool        `json:"numericIDs,omitempty"`
 	IgnoreCase         bool        `json:"ignoreCase,omitempty"`
 	Latin1             bool        `json:"latin1,omitempty"`
@@ -148,9 +149,11 @@ type WireProps struct {
 	UidName string `json:"uidName,omitempty"`
 	GidName string `json:"gidName,omitempty"`
 	Mtime   int64  `json:"mtime"`
-	Size    int64  `json:"size"`
-	Inode   uint64 `json:"inode"`
-	Ctime   int64  `json:"ctime"`
+	// TimeSynced carries Time.Synced; absent means NotSynced.
+	TimeSynced bool   `json:"timeSynced,omitempty"`
+	Size       int64  `json:"size"`
+	Inode      uint64 `json:"inode"`
+	Ctime      int64  `json:"ctime"`
 }
 
 // ScanOptsToWire serializes scan.Options for a remote scan.
@@ -165,6 +168,7 @@ func ScanOptsToWire(o *scan.Options) *WireScanOpts {
 		Perms:              o.Perms,
 		SyncOwner:          o.SyncOwner,
 		SyncGroup:          o.SyncGroup,
+		SyncTimes:          o.SyncTimes,
 		NumericIDs:         o.NumericIDs,
 		IgnoreCase:         o.IgnoreCase,
 		Latin1:             o.Latin1,
@@ -188,6 +192,7 @@ func ScanOptsFromWire(w *WireScanOpts) (*scan.Options, error) {
 	o.Perms = w.Perms
 	o.SyncOwner = w.SyncOwner
 	o.SyncGroup = w.SyncGroup
+	o.SyncTimes = w.SyncTimes
 	o.NumericIDs = w.NumericIDs
 	o.IgnoreCase = w.IgnoreCase
 	o.Latin1 = w.Latin1
@@ -298,7 +303,7 @@ func PropsToWire(p *core.Props) *WireProps {
 		return nil
 	}
 	return &WireProps{Xattrs: p.Xattrs, Perm: p.Perm, Uid: p.Uid, Gid: p.Gid, UidName: p.UidName, GidName: p.GidName,
-		Mtime: p.Mtime, Size: p.Size, Inode: p.Inode, Ctime: p.Ctime}
+		Mtime: p.Mtime, TimeSynced: p.TimeSynced, Size: p.Size, Inode: p.Inode, Ctime: p.Ctime}
 }
 
 // PropsFromWire deserializes core.Props.
@@ -307,7 +312,7 @@ func PropsFromWire(w *WireProps) *core.Props {
 		return &core.Props{}
 	}
 	return &core.Props{Xattrs: w.Xattrs, Perm: w.Perm, Uid: w.Uid, Gid: w.Gid, UidName: w.UidName, GidName: w.GidName,
-		Mtime: w.Mtime, Size: w.Size, Inode: w.Inode, Ctime: w.Ctime}
+		Mtime: w.Mtime, TimeSynced: w.TimeSynced, Size: w.Size, Inode: w.Inode, Ctime: w.Ctime}
 }
 
 // wireError converts a failed response into an error; ENOENT/EACCES
