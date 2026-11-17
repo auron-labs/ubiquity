@@ -254,6 +254,7 @@ func (l *Local) SetProps(abs string, src core.Props, o *PropOpts) (*scan.Info, e
 	}
 	options := *statOpts
 	options.SyncOwner, options.SyncGroup = o.PS.Owner, o.PS.Group
+	options.SyncTimes = o.PS.Times
 	options.NumericIDs = o.PS.NumericIDs
 	// None means no xattr properties were requested. Preserve that archive
 	// state rather than adopting an independently observed destination set.

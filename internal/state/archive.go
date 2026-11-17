@@ -6,7 +6,7 @@
 //	meta(key TEXT PRIMARY KEY, value TEXT)
 //	    schema_version, root1, root2, created
 //	entries(replica INT, path TEXT, typ INT, perm INT, uid INT, gid INT,
-//	    mtime_ns INT, ctime_ns INT, size INT, inode INT, fp BLOB,
+//	    mtime_ns INT, time_synced INT, ctime_ns INT, size INT, inode INT, fp BLOB,
 //	    stamp_kind INT, stamp_val INT, link TEXT,
 //	    PRIMARY KEY(replica, path))
 //
@@ -50,7 +50,7 @@ type Archive struct {
 	writes       sync.Mutex
 }
 
-const schemaVersion = "4"
+const schemaVersion = "5"
 
 var schema = `
 PRAGMA journal_mode = WAL;
@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS entries(
   uid_name TEXT NOT NULL DEFAULT '',
   gid_name TEXT NOT NULL DEFAULT '',
   mtime_ns INTEGER NOT NULL,
+  time_synced INTEGER NOT NULL DEFAULT 0,
   ctime_ns INTEGER NOT NULL,
   size INTEGER NOT NULL,
   inode INTEGER NOT NULL,
@@ -136,7 +137,7 @@ func Open(path string, ignoreLocks ...bool) (*Archive, error) {
 	} else if err != nil {
 		db.Close()
 		return nil, err
-	} else if v == "1" || v == "2" || v == "3" {
+	} else if v == "1" || v == "2" || v == "3" || v == "4" {
 		if err := a.Tx(context.Background(), func(tx *sql.Tx) error {
 			if v == "1" {
 				if _, err := tx.Exec(`ALTER TABLE entries ADD COLUMN xattrs TEXT NOT NULL DEFAULT ''`); err != nil {
@@ -148,10 +149,18 @@ func Open(path string, ignoreLocks ...bool) (*Archive, error) {
 					return err
 				}
 			}
-			if _, err := tx.Exec(`ALTER TABLE entries ADD COLUMN uid_name TEXT NOT NULL DEFAULT ''`); err != nil {
-				return err
+			if v != "4" {
+				if _, err := tx.Exec(`ALTER TABLE entries ADD COLUMN uid_name TEXT NOT NULL DEFAULT ''`); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(`ALTER TABLE entries ADD COLUMN gid_name TEXT NOT NULL DEFAULT ''`); err != nil {
+					return err
+				}
 			}
-			if _, err := tx.Exec(`ALTER TABLE entries ADD COLUMN gid_name TEXT NOT NULL DEFAULT ''`); err != nil {
+			// Earlier schemas did not record whether a time was synchronized;
+			// existing times are NotSynced until the next propagation or
+			// markEqual rewrites them.
+			if _, err := tx.Exec(`ALTER TABLE entries ADD COLUMN time_synced INTEGER NOT NULL DEFAULT 0`); err != nil {
 				return err
 			}
 			_, err := tx.Exec(`UPDATE meta SET value=? WHERE key='schema_version'`, schemaVersion)
@@ -200,7 +209,7 @@ type archiveQuery interface {
 
 func (a *Archive) load(replica int, query archiveQuery) (map[string]*Entry, error) {
 	rows, err := query.Query(
-		`SELECT path, typ, perm, uid, gid, mtime_ns, ctime_ns, size, inode,
+		`SELECT path, typ, perm, uid, gid, mtime_ns, time_synced, ctime_ns, size, inode,
 		        fp, stamp_kind, stamp_val, link, xattrs, fp_pseudo, uid_name, gid_name
 		 FROM entries WHERE replica=?`, a.replica(replica))
 	if err != nil {
@@ -212,7 +221,7 @@ func (a *Archive) load(replica int, query archiveQuery) (map[string]*Entry, erro
 		e := &Entry{Replica: replica}
 		var fp []byte
 		err := rows.Scan(&e.Path, &e.Typ, &e.Desc.Perm, &e.Desc.Uid, &e.Desc.Gid,
-			&e.Desc.Mtime, &e.Desc.Ctime, &e.Desc.Size, &e.Desc.Inode,
+			&e.Desc.Mtime, &e.Desc.TimeSynced, &e.Desc.Ctime, &e.Desc.Size, &e.Desc.Inode,
 			&fp, &e.StampKind, &e.StampVal, &e.Link, &e.Desc.Xattrs, &e.Pseudo, &e.Desc.UidName, &e.Desc.GidName)
 		if err != nil {
 			return nil, err
@@ -250,19 +259,20 @@ func (a *Archive) Tx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 // PutEntry upserts one archive row.
 func PutEntry(tx *sql.Tx, e *Entry) error {
 	_, err := tx.Exec(
-		`INSERT INTO entries(replica,path,typ,perm,uid,gid,mtime_ns,ctime_ns,
+		`INSERT INTO entries(replica,path,typ,perm,uid,gid,mtime_ns,time_synced,ctime_ns,
 		     size,inode,fp,stamp_kind,stamp_val,link,xattrs,fp_pseudo,uid_name,gid_name)
-		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		 ON CONFLICT(replica,path) DO UPDATE SET
 		   typ=excluded.typ, perm=excluded.perm, uid=excluded.uid,
 		   gid=excluded.gid, mtime_ns=excluded.mtime_ns,
+		   time_synced=excluded.time_synced,
 		   ctime_ns=excluded.ctime_ns, size=excluded.size,
 		   inode=excluded.inode, fp=excluded.fp,
 		   stamp_kind=excluded.stamp_kind, stamp_val=excluded.stamp_val,
 		   link=excluded.link, xattrs=excluded.xattrs, fp_pseudo=excluded.fp_pseudo,
 		   uid_name=excluded.uid_name, gid_name=excluded.gid_name`,
 		e.Replica, e.Path, e.Typ, e.Desc.Perm, e.Desc.Uid, e.Desc.Gid,
-		e.Desc.Mtime, e.Desc.Ctime, e.Desc.Size, e.Desc.Inode,
+		e.Desc.Mtime, e.Desc.TimeSynced, e.Desc.Ctime, e.Desc.Size, e.Desc.Inode,
 		fpOrNil(e.Fp), e.StampKind, e.StampVal, e.Link, e.Desc.Xattrs, e.Pseudo, e.Desc.UidName, e.Desc.GidName)
 	return err
 }

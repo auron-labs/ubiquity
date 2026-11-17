@@ -176,6 +176,9 @@ func propagateMove(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 				}
 				copy := *entry
 				copy.Replica, copy.Path = side+1, new+strings.TrimPrefix(p, old)
+				// Update.stripArchive (update.ml:2963-2977) runs on the moved
+				// subtree: times are NotSynced unless they are being synced now.
+				copy.Desc.TimeSynced = copy.Desc.TimeSynced && s.PS.Times
 				if err := arch.PutEntry(tx, &copy); err != nil {
 					return err
 				}
@@ -211,10 +214,10 @@ func propagateMove(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 		return result
 	}
 	if err := arch.Tx(checkpoint, func(tx *sql.Tx) error {
-		if err := arch.PutEntry(tx, entryFor(src+1, live, sourceInfo, sourceInfo.Fp)); err != nil {
+		if err := arch.PutEntry(tx, entryFor(s, src+1, live, sourceInfo, sourceInfo.Fp)); err != nil {
 			return err
 		}
-		return arch.PutEntry(tx, entryFor(dst+1, to, post, sourceInfo.Fp))
+		return arch.PutEntry(tx, entryFor(s, dst+1, to, post, sourceInfo.Fp))
 	}); err != nil {
 		result.Err = err
 		return result

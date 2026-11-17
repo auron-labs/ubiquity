@@ -316,7 +316,7 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 				return err
 			}
 			if err := arch.Tx(ctx, func(tx *sql.Tx) error {
-				return arch.PutEntry(tx, entryFor(sides[i], paths[i], post, result.Fp))
+				return arch.PutEntry(tx, entryFor(s, sides[i], paths[i], post, result.Fp))
 			}); err != nil {
 				return err
 			}
