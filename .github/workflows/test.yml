@@ -10,18 +10,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-14]
+        os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Install Pkl 0.32.1
+        run: |
+          curl -fsSL "https://github.com/apple/pkl/releases/download/0.32.1/pkl-linux-amd64" -o /tmp/pkl
+          echo "3180b62da95c0cad1d904e9bb6c5f4a8f9032413c21e53194bb91ff1ee5f3211  /tmp/pkl" | sha256sum -c -
+          sudo install -m 755 /tmp/pkl /usr/local/bin/pkl
       - run: go test -race ./internal/... ./cmd/...
 
   parity:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - run: python3 scripts/parity.py

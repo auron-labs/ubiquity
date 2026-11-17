@@ -2,7 +2,7 @@
 
 A Go port of Unison's CLI, daemon, local synchronization and SSH
 synchronization (reference: Unison v2.53.8, pinned at `.ref/unison-src`).
-See `plan.md` for scope and `docs/` for the behavioral contract,
+See `docs/plan.md` for scope and `docs/` for the behavioral contract,
 status, and parity evidence.
 
 ## Build & test
@@ -12,6 +12,16 @@ go build ./cmd/unison          # produces ./unison
 go test ./internal/... ./cmd/... # unit + session tests
 go test ./test/parity/         # dual-binary parity vs reference Unison
 ```
+
+`go test ./internal/... ./cmd/...` needs three things on a development host:
+
+- a `pkl` 0.32.1 executable on `PATH` (the version the parity image pins);
+- `umask 022`, which some fixtures assume;
+- either no `watchman` on `PATH` or a usable one. watchman-rs needs
+  `WATCHMAN_SOCK` set to its daemon's socket, otherwise the Watchman tests time
+  out.
+
+`TestSSHSync` skips without passwordless loopback SSH.
 
 The parity suite requires the reference binary; build it once:
 
@@ -74,7 +84,7 @@ produce a report; see `runner.log` for their diagnostics.
 [Seeded random histories](test/parity/RANDOM.md) run by default; use
 `--random-seeds`, `--random-rounds` and `--timeout` for larger reproducible runs.
 
-The suite includes the local/SSH corpus, explicit inputs for all 99 config fields,
+The suite includes the local/SSH corpus, explicit inputs for all 102 config fields,
 upstream-derived regression cases, repeat/daemon checks, and all 36 pairs of six
 post-sync states for one path, followed by another sync to check archive history.
 The inventory guard fails when a profile field has no test input. See
@@ -141,7 +151,7 @@ or extension. Rules are saved in the profile's managed `interactiveIgnore`
 listing, preserving existing `ignore` expressions. Remove entries from that
 listing and restart to unignore them; keep its marker comments. `-addprefsto`
 selects another destination profile. Saving and reloading these native profiles
-requires Pkl; both Go SSH peers must use protocol 0.7.0.
+requires Pkl; both Go SSH peers must use protocol 0.13.0.
 
 ## Layout
 

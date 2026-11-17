@@ -83,6 +83,38 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Post-qualification runs and new tests — 2026-11-17
+
+Full Docker runs with real loopback SSH and the pinned reference, in a
+disposable Linux VM (8 vCPU, 16 GB, kernel 6.8, Docker 29.7.0). Each report
+records an empty working tree and the 60m suite timeout. Run
+`parity-results/run-bnfo78o4/` (commit `a527dbd`, the content of #38 and #34)
+has **1,672 passing / 1 failing**, zero skipped or incomplete: the port timed
+out after 30 s during a single-file local copy in
+`TestFractionalTimes/modern-epoch-time-write`. Run `run-vnt_9g32/` on the same
+commit has **1,673 passing / 0 failing**. Run `run-_ozm5mjq/` (`4cc9f10`, the
+content of #35) and run `run-f1kl3h9u/` (`1a87162`, a local merge of `4cc9f10`
+and the #36 branch) each have **1,692 passing / 0 failing**, zero skipped or
+incomplete. Run `run-zm9nh_8y/` (`362e681`, main after #36) has **1,692
+passing / 0 failing**. Run `run-u62ji3oh/` (`3d5b26b`, a local merge of
+`362e681` and the #39 branch whose tree is identical to main `14557fc`) has
+**1,704 passing / 0 failing**, zero skipped or incomplete.
+
+The failure did not recur in the five later runs or in 300 local repetitions;
+its cause is unexplained.
+
+New tests: `TestInvariantChecks` and `TestSyncInvariants` (post-sync
+invariants, [INVARIANTS](../test/parity/INVARIANTS.md)); `TestRandomHistories`
+and `TestRandomRegressionTimesAfterCopy` ([RANDOM](../test/parity/RANDOM.md));
+`TestTimesToggleScenarios` and `TestSSHTimesToggleScenarios` (C-META-2);
+`TestConfirmBigDelIgnoredEntries`, `TestConfirmBigDelRequestedPaths` and their
+SSH twins (C-REC-20). With the local runner on `14557fc`, `TestRandomHistories`
+passes for seeds 1 to 200 at 20 rounds.
+`TestQualificationCrashRecovery` is built only with tag `qualification` and is
+not in these runs ([RELEASE](../test/parity/RELEASE.md)); it fails for the port.
+Open gaps: crash leftovers (C-PROP-6, D-8), the unexplained timeout above, and
+no SSH variant of the random histories. See [STATUS](STATUS.md).
+
 ## Native selftest and shared fixture corpus — 2026-10-27
 
 Full comparison: **1,596 passing / 0 failing checks**, zero skips/incomplete,
