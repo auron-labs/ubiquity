@@ -3,7 +3,6 @@ package scan
 import (
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
@@ -358,25 +357,15 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 			}
 		}
 	}
-	// Mark "now empty" dirs (recon.ml emptied flag / dangerousPath):
-	// a scanned dir update with no in-scope children.
+	// Mark "now empty" dirs (update.ml:1964-1966): no entries at all on
+	// disk, ignored ones included.
 	for p, ui := range r.Updates {
 		if ui.New.Typ != core.Dir {
 			continue
 		}
-		ui.New.Empty = !hasChildInSnap(snap, p)
+		ui.New.Empty = snap[p] != nil && !snap[p].HasEntries
 	}
 	return r
-}
-
-func hasChildInSnap(snap map[string]*Info, dir string) bool {
-	prefix := dir + "/"
-	for p := range snap {
-		if p != dir && strings.HasPrefix(p, prefix) {
-			return true
-		}
-	}
-	return false
 }
 
 func prevKind(e *state.Entry) core.PrevKind {

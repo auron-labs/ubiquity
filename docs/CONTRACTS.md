@@ -254,8 +254,8 @@ Go migration, not OCaml archive interchange.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
 replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
-current protocol 0.12.0 also requires matching Source pattern semantics and structured
-cross-device rename errors.
+current protocol 0.13.0 also requires matching Source pattern semantics, structured
+cross-device rename errors and per-directory entry flags.
 Older peers fail negotiation.
 
 **C-CLI-19** (P1) Text-UI `I`, `N`, `E` add literal path, basename and
@@ -632,9 +632,22 @@ cancellation configuration checks also pass. See `run-vqtjlbeg/` in PARITY.
 
 **C-REC-20** (P0) confirmbigdel (default true): if any requested sync
 path was emptied on one side but not the other — batch → message +
-Abort + `exit 3`; interactive → y/n, no → `exit 3`. Single-file deletes
-do not trigger. (uitext.ml:1241-1263, uicommon.ml:440-455,
-recon.ml:783-790)
+Abort + `exit 3`; interactive → y/n, no → `exit 3`. Deleting a file inside
+a requested directory does not trigger. (uitext.ml:1241-1263,
+uicommon.ml:440-455, recon.ml:783-790)
+Only the requested paths (the replica root by default) are compared. A path
+that was archived and is now absent counts as emptied whatever its type,
+including a regular-file root (update.ml:2069-2071, recon.ml:783-790). A
+directory is emptied when its archive had children and it now has no entries
+at all (update.ml:1964-1966). Entries matching `ignore` still count as
+present, because ignore patterns are applied per child afterwards
+(update.ml:1969-1976). A directory whose archived children are all ignored
+yields no update unless its own properties changed (update.ml:1969-1976,
+2169-2173), so it is flagged only in that case. Transfer temporaries are not
+entries (os.ml:125-155). SSH scans carry the directory's entry flag
+(protocol 0.13.0).
+Evidence: `TestConfirmBigDelIgnoredEntries`, `TestConfirmBigDelRequestedPaths`
+and their SSH twins.
 
 **C-REC-21** (P1) Errors under either side produce Problem items;
 unresolved conflicts are skipped, not propagated. (transport.ml
@@ -1210,7 +1223,7 @@ it does not prove every behavior of every option combination.
 
 **R20** — C-DET-7/C-PROP-1: carry explicitly followed physical targets across the wire, propagate into those targets, and verify complete followed subtrees without changing user path-containment rules.
 
-**R21** — C-CLI-7/C-DET-2: retain the empty-path node for file-root pairs, allow file-root creation/deletion and apply confirmbigdel only to directories. C-CLI-25 extends root tracking and guarded deletion to directory roots.
+**R21** — C-CLI-7/C-DET-2: retain the empty-path node for file-root pairs, allow file-root creation/deletion. C-REC-20 applies confirmbigdel to a deleted file root as well. C-CLI-25 extends root tracking and guarded deletion to directory roots.
 
 **R22** — C-PROP-6/C-DET-9: transfer temps and their descendants never authorize user-file reconciliation, regardless of age or archive scope; scanning and watchers share the naming convention.
 
