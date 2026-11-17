@@ -692,41 +692,38 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		foundArchives = true
 	}
 
-	// confirmbigdel (uitext.ml dangerousPath check at sync-path level):
-	// a requested subpath whose contents were emptied since the archive
-	// on one side but not the other.
-	emptied := func(snap map[string]*scan.Info, arch map[string]*state.Entry) func(string) bool {
+	// confirmbigdel (recon.ml dangerousPath at sync-path level): a requested
+	// path is emptied on a side when the archived path is now absent
+	// (update.ml:2069-2071), or is a directory with archived children and no
+	// entries at all (update.ml:1964-1966). Ignored entries still count as
+	// present. Ignore patterns apply per child afterwards, so a directory
+	// whose archived children are all ignored is flagged only when its own
+	// properties changed (update.ml:1969-1976, 2169-2173).
+	emptied := func(snap map[string]*scan.Info, arch map[string]*state.Entry, updates map[string]*core.UpdateItem) func(string) bool {
 		return func(sp string) bool {
-			// Removing one file is not an emptied directory, including a
-			// regular-file root or an explicitly requested file subpath.
-			if old := arch[sp]; old != nil && old.Typ != core.Dir {
+			inf, present := snap[sp]
+			if !present {
+				return arch[sp] != nil || hasArchiveBelow(arch, sp, s.IgnoreCase, s.Latin1)
+			}
+			if inf.Typ != core.Dir || inf.HasEntries {
 				return false
 			}
-			// "emptied" = the sync path's contents were wiped out on
-			// this side: archive had entries at/below sp, snapshot has
-			// none (or sp is an empty dir).
-			had := false
+			childDepth := 1
+			if sp != "" {
+				childDepth = strings.Count(sp, "/") + 2
+			}
+			hadChildren := false
 			for p := range arch {
-				if p == sp && snap[sp] != nil {
-					continue // an existing directory's own row is not its contents
+				if p == sp || strings.Count(p, "/")+1 != childDepth || !core.UnderFold(p, sp, s.IgnoreCase, s.Latin1) {
+					continue
 				}
-				if core.UnderFold(p, sp, s.IgnoreCase, s.Latin1) {
-					had = true
-					break
-				}
-			}
-			if !had {
-				return false
-			}
-			if inf, ok := snap[sp]; ok && inf.Typ != core.Dir {
-				return false
-			}
-			for p := range snap {
-				if p != sp && core.UnderFold(p, sp, s.IgnoreCase, s.Latin1) {
-					return false
+				hadChildren = true
+				if !pred.Ignored(s.Matcher, s.IgnoreNot, p) {
+					return true
 				}
 			}
-			return true
+			ui := updates[sp]
+			return hadChildren && ui != nil && ui.New.PermChg == core.PropsUpdated
 		}
 	}
 	// A failed scan cannot establish that a requested path is empty.
@@ -745,7 +742,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 			knownPaths = append(knownPaths, sp)
 		}
 	}
-	dangerous := recon.DangerousPaths(knownPaths, emptied(snap1, arch1), emptied(snap2, arch2))
+	dangerous := recon.DangerousPaths(knownPaths, emptied(snap1, arch1, det1.Updates), emptied(snap2, arch2, det2.Updates))
 	if len(dangerous) > 0 && s.ConfirmBigDel {
 		msg := "The following paths have been completely emptied in one replica:\n"
 		for _, d := range dangerous {
@@ -1475,4 +1472,14 @@ func subpathsOrDefault(sp []string) []string {
 		return []string{""}
 	}
 	return sp
+}
+
+// hasArchiveBelow reports whether the archive records any path strictly below dir.
+func hasArchiveBelow(arch map[string]*state.Entry, dir string, fold, latin1 bool) bool {
+	for p := range arch {
+		if p != dir && core.UnderFold(p, dir, fold, latin1) {
+			return true
+		}
+	}
+	return false
 }
