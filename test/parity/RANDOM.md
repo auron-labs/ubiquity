@@ -41,13 +41,15 @@ protocol 0.12.0; see C-META-2). The regressions that pin it are
 `TestRandomRegressionTimesAfterCopy`, `TestTimesToggleScenarios` and
 `TestSSHTimesToggleScenarios`. No seeds were removed or allow-listed.
 
-## Open finding: ignored children and `confirmbigdel` (C-REC-20)
+## Finding: ignored children and `confirmbigdel` (C-REC-20)
 
-At `4cc9f10`, seeds 1 to 60 at 20 rounds pass and seed 61 fails. Seed 61 hides
-everything that remains in one replica with an ignore rule. The port aborts
-with "The root of one of the replicas has been completely emptied" (exit 3 in
-batch mode) where upstream synchronizes normally, because upstream counts
-entries on disk before applying ignores (`update.ml:1964-1966`). The failure
-is safe, and the finding is open until the guard is fixed. Seeds beyond 61 have
-not been run. Random histories use the local runner only; there is no SSH
-variant.
+At 20 rounds, seed 61 hides everything that remains in one replica with an
+ignore rule. The port aborted with "The root of one of the replicas has been
+completely emptied" (exit 3 in batch mode) where upstream synchronizes
+normally, because upstream counts entries on disk before applying ignores
+(`update.ml:1964-1966`). This is fixed (protocol 0.13.0; see C-REC-20). The
+regressions that pin it are `TestConfirmBigDelIgnoredEntries`,
+`TestConfirmBigDelRequestedPaths` and their SSH twins.
+
+On `14557fc`, seeds 1 to 200 at 20 rounds pass. Higher seeds have not been
+run. Random histories use the local runner only; there is no SSH variant.

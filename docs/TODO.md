@@ -274,14 +274,14 @@ Counts measure checks, not completed features or universal compatibility.
 
 ## 8. Real-machine trial readiness
 
-- [ ] Land the C-REC-20 fix so ignored children no longer trigger the
+- [x] Land the C-REC-20 fix so ignored children no longer trigger the
   `confirmbigdel` abort (upstream counts entries on disk before applying
   ignores, `update.ml:1964-1966`).
-- [ ] Run random histories to a clean 200 seeds at 20 rounds
-  (`--random-seeds`, `--random-rounds`; see
-  [RANDOM](../test/parity/RANDOM.md)). Seed 61 currently fails on C-REC-20.
+- [x] Run random histories to a clean 200 seeds at 20 rounds with the local
+  runner (`--random-seeds`, `--random-rounds`; see
+  [RANDOM](../test/parity/RANDOM.md)).
 - [ ] Add an SSH variant of random histories; they currently use the local
-  runner only.
+  runner only. Run it to a clean 200 seeds at 20 rounds.
 - [ ] Decide and implement crash-leftover recovery (C-PROP-6, D-8): transfer
   temps and staging directories left by a killed run, the archive lock scope
   and the move-aside window in `prop.CommitReplacement`.
