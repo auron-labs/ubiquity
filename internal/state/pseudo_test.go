@@ -19,6 +19,7 @@ func TestSchemaTwoUpgradeAndPseudoRoundTrip(t *testing.T) {
 	old := strings.Replace(schema, "  fp_pseudo INTEGER NOT NULL DEFAULT 0,\n", "", 1)
 	old = strings.ReplaceAll(old, "  uid_name TEXT NOT NULL DEFAULT '',\n", "")
 	old = strings.ReplaceAll(old, "  gid_name TEXT NOT NULL DEFAULT '',\n", "")
+	old = strings.ReplaceAll(old, "  time_synced INTEGER NOT NULL DEFAULT 0,\n", "")
 	if old == schema {
 		t.Fatal("schema-2 fixture did not remove pseudo column")
 	}
