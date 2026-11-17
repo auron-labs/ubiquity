@@ -62,3 +62,9 @@ func TestTimesToggleScenarios(t *testing.T) {
 		t.Run(s.Name, func(t *testing.T) { Run(t, s) })
 	}
 }
+
+func TestSSHTimesToggleScenarios(t *testing.T) {
+	for _, s := range timesToggleScenarios() {
+		t.Run(s.Name, func(t *testing.T) { RunSSH(t, s) })
+	}
+}
