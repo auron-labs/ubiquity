@@ -4,7 +4,7 @@
 
 The qualification record dated 2026-10-27 covers the declared corpus and
 bounded model only; it is not a production or real-machine qualification.
-This section is the current state: it covers the five changes merged on
+This section is the current state: it covers the six changes merged on
 2026-11-17, the evidence since then and the defects found by later testing.
 
 ### Merged since the corpus qualification
@@ -14,8 +14,9 @@ This section is the current state: it covers the five changes merged on
 | #38 | Clean-main baseline under `test/parity/baselines/2026-11-04/`; the parity suite timeout defaults to 60m and `--timeout` overrides it |
 | #34 | Independent post-sync invariants in both shared runners (`test/parity/invariants.go`, [INVARIANTS](../test/parity/INVARIANTS.md)) |
 | #37 | `scripts/shadow.py` and `scripts/qualification.py` (manifest, canary-check, soak, scale); [PRODUCTION_QUALIFICATION](PRODUCTION_QUALIFICATION.md) |
-| #35 | Seeded random differential histories (`test/parity/random_test.go`, [RANDOM](../test/parity/RANDOM.md)) and the engine fix for C-META-2 (synchronized versus unsynchronized modification times). Archive schema is now 5 and the wire protocol is `unison-rs/0.12.0` |
+| #35 | Seeded random differential histories (`test/parity/random_test.go`, [RANDOM](../test/parity/RANDOM.md)) and the engine fix for C-META-2 (synchronized versus unsynchronized modification times). Archive schema 5 and wire protocol `unison-rs/0.12.0` |
 | #36 | `scripts/release_matrix.py` and the release-only crash probe `TestQualificationCrashRecovery` behind build tag `qualification` ([RELEASE](../test/parity/RELEASE.md)) |
+| #39 | `confirmbigdel` follows upstream's emptied-path rule (C-REC-20): entries matching `ignore` count as present, and an archived requested path that is now absent is emptied whatever its type. The wire protocol is now `unison-rs/0.13.0` |
 
 ### Evidence
 
@@ -28,15 +29,16 @@ in a disposable Linux VM (8 vCPU, 16 GB, kernel 6.8, Docker 29.7.0).
 | `run-vnt_9g32` | `a527dbd` | 1,673 passed, 0 failed, 0 skipped |
 | `run-_ozm5mjq` | `4cc9f10` (#35) | 1,692 passed, 0 failed, 0 skipped |
 | `run-f1kl3h9u` | `1a87162` (local merge of `4cc9f10` and the #36 branch) | 1,692 passed, 0 failed, 0 skipped |
+| `run-zm9nh_8y` | `362e681` (main after #36) | 1,692 passed, 0 failed, 0 skipped |
+| `run-u62ji3oh` | `3d5b26b` (local merge of `362e681` and the #39 branch; its tree is identical to main `14557fc`) | 1,704 passed, 0 failed, 0 skipped |
 
-The default random histories (seeds 1–3, 12 rounds) are part of the last two
+The default random histories (seeds 1–3, 12 rounds) are part of the last four
 runs. The release-only crash probe is not part of any default run.
 
-On `362e681` the host checks pass: `go vet ./...`,
+On `14557fc` the host checks pass: `go vet ./...`,
 `go vet -tags qualification ./test/parity`,
 `go test -race -count=1 ./internal/... ./cmd/...` (every package with tests;
-`TestSSHSync` skips without loopback SSH), 17 Python tests and `gofmt`. No full
-parity run on `362e681` itself is recorded.
+`TestSSHSync` skips without loopback SSH), 17 Python tests and `gofmt`.
 
 ### Open defects and unexplained results
 
@@ -58,19 +60,14 @@ parity run on `362e681` itself is recorded.
      that name; the next run reports a conflict; and if the original is a
      regular file older than 30 days, start-up cleanup deletes it. Upstream
      writes `DANGER.README` and refuses to start in that state (`files.ml`).
-2. **`confirmbigdel` with ignored children (C-REC-20).** If an ignore rule
-   hides everything that remains in one replica, the port aborts with "The root
-   of one of the replicas has been completely emptied" (exit 3 in batch mode)
-   where upstream synchronizes normally. Upstream counts entries on disk before
-   applying ignores (`update.ml:1964-1966`). It fails safe.
-   A fix is in progress as a separate change and is not yet merged.
-3. **Unexplained hang.** The single failure in `run-bnfo78o4` did not recur in
-   `run-vnt_9g32`, in the two later full runs or in 300 local repetitions of
-   that test. The local copy path runs `rsync` without a timeout (`CopyFile` in
+2. **Unexplained hang.** The single failure in `run-bnfo78o4` did not recur in
+   the five later full runs or in 300 local repetitions of that test. The local
+   copy path runs `rsync` without a timeout (`CopyFile` in
    `internal/prop/prop.go`).
-4. **Random histories.** At `4cc9f10`, seeds 1 to 60 at 20 rounds pass; seed 61
-   exposes item 2. Seeds beyond 61 have not been run. Random histories use the
-   local runner only; there is no SSH variant.
+3. **Random histories.** On `14557fc`, seeds 1 to 200 at 20 rounds pass with
+   the local runner. Seed 61 had exposed the C-REC-20 difference fixed in #39.
+   Higher seeds have not been run. Random histories use the local runner only;
+   there is no SSH variant.
 
 ### Not established by any evidence
 
@@ -93,8 +90,8 @@ staging leftovers, the lock scope and the move-aside window in
 
 ### Next task
 
-Land the C-REC-20 guard fix (item 2), then run random histories to a clean 200
-seeds at 20 rounds.
+Add an SSH variant of the random histories, then run both variants to a clean
+200 seeds at 20 rounds.
 
 ## Historical record: corpus qualification — 2026-10-27
 

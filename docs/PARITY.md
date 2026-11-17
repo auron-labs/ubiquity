@@ -95,19 +95,25 @@ out after 30 s during a single-file local copy in
 commit has **1,673 passing / 0 failing**. Run `run-_ozm5mjq/` (`4cc9f10`, the
 content of #35) and run `run-f1kl3h9u/` (`1a87162`, a local merge of `4cc9f10`
 and the #36 branch) each have **1,692 passing / 0 failing**, zero skipped or
-incomplete.
+incomplete. Run `run-zm9nh_8y/` (`362e681`, main after #36) has **1,692
+passing / 0 failing**. Run `run-u62ji3oh/` (`3d5b26b`, a local merge of
+`362e681` and the #39 branch whose tree is identical to main `14557fc`) has
+**1,704 passing / 0 failing**, zero skipped or incomplete.
 
-The failure did not recur in the three later runs or in 300 local repetitions;
-its cause is unexplained. A full run on `362e681` is not recorded.
+The failure did not recur in the five later runs or in 300 local repetitions;
+its cause is unexplained.
 
 New tests: `TestInvariantChecks` and `TestSyncInvariants` (post-sync
 invariants, [INVARIANTS](../test/parity/INVARIANTS.md)); `TestRandomHistories`
 and `TestRandomRegressionTimesAfterCopy` ([RANDOM](../test/parity/RANDOM.md));
-`TestTimesToggleScenarios` and `TestSSHTimesToggleScenarios` (C-META-2).
+`TestTimesToggleScenarios` and `TestSSHTimesToggleScenarios` (C-META-2);
+`TestConfirmBigDelIgnoredEntries`, `TestConfirmBigDelRequestedPaths` and their
+SSH twins (C-REC-20). With the local runner on `14557fc`, `TestRandomHistories`
+passes for seeds 1 to 200 at 20 rounds.
 `TestQualificationCrashRecovery` is built only with tag `qualification` and is
 not in these runs ([RELEASE](../test/parity/RELEASE.md)); it fails for the port.
-Open gaps: C-REC-20 with ignored children (random seed 61), crash leftovers
-(C-PROP-6, D-8), and the unexplained timeout above. See [STATUS](STATUS.md).
+Open gaps: crash leftovers (C-PROP-6, D-8), the unexplained timeout above, and
+no SSH variant of the random histories. See [STATUS](STATUS.md).
 
 ## Native selftest and shared fixture corpus — 2026-10-27
 
