@@ -439,8 +439,13 @@ func Run(t *testing.T, s Scenario) {
 		movesGo := captureMoves(t, step.Moves, ra2, rb2)
 		applyOps(ra1, rb1, step.Ops)
 		applyOps(ra2, rb2, step.Ops)
+		beforeRef := [2]map[string]string{snapshot(t, ra1, nil), snapshot(t, rb1, nil)}
+		beforeGo := [2]map[string]string{snapshot(t, ra2, nil), snapshot(t, rb2, nil)}
 		outRef, codeRef := runOne(t, ref, ra1, rb1, st1, step.Flags, step.Input)
 		outGo, codeGo := runOne(t, gob, ra2, rb2, st2, step.Flags, step.Input)
+
+		checkSyncInvariants(t, step.Invariants, beforeRef, ra1, rb1, st1, codeRef, func() (string, int) { return runOne(t, ref, ra1, rb1, st1, step.Flags, step.Input) })
+		checkSyncInvariants(t, step.Invariants, beforeGo, ra2, rb2, st2, codeGo, func() (string, int) { return runOne(t, gob, ra2, rb2, st2, step.Flags, step.Input) })
 		checkOutput(t, step.OutputChecks, outRef, "ref")
 		checkOutput(t, step.OutputChecks, outGo, "go")
 		refAudit()
