@@ -254,7 +254,7 @@ Go migration, not OCaml archive interchange.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
 replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
-current protocol 0.11.0 also requires matching Source pattern semantics and structured
+current protocol 0.12.0 also requires matching Source pattern semantics and structured
 cross-device rename errors.
 Older peers fail negotiation.
 
@@ -735,12 +735,41 @@ dst_perm = (src & mask) | (dst & ~mask). `dontchmod` skips chmod.
 (props.ml:85, 201, 214)
 
 **C-META-2** (P0) Timestamp values use the reference's floating-point
-seconds-plus-fraction conversion. `same_time` (fastcheck), when synced,
-truncates each value toward zero to integer seconds, then accepts a difference
-of 0 or ±1. When unsynced, the exact floating-point delta must be 0 or ±3600s
-(DST). `similar` (prop-change) always accepts unsynced times and uses the
-same integer-second rule for synced times. (props.ml:496-505, 599-605)
-`times` syncs file mtimes only, not dirs' (props.ml:458 doc).
+seconds-plus-fraction conversion and carry a constructor,
+`Synced of float | NotSynced of float` (props.ml:464). A scan yields `Synced`
+only for a regular file while `times` is on and `NotSynced` otherwise, so
+`times` syncs file mtimes only, not dirs' (props.ml:458 doc, 573-578). The
+archive records the constructor per entry; the port stores it as
+`Props.TimeSynced` (SQLite schema 5 `time_synced`, protocol 0.12.0).
+- `similar` (prop-change) is true for any pair when `times` is off. When on,
+  two `Synced` values match when their integer-second truncations differ by 0
+  or ±1, two `NotSynced` values always match, and a `Synced`/`NotSynced` pair
+  never matches (props.ml:498-508). An entry archived while `times` was off
+  therefore reports a property change on both replicas for every regular file
+  once `times` is turned on. The pair is equal when the two replicas' times
+  are within a second (archives are refreshed as `Synced`); otherwise
+  "properties changed on both sides" (recon.ml:739-743). A content change on
+  one side against such a property change on the other is "contents changed
+  on both sides" (recon.ml:747-749).
+- `same_time` (fastcheck, C-DET-3) applies the integer-second rule only when
+  both values are `Synced`. Otherwise the exact floating-point delta must be
+  0 or ±3600s (DST) (props.ml:599-605).
+- An archive refresh of an unchanged file replaces the time and keeps the
+  entry's constructor (`setTime`, props.ml:1532; update.ml:1808, 1832). A
+  completed copy, props update or equal-change mark records `Synced` exactly
+  when `times` is on for a regular file (`override`, props.ml:510-514;
+  files.ml:687; update.ml:3083-3095). Propagating a time that is `similar` to
+  the destination's leaves the destination's time untouched (`diff`,
+  props.ml:526; fileinfo.ml:217-218). Native archive renames strip `Synced`
+  from the moved subtree while `times` is off (`strip`, props.ml:521-524;
+  update.ml:2963-2977; files.ml:793, 847); props-only updates do not strip.
+  A props-only update from an unchanged replica (forced direction) carries
+  the archived descriptor, so both entries keep the archive's constructor
+  even with `times` off; from a changed replica both record that replica's
+  scan (files.ml:234-246; update.ml:3066-3095; recon.ml:533-538).
+- Schema-4 archives upgrade with every time `NotSynced`, the state of an entry
+  recorded without times. The SSH protocol carries the flag per property set
+  and the `times` scan policy, so peers older than 0.12.0 fail negotiation.
 Writes reproduce the pinned runtime's microsecond truncation; a negative
 fractional timeval fails with EINVAL. Local failed transfer temps are cleaned
 by the port (C-PROP-1/6), while the reference can retain its private temp.
@@ -755,9 +784,9 @@ different numeric namespaces. Unknown IDs and zero remain numeric.
 `numericids=true` keeps all identities numeric. Numeric and named variants
 remain distinct. Destination account lookup resolves each selected name and
 rejects unknown names or a non-root name mapping to zero before changing
-properties (`props.ml:280-289,330-390,403,425`). Native SQLite schema 4 retains
+properties (`props.ml:280-289,330-390,403,425`). Native SQLite schemas 4 and 5 retain
 both the identity variant and observed local numeric ID; schemas 1–3 migrate
-without inventing names for historical numeric/ignored rows. Protocol 0.11.0
+without inventing names for historical numeric/ignored rows. Protocol 0.12.0
 requires matching Go peers for names and numeric scan/property policy.
 `TestIdentityNamespacesSSH` exercises default/false/true numeric selection,
 individual files, directory copies and restart over real distinct-user SSH;
@@ -793,10 +822,11 @@ Attribute names and values are binary-safe, including empty values.
   Source/destination attribute versions are checked before replacement;
   errors do not advance the corresponding archive version.
 - The port stores deterministic selected attribute sets introduced in SQLite
-  schema 2. Schema 3 added pseudo-fingerprint provenance; current schema 4
-  additionally preserves named ownership. Schema-1/2/3 upgrades are
+  schema 2. Schema 3 added pseudo-fingerprint provenance; schema 4
+  preserves named ownership; current schema 5 additionally records whether
+  each time is synchronized (C-META-2). Schema-1/2/3/4 upgrades are
   transactional and retain existing entries and xattrs.
-  SSH protocol 0.11.0 carries these
+  SSH protocol 0.12.0 carries these
   values and their selection policy; older peers fail negotiation.
 
 The pinned Linux build's separate `acl` interface reports native ACLs
