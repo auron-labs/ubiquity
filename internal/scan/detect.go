@@ -51,9 +51,10 @@ func (ps PropsSync) StripIdentities(p core.Props) core.Props {
 }
 
 // similar mirrors Props.similar (props.ml:1374): compare only the parts
-// being synced. Time.similar returns true for any pair when times are
-// not synced; when synced, a +/-1s granularity tolerance applies
-// (props.ml:496-506).
+// being synced. Time.similar (props.ml:498-508) is true for any pair when
+// times are not synced. Otherwise two Synced values match within the +/-1s
+// granularity tolerance, two NotSynced values always match, and a Synced
+// value never matches a NotSynced one.
 func (ps PropsSync) Similar(a, b core.Props) bool {
 	if ps.Xattrs && a.Xattrs != b.Xattrs {
 		return false
@@ -67,10 +68,9 @@ func (ps PropsSync) Similar(a, b core.Props) bool {
 	if ps.Group && !core.SameIdentity(a.Gid, a.GidName, b.Gid, b.GidName) {
 		return false
 	}
-	if ps.Times {
-		if !SameTime(a.Mtime, b.Mtime, true) {
-			return false
-		}
+	if ps.Times && a.TimeSynced != b.TimeSynced ||
+		a.TimeSynced && b.TimeSynced && !SameTime(a.Mtime, b.Mtime, true) {
+		return false
 	}
 	return a.Size == b.Size
 }
@@ -216,9 +216,10 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 						inf.Desc.Xattrs = entry.Desc.Xattrs
 					}
 					if ps.Times && entry.Typ == core.File {
-						if !SameTime(current.Desc.Mtime, entry.Desc.Mtime, true) {
+						if !SameTime(current.Desc.Mtime, entry.Desc.Mtime, current.Desc.TimeSynced && entry.Desc.TimeSynced) {
 							inf.Desc.Mtime = entry.Desc.Mtime
 						}
+						inf.Desc.TimeSynced = entry.Desc.TimeSynced
 					}
 				}
 			}
@@ -310,7 +311,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 			r.Updates[p] = &core.UpdateItem{Kind: core.Updated, New: uc, Prev: core.PrevNew}
 		default:
 			// present in both
-			ui, fix := detectChange(root, p, inf, archE, fastCheck, ps.Times, scanStart, opt, ps)
+			ui, fix := detectChange(root, p, inf, archE, fastCheck, scanStart, opt, ps)
 			if ui != nil {
 				r.Updates[p] = ui
 			}
@@ -420,7 +421,7 @@ func newContent(root, rel string, inf *Info, opt *Options) (core.Content, error)
 
 // detectChange handles paths present in both snapshot and archive
 // (update.ml checkContentsChange + dir/symlink cases).
-func detectChange(root, p string, inf *Info, archE *state.Entry, fastCheck, timesSynced bool, scanStart time.Time, opt *Options, ps PropsSync) (*core.UpdateItem, *state.Entry) {
+func detectChange(root, p string, inf *Info, archE *state.Entry, fastCheck bool, scanStart time.Time, opt *Options, ps PropsSync) (*core.UpdateItem, *state.Entry) {
 	// Type change (file<->dir etc.): full update.
 	if inf.Typ != archE.Typ {
 		uc, err := newContent(root, p, inf, opt)
@@ -435,7 +436,7 @@ func detectChange(root, p string, inf *Info, archE *state.Entry, fastCheck, time
 	}
 	switch inf.Typ {
 	case core.File:
-		return detectFile(root, p, inf, archE, fastCheck, timesSynced, scanStart, opt, ps)
+		return detectFile(root, p, inf, archE, fastCheck, scanStart, opt, ps)
 	case core.Dir:
 		same := ps.SimilarDir(inf.Desc, archE.Desc)
 		pc := core.PropsSame
@@ -473,8 +474,8 @@ func detectChange(root, p string, inf *Info, archE *state.Entry, fastCheck, time
 }
 
 // detectFile implements checkContentsChange for regular files.
-func detectFile(root, p string, inf *Info, archE *state.Entry, fastCheck, timesSynced bool, scanStart time.Time, opt *Options, ps PropsSync) (*core.UpdateItem, *state.Entry) {
-	clearly := DataClearlyUnchanged(fastCheck, timesSynced, scanStart, inf, archE.Desc, archE.StampKind, archE.StampVal)
+func detectFile(root, p string, inf *Info, archE *state.Entry, fastCheck bool, scanStart time.Time, opt *Options, ps PropsSync) (*core.UpdateItem, *state.Entry) {
+	clearly := DataClearlyUnchanged(fastCheck, scanStart, inf, archE.Desc, archE.StampKind, archE.StampVal)
 	if clearly {
 		// No fingerprint check needed; only props may differ.
 		if ps.Similar(inf.Desc, archE.Desc) {

@@ -56,10 +56,14 @@ type Props struct {
 	Gid     int    // -1 = not synced
 	UidName string // nonempty selects a named identity instead of the local numeric ID
 	GidName string
-	Mtime   int64  // modification time, ns since epoch
-	Size    int64  // file size in bytes
-	Inode   uint64 // inode number (0 when unavailable)
-	Ctime   int64  // ctime, ns since epoch (used for props-rescan bookkeeping)
+	Mtime   int64 // modification time, ns since epoch
+	// TimeSynced is Time.Synced (props.ml:464): the modification time was
+	// recorded while times were synchronized. Otherwise it is NotSynced and
+	// compares equal only to another NotSynced value.
+	TimeSynced bool
+	Size       int64  // file size in bytes
+	Inode      uint64 // inode number (0 when unavailable)
+	Ctime      int64  // ctime, ns since epoch (used for props-rescan bookkeeping)
 }
 
 // PermChange records whether a directory's own properties changed
