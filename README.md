@@ -99,6 +99,12 @@ Ownership checks also require passwordless SSH to a distinct user named
 `replica` on localhost. The Docker runner supplies both users and all tools.
 Use `--output /path/to/new-directory` to choose where reports are saved.
 
+## Production qualification
+
+See [the qualification runbook](docs/PRODUCTION_QUALIFICATION.md) for isolated
+shadow comparisons, read-only canary checks, disposable watch soak and scale
+probes. These tools do not certify a release or automatically migrate live pairs.
+
 ## Configuration
 
 Profiles are Pkl files at `$UNISON/<name>.pkl` (`$UNISON` defaults to
