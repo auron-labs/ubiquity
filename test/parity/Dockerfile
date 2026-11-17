@@ -39,7 +39,8 @@ RUN go build -o /usr/local/bin/unison-go ./cmd/unison
 COPY test/parity ./test/parity
 RUN apt-get update && apt-get install -y --no-install-recommends libnss-wrapper \
     && rm -rf /var/lib/apt/lists/*
-RUN go test -c -o /usr/local/bin/parity.test ./test/parity
+ARG PARITY_TAGS=""
+RUN go test -tags "$PARITY_TAGS" -c -o /usr/local/bin/parity.test ./test/parity
 
 RUN useradd --create-home --shell /bin/sh --groups nogroup parity \
     && useradd --create-home --shell /bin/sh replica \
