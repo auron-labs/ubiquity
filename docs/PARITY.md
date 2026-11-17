@@ -83,6 +83,32 @@ differs from the old optional-lane report because this run includes the newer
 backup-xattr check and excludes the three optional Watchman-rs checks.
 Watchman-rs was not requested; its optional qualification remains separate.
 
+## Post-qualification runs and new tests — 2026-11-17
+
+Full Docker runs with real loopback SSH and the pinned reference, in a
+disposable Linux VM (8 vCPU, 16 GB, kernel 6.8, Docker 29.7.0). Each report
+records an empty working tree and the 60m suite timeout. Run
+`parity-results/run-bnfo78o4/` (commit `a527dbd`, the content of #38 and #34)
+has **1,672 passing / 1 failing**, zero skipped or incomplete: the port timed
+out after 30 s during a single-file local copy in
+`TestFractionalTimes/modern-epoch-time-write`. Run `run-vnt_9g32/` on the same
+commit has **1,673 passing / 0 failing**. Run `run-_ozm5mjq/` (`4cc9f10`, the
+content of #35) and run `run-f1kl3h9u/` (`1a87162`, a local merge of `4cc9f10`
+and the #36 branch) each have **1,692 passing / 0 failing**, zero skipped or
+incomplete.
+
+The failure did not recur in the three later runs or in 300 local repetitions;
+its cause is unexplained. A full run on `362e681` is not recorded.
+
+New tests: `TestInvariantChecks` and `TestSyncInvariants` (post-sync
+invariants, [INVARIANTS](../test/parity/INVARIANTS.md)); `TestRandomHistories`
+and `TestRandomRegressionTimesAfterCopy` ([RANDOM](../test/parity/RANDOM.md));
+`TestTimesToggleScenarios` and `TestSSHTimesToggleScenarios` (C-META-2).
+`TestQualificationCrashRecovery` is built only with tag `qualification` and is
+not in these runs ([RELEASE](../test/parity/RELEASE.md)); it fails for the port.
+Open gaps: C-REC-20 with ignored children (random seed 61), crash leftovers
+(C-PROP-6, D-8), and the unexplained timeout above. See [STATUS](STATUS.md).
+
 ## Native selftest and shared fixture corpus — 2026-10-27
 
 Full comparison: **1,596 passing / 0 failing checks**, zero skips/incomplete,

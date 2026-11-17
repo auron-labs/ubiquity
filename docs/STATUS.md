@@ -1,6 +1,102 @@
 # Status
 
-## Final qualification — 2026-10-27
+## Current state — 2026-11-17
+
+The qualification record dated 2026-10-27 covers the declared corpus and
+bounded model only; it is not a production or real-machine qualification.
+This section is the current state: it covers the five changes merged on
+2026-11-17, the evidence since then and the defects found by later testing.
+
+### Merged since the corpus qualification
+
+| PR | Content |
+| --- | --- |
+| #38 | Clean-main baseline under `test/parity/baselines/2026-11-04/`; the parity suite timeout defaults to 60m and `--timeout` overrides it |
+| #34 | Independent post-sync invariants in both shared runners (`test/parity/invariants.go`, [INVARIANTS](../test/parity/INVARIANTS.md)) |
+| #37 | `scripts/shadow.py` and `scripts/qualification.py` (manifest, canary-check, soak, scale); [PRODUCTION_QUALIFICATION](PRODUCTION_QUALIFICATION.md) |
+| #35 | Seeded random differential histories (`test/parity/random_test.go`, [RANDOM](../test/parity/RANDOM.md)) and the engine fix for C-META-2 (synchronized versus unsynchronized modification times). Archive schema is now 5 and the wire protocol is `unison-rs/0.12.0` |
+| #36 | `scripts/release_matrix.py` and the release-only crash probe `TestQualificationCrashRecovery` behind build tag `qualification` ([RELEASE](../test/parity/RELEASE.md)) |
+
+### Evidence
+
+Full parity runs used Docker, real loopback SSH and the pinned reference 2.53.8,
+in a disposable Linux VM (8 vCPU, 16 GB, kernel 6.8, Docker 29.7.0).
+
+| Run | Commit | Result |
+| --- | --- | --- |
+| `run-bnfo78o4` | `a527dbd` (#38 and #34) | 1,672 passed, 1 failed, 0 skipped. The failure is `TestFractionalTimes/modern-epoch-time-write`: the port timed out after 30 s during a single-file local copy |
+| `run-vnt_9g32` | `a527dbd` | 1,673 passed, 0 failed, 0 skipped |
+| `run-_ozm5mjq` | `4cc9f10` (#35) | 1,692 passed, 0 failed, 0 skipped |
+| `run-f1kl3h9u` | `1a87162` (local merge of `4cc9f10` and the #36 branch) | 1,692 passed, 0 failed, 0 skipped |
+
+The default random histories (seeds 1–3, 12 rounds) are part of the last two
+runs. The release-only crash probe is not part of any default run.
+
+On `362e681` the host checks pass: `go vet ./...`,
+`go vet -tags qualification ./test/parity`,
+`go test -race -count=1 ./internal/... ./cmd/...` (every package with tests;
+`TestSSHSync` skips without loopback SSH), 17 Python tests and `gofmt`. No full
+parity run on `362e681` itself is recorded.
+
+### Open defects and unexplained results
+
+1. **Crash leftovers (C-PROP-6, D-8).** `TestQualificationCrashRecovery`
+   passes for the reference and fails for the port. After SIGKILL during a local
+   transfer the restart exits 0, the files arrive with identical bytes and a
+   further run is idle, but a transfer temp from the killed run stays.
+   Start-up cleanup (`TempCleanup` in `internal/replica/local.go`; server
+   equivalent `tempCleanup` in `internal/server/server.go`) removes only regular
+   files older than 30 days and never directories, so a killed directory copy
+   leaves its staging directory permanently. Related, from reading the code:
+   - The archive lock is held only while opening the archive and around each
+     transaction (`Open` and `Tx` in `internal/state/archive.go`), not for the
+     whole run, so two runs of one pair can overlap. Upstream locks for the
+     whole run.
+   - `prop.CommitReplacement` (`internal/prop/replace.go`) moves the original
+     destination aside under a temp name when it or its replacement is a
+     directory. A kill between its two renames leaves the original only under
+     that name; the next run reports a conflict; and if the original is a
+     regular file older than 30 days, start-up cleanup deletes it. Upstream
+     writes `DANGER.README` and refuses to start in that state (`files.ml`).
+2. **`confirmbigdel` with ignored children (C-REC-20).** If an ignore rule
+   hides everything that remains in one replica, the port aborts with "The root
+   of one of the replicas has been completely emptied" (exit 3 in batch mode)
+   where upstream synchronizes normally. Upstream counts entries on disk before
+   applying ignores (`update.ml:1964-1966`). It fails safe.
+   A fix is in progress as a separate change and is not yet merged.
+3. **Unexplained hang.** The single failure in `run-bnfo78o4` did not recur in
+   `run-vnt_9g32`, in the two later full runs or in 300 local repetitions of
+   that test. The local copy path runs `rsync` without a timeout (`CopyFile` in
+   `internal/prop/prop.go`).
+4. **Random histories.** At `4cc9f10`, seeds 1 to 60 at 20 rounds pass; seed 61
+   exposes item 2. Seeds beyond 61 have not been run. Random histories use the
+   local runner only; there is no SSH variant.
+
+### Not established by any evidence
+
+- Synchronization between two real hosts (only loopback SSH in one container).
+- Filesystems other than the container's.
+- Scale beyond a 20-file plus 1 MiB smoke run.
+- A watch-mode soak longer than about 8 seconds.
+- The filesystem matrix, ENOSPC, network-fault and two-host probes listed in
+  [RELEASE](../test/parity/RELEASE.md).
+- Watchman-rs for this revision.
+- Privileged ownership changes.
+- A macOS build: `internal/state/lock.go` uses `unix.O_PATH`, which does not
+  compile there.
+
+### Pending decision
+
+The design for crash leftovers (item 1) is not chosen. It must cover directory
+staging leftovers, the lock scope and the move-aside window in
+`CommitReplacement`. It is not the next task.
+
+### Next task
+
+Land the C-REC-20 guard fix (item 2), then run random histories to a clean 200
+seeds at 20 rounds.
+
+## Historical record: corpus qualification — 2026-10-27
 
 TODO implementation and verification are complete for the declared Linux
 local/SSH scope. Final run `parity-results/run-dzmi39x3/` has **1,670 passing,
@@ -567,15 +663,13 @@ historical pending statuses without deleting their evidence.
 
 ## Blockers
 
-- No required implementation or local verification blocker remains.
-  CONTRACTS §8 and SCOPE-AUDIT record pending adoption choices separately;
-  those choices do not block the authorized independent work.
+See [Open defects](#open-defects-and-unexplained-results) in the current state
+section. CONTRACTS §8 and SCOPE-AUDIT record pending adoption choices
+separately.
 
 ## Next task
 
-All TODO implementation and verification gates are complete for the recorded
-scope. Optional platform/Watchman-rs qualification and user adoption choices
-are separate future work. Earlier failing reports remain historical evidence.
+See the current state section above; it names the one next task.
 
 ## Environment notes
 
