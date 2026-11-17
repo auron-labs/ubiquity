@@ -68,8 +68,8 @@ func (ps PropsSync) Similar(a, b core.Props) bool {
 	if ps.Group && !core.SameIdentity(a.Gid, a.GidName, b.Gid, b.GidName) {
 		return false
 	}
-	if ps.Times && a.TimeSynced != b.TimeSynced ||
-		a.TimeSynced && b.TimeSynced && !SameTime(a.Mtime, b.Mtime, true) {
+	if ps.Times && (a.TimeSynced != b.TimeSynced ||
+		a.TimeSynced && !SameTime(a.Mtime, b.Mtime, true)) {
 		return false
 	}
 	return a.Size == b.Size

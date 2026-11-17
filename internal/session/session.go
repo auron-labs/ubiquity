@@ -1082,6 +1082,13 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 	// SetProps; else Copy (common.ml riAction).
 	srcStatus := map[bool]core.ReplicaContent{true: it.Rc1, false: it.Rc2}[srcSide == 1]
 	dstStatus := map[bool]core.ReplicaContent{true: it.Rc1, false: it.Rc2}[dstSide == 1]
+	// A props update from an unchanged side propagates the archived
+	// descriptor, so the time keeps the archive's synced state (files.ml
+	// setProp; props.ml:510-514). A changed side contributes its scan.
+	propagatedTimeSynced := srcStatus.Desc.TimeSynced
+	if srcStatus.Status != core.Unchanged {
+		propagatedTimeSynced = s.PS.Times
+	}
 	// An override can choose the unchanged side. Its actual snapshot owns
 	// the metadata and digest; the changed side's previous props do not.
 	if srcInfo != nil {
@@ -1110,7 +1117,7 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 	if srcInfo != nil && srcInfo.Typ == core.File {
 		fp = srcInfo.Fp
 	}
-	writeEntries := func(dstInfoRes *scan.Info) error {
+	writeEntries := func(dstInfoRes *scan.Info, timeSynced *bool) error {
 		if err := stashCurrent(s, dstT, dstAbs, dstPath); err != nil {
 			return err
 		}
@@ -1119,7 +1126,11 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 		}
 		return arch.Tx(ctx, func(tx *sql.Tx) error {
 			if srcInfo != nil {
-				if err := arch.PutEntry(tx, entryFor(s, srcSide, srcPath, srcInfo, fp)); err != nil {
+				entry := entryFor(s, srcSide, srcPath, srcInfo, fp)
+				if timeSynced != nil {
+					entry.Desc.TimeSynced = *timeSynced && entry.Typ == core.File
+				}
+				if err := arch.PutEntry(tx, entry); err != nil {
 					return err
 				}
 			}
@@ -1128,7 +1139,11 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 				if dstInfoRes.Typ == core.File {
 					dstFp = dstInfoRes.Fp
 				}
-				if err := arch.PutEntry(tx, entryFor(s, dstSide, dstPath, dstInfoRes, dstFp)); err != nil {
+				entry := entryFor(s, dstSide, dstPath, dstInfoRes, dstFp)
+				if timeSynced != nil {
+					entry.Desc.TimeSynced = *timeSynced && entry.Typ == core.File
+				}
+				if err := arch.PutEntry(tx, entry); err != nil {
 					return err
 				}
 			}
@@ -1165,7 +1180,7 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 			r.Err = err
 			return r
 		}
-		if err := writeEntries(post); err != nil {
+		if err := writeEntries(post, &propagatedTimeSynced); err != nil {
 			r.Err = err
 			return r
 		}
@@ -1180,7 +1195,7 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 				r.Err = err
 				return r
 			}
-			if err := writeEntries(post); err != nil {
+			if err := writeEntries(post, nil); err != nil {
 				r.Err = err
 				return r
 			}
@@ -1195,7 +1210,7 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 				r.Err = err
 				return r
 			}
-			if err := writeEntries(post); err != nil {
+			if err := writeEntries(post, nil); err != nil {
 				r.Err = err
 				return r
 			}
