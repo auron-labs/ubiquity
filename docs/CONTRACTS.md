@@ -766,7 +766,7 @@ archive records the constructor per entry; the port stores it as
   A props-only update from an unchanged replica (forced direction) carries
   the archived descriptor, so both entries keep the archive's constructor
   even with `times` off; from a changed replica both record that replica's
-  scan (files.ml:234-246; update.ml:3066-3095; recon.ml:538).
+  scan (files.ml:234-246; update.ml:3066-3095; recon.ml:533-538).
 - Schema-4 archives upgrade with every time `NotSynced`, the state of an entry
   recorded without times. The SSH protocol carries the flag per property set
   and the `times` scan policy, so peers older than 0.12.0 fail negotiation.
