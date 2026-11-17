@@ -40,7 +40,13 @@ func TestRegularFileRootsSynchronizeAndTrackDeletion(t *testing.T) {
 		t.Fatal("reverse update lost")
 	}
 	os.Remove(a)
-	if code, out := runSync(t, a, b, st, nil); code != 0 {
+	if code, out := runSync(t, a, b, st, nil); code != 3 || !strings.Contains(out, "completely emptied") {
+		t.Fatalf("file-root deletion must abort %d: %s", code, out)
+	}
+	if readFile(t, b) != "reverse edit" {
+		t.Fatal("aborted run changed the other root")
+	}
+	if code, out := runSync(t, a, b, st, map[string]string{"confirmbigdel": "false"}); code != 0 {
 		t.Fatalf("file-root deletion %d: %s", code, out)
 	}
 	if _, err := os.Stat(b); !os.IsNotExist(err) {
