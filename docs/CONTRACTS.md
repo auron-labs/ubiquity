@@ -728,6 +728,21 @@ the subtree removed on both replicas.
 **C-PROP-6** (P1) Stale `.unison.*.unison.tmp` older than 30 days are
 deleted during scans (os.ml:125-155, update.ml:2198).
 
+*Known limitation (after a killed run).* Start-up cleanup (`TempCleanup`,
+`internal/replica/local.go`; `tempCleanup`, `internal/server/server.go`)
+removes only regular files older than 30 days, never directories. A transfer
+temp left by a killed run therefore stays, and a killed directory copy leaves
+its staging directory permanently. `prop.CommitReplacement`
+(`internal/prop/replace.go`) moves the original destination aside under a temp
+name when it or its replacement is a directory; a kill between its two renames
+leaves the original only under that name, the next run reports a conflict, and
+if the original is a regular file older than 30 days, start-up cleanup deletes
+it. Upstream writes `DANGER.README` and refuses to start in that state
+(`files.ml`). The archive lock is held only while opening the archive and around
+each transaction (`internal/state/archive.go`), so two runs of one pair can
+overlap; upstream locks for the whole run. `TestQualificationCrashRecovery`
+fails for the port. The recovery design is pending.
+
 ## 5. Metadata
 
 **C-META-1** (P0) `perms` (default 0o1777) masks synced permission bits:
@@ -1078,6 +1093,9 @@ claim every external program, metadata combination or filesystem fault is tested
 | D-6 | `-repeat` loops in-process | foreground daemon loop (plan §6): immediate sync, then serialized runs triggered by watcher notifications (debounced), `repeat` poll, `watchScanInterval` rescan; events schedule scans only |
 | D-7 | — | new prefs: `daemon`, `watchBackend` ("fsnotify"\|"watchman"\|"none"), `watchScanInterval` (camelCase signals "new"; CLI also accepts lowercase spellings) |
 | D-8 | Unison temp-file name `.unison.<n>.unison.tmp` | same convention with an unpredictable random suffix; exclusively created |
+
+D-8 known limitation: transfer temps and staging directories left by a killed
+run are not removed by start-up cleanup; see C-PROP-6.
 
 D-10 is resolved: `addversionno` now selects an application-version-suffixed
 remote executable, independently of wire compatibility (C-XFER-2).

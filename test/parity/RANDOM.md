@@ -35,7 +35,19 @@ individual operations because that could invalidate rename/chmod preconditions.
 The default seeds found a real divergence when `times` changes from false to
 true on existing archives. Seed 2 shrank to copying a mode-0600 file from B to A
 with a historical mtime, then enabling `times=true`. Upstream reports a property
-conflict; the port chooses propagation instead. The regression is promoted to
-`TestRandomRegressionTimesAfterCopy`; it and the random failures stay red.
-No seeds were removed or allow-listed. This PR remains draft until the mismatch
-is understood/fixed, rather than making the normal per-commit gate knowingly red.
+conflict; the port chose propagation instead. This is fixed: the engine now
+records whether each modification time was synchronized (SQLite schema 5,
+protocol 0.12.0; see C-META-2). The regressions that pin it are
+`TestRandomRegressionTimesAfterCopy`, `TestTimesToggleScenarios` and
+`TestSSHTimesToggleScenarios`. No seeds were removed or allow-listed.
+
+## Open finding: ignored children and `confirmbigdel` (C-REC-20)
+
+At `4cc9f10`, seeds 1 to 60 at 20 rounds pass and seed 61 fails. Seed 61 hides
+everything that remains in one replica with an ignore rule. The port aborts
+with "The root of one of the replicas has been completely emptied" (exit 3 in
+batch mode) where upstream synchronizes normally, because upstream counts
+entries on disk before applying ignores (`update.ml:1964-1966`). The failure
+is safe, and the finding is open until the guard is fixed. Seeds beyond 61 have
+not been run. Random histories use the local runner only; there is no SSH
+variant.

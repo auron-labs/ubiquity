@@ -1,13 +1,18 @@
 # TODO
 
 Ordered work toward a complete Go replacement for the declared Unison v2.53.8
-scope. Updated 2026-10-27. This is an execution checklist; behavioral rules and
+scope. Updated 2026-11-17. This is an execution checklist; behavioral rules and
 verification evidence remain in [CONTRACTS](CONTRACTS.md),
 [STATUS](STATUS.md), [PARITY](PARITY.md), and the
 [upstream coverage inventory](../test/parity/UPSTREAM.md).
 
-The refreshed baseline has **360 passing / 92 failing leaf checks**
-(`parity-results/run-170hbogz/`). After merge, transfer recovery and initial
+Sections 1–7 record the corpus qualification of 2026-10-27 and are complete
+for that scope. That is not readiness for real machines: later testing found
+open defects, and the remaining work is in section 8 (see
+[STATUS](STATUS.md) for current evidence and limits).
+
+In that record, the refreshed baseline has
+**360 passing / 92 failing leaf checks** (`parity-results/run-170hbogz/`). After merge, transfer recovery and initial
 preference fixes, Unicode comparison, immutable paths, live xattrs and explicit
 unsafe fastcheck, boolean CLI validation, silent reporting and shared prompt
 input, core terminal interaction, colors, diffs, profile selection, sorting and
@@ -17,8 +22,8 @@ moves, default-profile persistence, remote command text and Source pattern
 grammar, native diagnostics, directory roots and preference-file actions, the
 final complete run has **1,670 passing / 0 failing checks**
 (`parity-results/run-dzmi39x3/`), including physical archive aliases. All 72
-checklist items are complete for the declared scope; optional Watchman-rs
-qualification is explicitly not applicable. See [completion evidence](evidence/todo-completion.json).
+checklist items in sections 1–7 are complete for the declared scope; optional
+Watchman-rs qualification is explicitly not applicable. See [completion evidence](evidence/todo-completion.json).
 These runs have no skips or incomplete
 checks. Watchman-rs was not requested;
 the historical optional-lane report does not qualify this source revision.
@@ -266,3 +271,29 @@ Counts measure checks, not completed features or universal compatibility.
   GitHub Actions is supplementary and must not gate progress.
 - [x] Declare completion only for the explicit scope whose inventory and
   required checks are complete. Preserve a precise next action if work remains.
+
+## 8. Real-machine trial readiness
+
+- [ ] Land the C-REC-20 fix so ignored children no longer trigger the
+  `confirmbigdel` abort (upstream counts entries on disk before applying
+  ignores, `update.ml:1964-1966`).
+- [ ] Run random histories to a clean 200 seeds at 20 rounds
+  (`--random-seeds`, `--random-rounds`; see
+  [RANDOM](../test/parity/RANDOM.md)). Seed 61 currently fails on C-REC-20.
+- [ ] Add an SSH variant of random histories; they currently use the local
+  runner only.
+- [ ] Decide and implement crash-leftover recovery (C-PROP-6, D-8): transfer
+  temps and staging directories left by a killed run, the archive lock scope
+  and the move-aside window in `prop.CommitReplacement`.
+  `TestQualificationCrashRecovery` must pass for the port.
+- [ ] Widen the crash probe: later kill points, a directory transfer and an SSH
+  destination.
+- [ ] Run the corpus on the target filesystem
+  ([RELEASE](../test/parity/RELEASE.md)).
+- [ ] Run the scale probe at trial size
+  ([PRODUCTION_QUALIFICATION](PRODUCTION_QUALIFICATION.md)).
+- [ ] Run a shadow comparison of the trial pair on quiescent snapshots
+  ([PRODUCTION_QUALIFICATION](PRODUCTION_QUALIFICATION.md)).
+- [ ] Run a canary on one low-risk pair with restorable snapshots of both
+  roots, backups enabled and `canary-check` evidence, including a second
+  idle run.

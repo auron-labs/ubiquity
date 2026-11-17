@@ -55,7 +55,7 @@ and does not cover remote server crashes or failures at every archive commit.
 Repository instructions prohibit provisioning a separate sandbox automatically.
 These remaining probes need separately provisioned disposable hosts and mounted
 filesystems; no cross-host, ENOSPC, network-fault or filesystem-matrix pass is
-claimed by a normal Docker run or by this tooling PR.
+claimed by a normal Docker run or by this tooling.
 
 ## Initial local fault finding (2026-11-04)
 
@@ -73,6 +73,28 @@ docker run --rm --init --network=none -e UNISON_FAULT_SEED=1 \
   unison-release-parity '-test.run=^TestQualificationCrashRecovery$'
 ```
 
-This PR remains a draft until recovery is fixed and the unimplemented release
-probes above are supplied/validated. A red crash check is useful evidence, not
-a filesystem or production qualification pass.
+The probe still fails for the port and passes for the reference. After the
+recovery run exits 0, the files have identical bytes and a further run is idle;
+the leftover temp is the only difference, which the checker reports both as a
+leftover and as non-convergence between the replicas. A red crash check is
+useful evidence, not a filesystem or production qualification pass.
+
+### Related recovery gaps
+
+* Start-up cleanup (`TempCleanup` in `internal/replica/local.go`; the server's
+  `tempCleanup` in `internal/server/server.go`) removes only regular files older
+  than 30 days and never directories. A killed directory copy therefore leaves
+  its staging directory permanently.
+* `prop.CommitReplacement` (`internal/prop/replace.go`) moves the original
+  destination aside under a temp name when the existing destination or its
+  replacement is a directory. A kill between its two renames leaves the original
+  only under that name. The next run reports a conflict, and if the original is
+  a regular file older than 30 days, start-up cleanup deletes it. Upstream
+  writes `DANGER.README` and refuses to start in that state (`files.ml`).
+* The archive lock is held only while opening the archive and around each
+  transaction (`Open` and `Tx` in `internal/state/archive.go`), not for the whole
+  run, so two runs of one pair can overlap. Upstream locks for the whole run.
+
+The probe kills a local file transfer only. A directory transfer, the
+move-aside window, an SSH destination and later kill points are not exercised.
+The fix design is not chosen.
