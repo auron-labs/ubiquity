@@ -52,27 +52,31 @@ func (in *textInput) chooseProfile(ctx context.Context, stateDir string, color b
 	}
 	var profiles []profileChoice
 	reserved := map[int64]string{}
+	seen := map[string]bool{}
 	for _, file := range files {
 		name := file.Name()
-		if file.IsDir() || !strings.HasSuffix(name, ".pkl") || strings.HasPrefix(name, ".#") || strings.HasPrefix(name, ".unison.") {
+		ext := filepath.Ext(name)
+		if file.IsDir() || (ext != ".pkl" && ext != ".prf") || strings.HasPrefix(name, ".#") || strings.HasPrefix(name, ".unison.") {
 			continue
 		}
-		name = strings.TrimSuffix(name, ".pkl")
-		if name == "" {
+		name = strings.TrimSuffix(name, ext)
+		if name == "" || seen[name] {
 			continue
 		}
+		seen[name] = true
+		path := prefs.ProfilePath(stateDir, name)
 		profile, err := prefs.LoadProfile(ctx, stateDir, name, nil)
 		if err != nil {
-			fmt.Fprintf(in.out, "Warning: Error when reading list of profiles.\nSkipping file with error: %s\n\n%v\n\n", filepath.Join(stateDir, file.Name()), err)
+			fmt.Fprintf(in.out, "Warning: Error when reading list of profiles.\nSkipping file with error: %s\n\n%v\n\n", path, err)
 			continue
 		}
 		if profile.Key != "" {
 			key, err := prefs.ParseInteger(profile.Key)
 			if err != nil || key < 0 || key > 9 {
-				return "", fmt.Errorf("Error scanning profile %s:\nValue of 'key' preference must be a single digit (0-9), not %s", file.Name(), profile.Key)
+				return "", fmt.Errorf("Error scanning profile %s:\nValue of 'key' preference must be a single digit (0-9), not %s", filepath.Base(path), profile.Key)
 			}
 			if previous, exists := reserved[key]; exists {
-				return "", fmt.Errorf("Error scanning profile %s:\nshortcut key %s is already bound to profile %s", file.Name(), profile.Key, previous)
+				return "", fmt.Errorf("Error scanning profile %s:\nshortcut key %s is already bound to profile %s", filepath.Base(path), profile.Key, previous)
 			}
 			reserved[key] = name
 		}

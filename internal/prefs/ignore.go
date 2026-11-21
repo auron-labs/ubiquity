@@ -94,13 +94,38 @@ func validateIgnoreProfile(ctx context.Context, path, content string) error {
 	return evaluator.EvaluateExpression(ctx, source, "interactiveIgnore", &rules)
 }
 
-// AddIgnore preserves user-written Pkl expressions and the profile inode.
-// Only the managed listing and its unchanged suffix are extended.
+// AddIgnore appends a PRF assignment or extends the managed Pkl listing.
 func AddIgnore(ctx context.Context, stateDir, profile, destination, rule string) (string, error) {
-	if destination != "" {
-		profile = destination
-	}
 	path := ProfilePath(stateDir, profile)
+	if destination != "" {
+		target := ProfilePath(stateDir, destination)
+		ext := filepath.Ext(destination)
+		if _, err := os.Stat(target); os.IsNotExist(err) && ext != ".pkl" && ext != ".prf" {
+			if legacy, _ := isPRF(path); legacy {
+				target = filepath.Join(stateDir, destination+".prf")
+			}
+		}
+		path = target
+	}
+	legacy, err := isPRF(path)
+	if err != nil {
+		return path, err
+	}
+	if legacy {
+		if strings.ContainsRune(rule, '\n') {
+			return path, fmt.Errorf("a PRF ignore rule must fit on one line")
+		}
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0600)
+		if err != nil {
+			return path, err
+		}
+		_, err = f.WriteString("\nignore = " + rule + "\n")
+		closeErr := f.Close()
+		if err != nil {
+			return path, err
+		}
+		return path, closeErr
+	}
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
