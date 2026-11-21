@@ -50,7 +50,36 @@ func ProfilePath(stateDir, name string) string {
 	if _, err := os.Stat(path); err == nil {
 		return path
 	}
+	if strings.HasSuffix(path, ".prf") {
+		return path
+	}
+	if _, err := os.Stat(path + ".pkl"); err != nil {
+		if _, err := os.Stat(path + ".prf"); err == nil {
+			return path + ".prf"
+		}
+	}
 	return path + ".pkl"
+}
+
+func isPRF(path string) (bool, error) {
+	switch filepath.Ext(path) {
+	case ".prf":
+		return true, nil
+	case ".pkl":
+		return false, nil
+	}
+	// Exact filenames without a profile suffix can also be native Pkl modules.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	header := strings.TrimSpace(strings.TrimPrefix(string(data), "\xef\xbb\xbf"))
+	for _, prefix := range []string{"//", "/*", "@", "amends ", "extends ", "module ", "import "} {
+		if strings.HasPrefix(header, prefix) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func profileEvaluatorOptions(opts *pkl.EvaluatorOptions) {
@@ -75,10 +104,7 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 			}
 		}
 		prof := DefaultProfile()
-		if values := cli["fat"]; len(values) > 0 && values[len(values)-1] == "true" {
-			prof.Perms, prof.Dontchmod, prof.Ignoreinodenumbers = 0, true, true
-			prof.Ignorecase, prof.Links = "true", "false"
-		}
+		applyFATDefaults(&prof, cli)
 		if err := ApplyCLI(&prof, cli); err != nil {
 			return nil, err
 		}
@@ -99,10 +125,32 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 		}
 	}
 	if _, err := os.Stat(path); err == nil {
+		legacy, err := isPRF(path)
+		if err != nil {
+			return nil, err
+		}
+		var profileValues CliOverrides
+		if legacy {
+			profileValues, err = ReadPRF(stateDir, path)
+			if err != nil {
+				return nil, err
+			}
+		}
 		if option.PrepareOverrides != nil {
 			if err := option.PrepareOverrides(); err != nil {
 				return nil, err
 			}
+		}
+		if legacy {
+			prof := DefaultProfile()
+			applyFATDefaults(&prof, profileValues, cli)
+			if err := ApplyCLI(&prof, profileValues); err != nil {
+				return nil, err
+			}
+			if err := ApplyCLI(&prof, cli); err != nil {
+				return nil, err
+			}
+			return &prof, nil
 		}
 		var fat *bool
 		if values := cli["fat"]; len(values) > 0 {
@@ -146,6 +194,18 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 	return prof, nil
 }
 
+func applyFATDefaults(prof *Profile, overrides ...CliOverrides) {
+	for i := len(overrides) - 1; i >= 0; i-- {
+		if values := overrides[i]["fat"]; len(values) > 0 {
+			if values[len(values)-1] == "true" {
+				prof.Perms, prof.Dontchmod, prof.Ignoreinodenumbers = 0, true, true
+				prof.Ignorecase, prof.Links = "true", "false"
+			}
+			return
+		}
+	}
+}
+
 // DefaultProfile returns schema defaults without an evaluator spin-up;
 // keep in sync with pkl/Unison.pkl.
 func DefaultProfile() Profile {
@@ -170,34 +230,35 @@ func DefaultProfile() Profile {
 	}
 }
 
-// fieldByTag returns the settable struct field whose pkl tag matches
+// profileField returns the struct field whose Pkl tag matches
 // name. CLI canonical names are lowercase while new-preference schema
 // names are camelCase (watchBackend, watchScanInterval, clientHostName,
 // movesExperimental), so tags match case-insensitively — no two schema
 // tags collide under case folding.
-func fieldByTag(prof *Profile, name string) reflect.Value {
-	v := reflect.ValueOf(prof).Elem()
-	t := v.Type()
+func profileField(name string) (reflect.StructField, bool) {
+	t := reflect.TypeFor[Profile]()
 	for i := 0; i < t.NumField(); i++ {
-		tag := t.Field(i).Tag.Get("pkl")
-		if strings.EqualFold(tag, name) {
-			return v.Field(i)
+		field := t.Field(i)
+		if strings.EqualFold(field.Tag.Get("pkl"), name) {
+			return field, true
 		}
 	}
-	return reflect.Value{}
+	return reflect.StructField{}, false
 }
 
 // ApplyCLI applies command-line overrides to a profile.
 func ApplyCLI(prof *Profile, cli CliOverrides) error {
+	profile := reflect.ValueOf(prof).Elem()
 	for name, vals := range cli {
 		if name == "root" {
 			prof.Roots = append(prof.Roots, vals...)
 			continue
 		}
-		f := fieldByTag(prof, name)
-		if !f.IsValid() {
+		field, ok := profileField(name)
+		if !ok {
 			return fmt.Errorf("unknown preference %q", name)
 		}
+		f := profile.Field(field.Index[0])
 		for _, val := range vals {
 			if err := setField(f, name, val); err != nil {
 				return err

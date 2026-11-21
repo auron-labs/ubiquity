@@ -96,7 +96,7 @@ choices for review; this audit does not record approval on the user's behalf.
 
 | Difference | Native workflow and consequence |
 | --- | --- |
-| D-1: profiles | Convert ordinary `.prf` profiles to Pkl and install Pkl. Keep the generated sibling schema with profiles. CLI source/include compatibility fragments remain supported. |
+| D-1: profiles | Use existing `.prf` profiles directly or migrate with `prf-to-pkl`. Native profiles need Pkl and their sibling schema. |
 | D-2/3: history | Start independent SQLite/SHA-256 history; OCaml archives cannot initialize it. First reconcile the actual replicas. Do not share history between engines. Native history relocation uses validated aliases, with the limits above. |
 | D-4: local transfer | Install `rsync` for local `rsync=true`, or select the built-in copy with `rsync=false`. A missing/failing executable fails the transfer. |
 | D-5/10: remote executable | Install matching Go peers (currently protocol 0.13.0, archive schema 5). Source servers and socket transport cannot substitute. Version-suffixed executable lookup and protocol compatibility are independent checks. |

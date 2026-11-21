@@ -1,9 +1,22 @@
 # Repository Guidelines
 
+## Mission
+
+Build an independent file synchronizer with a user-friendly command interface
+and Pkl as its native configuration format. The future `cmd/<new-name>/main.go`
+owns the native interface. Keep `cmd/unison/main.go` as the compatibility entry
+point, with the public interface of upstream Unison v2.53.8 as its contract.
+Track compatibility gaps against that reference and verify behavior with the
+upstream executable.
+
+Both entry points share the sync engine and its internal configuration model.
+Translate Unison `.prf` profiles into that model at the compatibility boundary
+and provide a migration command that writes native Pkl profiles.
+
 ## Project Structure & Module Organization
 
-This repository is a Go port of Unison v2.53.8 despite its `unison-rs` name.
-`cmd/unison/` contains the executable. `internal/` separates CLI parsing,
+This Go project started as a port of Unison v2.53.8.
+`cmd/unison/` contains the compatibility executable. `internal/` separates CLI parsing,
 preferences, scanning, reconciliation, propagation, replica transport, archive
 state, sessions, and watchers. Unit and regression tests sit beside source in
 `*_test.go`; `test/parity/` compares the port with upstream Unison. `pkl/Unison.pkl`

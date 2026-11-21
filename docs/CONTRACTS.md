@@ -60,9 +60,9 @@ unresolved conflicts and path errors remain visible (`uitext.ml:418-425,
 568-581`).
 
 **C-CLI-6** (P2) Profiles live in the state dir (`$UNISON` or
-`~/.unison`): reference reads `<name>.prf`; **this port reads
-`<name>.pkl`** (documented difference — see §8). An existing filename is
-used before adding the suffix, including extensionless files. Missing named
+`~/.unison`). Both engines try the exact filename first, including
+extensionless files. The reference then tries `<name>.prf`. The Go entry
+point tries `<name>.pkl` followed by `<name>.prf` (see D-1). Missing named
 profiles exit 1 (`prefs.ml:29-32`, `uicommon.ml:1205-1210`).
 Fallback invocation creates the default native profile before root validation;
 explicitly naming a missing `default` profile still exits 1. See D-1 for the
@@ -153,7 +153,7 @@ Matching commands are specified in C-CLI-16 and suspend/resume in C-CLI-17.
 Permanent ignore commands are specified in C-CLI-19.
 
 **C-CLI-14** (P1) With no positional profile/roots, `-i` lists valid named
-profiles and their roots, labels and shortcut keys. Evaluate `.pkl` metadata
+profiles and their roots, labels and shortcut keys. Read `.pkl` and `.prf` metadata
 using the normal profile loader. Warn and skip malformed profiles; ignore
 lock/transfer temporary names and nameless files. Reject duplicate explicit
 numeric keys or keys outside 0–9. Default-profile automatic key is `d`;
@@ -283,7 +283,8 @@ is fatal. The ignore remains active in the current process even if saving
 fails (`ubase/prefs.ml:758-793`). Reused settings share explicit interactive
 state while their configuration remains unchanged.
 
-Under D-1, preserve arbitrary Pkl `ignore` expressions and append rules to
+Append each new rule as an `ignore =` assignment in a PRF profile. In Pkl
+profiles, preserve arbitrary `ignore` expressions and append rules to
 the managed `interactiveIgnore` listing. Recognize its module-level markers,
 excluding examples inside literals or other comments; preserve source outside
 it, permissions and
@@ -411,13 +412,13 @@ malformed lines and required-file failures stop initialization with exit 3.
 Booleans and integers are validated; profile tri-state values follow Source's
 `yes|true`, `default|auto`, or false fallback. Native cyclic includes fail with
 a diagnostic rather than recurring indefinitely.
-Scalars use the last value; lists append in file/argument order after the Pkl
+Scalars use the last value. Lists append in file/argument order after the
 profile's lists. Unrelated Pkl settings remain intact, and final `fat` overrides
 are available before evaluating derived defaults. Named-profile validation and
 ordinary default-profile creation precede file actions; early documentation and
-version commands bypass them. These CLI fragments do not replace native Pkl
-profiles or make Pkl files interchangeable with OCaml profiles.
-Targets: `cli/includes.go`, ordered CLI collection and profile loading.
+version commands bypass them. The same PRF parser is used for whole profiles
+and profile conversion.
+Targets: `cli/includes.go`, `prefs/prf.go`, and profile loading.
 Executable checks: `TestPreferenceFileActions`, `TestPreferenceFileStartup`.
 
 **C-CLI-27** (P1) Presence of `selftest`, including false, skips profile
@@ -1096,7 +1097,7 @@ claim every external program, metadata combination or filesystem fault is tested
 
 | Rule | Reference | This port |
 |------|-----------|-----------|
-| D-1 | `~/.unison/*.prf` | `<stateDir>/<profile>.pkl` (Pkl schema `pkl/Unison.pkl`) |
+| D-1 | `~/.unison/*.prf` | Reads PRF and native Pkl. Default creation and same-name suffix precedence favor Pkl. |
 | D-2 | `~/.unison/ar<md5>` marshalled OCaml | `<stateDir>/db/ar<sha256-8>.db` SQLite WAL, per-replica rows |
 | D-3 | MD5 content fingerprint | SHA-256 |
 | D-4 | in-process rsync algorithm | installed `rsync` executable |
@@ -1122,10 +1123,10 @@ failure is fatal; explicitly naming a missing `default` profile still exits 1
 without creating it (`uicommon.ml:1021-1040,1205-1210`). Local/SSH CLI tests
 and Pkl persistence regressions exercise this behavior.
 
-CLI `source`/`include` remain available for Source-style preference fragments
-(C-CLI-26), including nested directives. Ordinary named/default profiles remain
-Pkl. Convert them and their imports before using normal profile selection;
-explicit fragment actions do not provide OCaml archive or wire interoperability.
+Existing PRF profiles load directly, including nested directives (C-CLI-26).
+Permanent ignores append assignments to PRF profiles. The converter emits
+native Pkl and expands imports. `TestPRFProfileLoading` compares default, named,
+exact-file, chooser and malformed-profile cases with upstream v2.53.8.
 
 The native manual, preference documentation, archive JSON diagnostics and
 built-in selftest corpus are native formats/implementations (C-CLI-21/23/24/27).
@@ -1134,8 +1135,8 @@ before clearing fixtures; Source's guard validates only the client's. This
 stricter developer-test refusal does not change ordinary synchronization.
 
 Concrete adoption choices are recorded in [SCOPE-AUDIT](SCOPE-AUDIT.md).
-For D-1, convert ordinary profiles to Pkl and retain their sibling schema,
-or keep upstream where `.prf` profile loading is required. For D-2/3, start
+For D-1, PRF profiles can be used as-is or converted with `prf-to-pkl`. Keep
+the sibling schema when moving a converted profile. For D-2/3, start
 independent native history and reconcile actual replicas; copying OCaml
 archives into the state directory cannot import history. Native schema
 upgrades and validated path-alias relocation are separate from OCaml reuse.
@@ -1161,13 +1162,18 @@ recorded as approval or used to stop independent implementation/validation.
 
 ## 9. `.prf` → Pkl mapping
 
-`.prf` `name = value` lines map to Pkl `name = value` with: bools →
-`true`/`false`; tri-states → `"true"|"false"|"default"`; ints stay;
-strings get quotes; repeated list prefs → `ignore { "Name x" }` style
-or `ignore.add("...")`—final form: `ignore = new Listing {"Name x"}`.
-Preferences containing `-` or mixed case map to the camelCase schema
-name (C-CLI-9 lists them). `root`/`path` lines → `roots`/`path`
-Listings.
+Both loaders produce the same internal profile model. PRF booleans and
+integers become typed values. Tri-states use `"true"`, `"false"`, or
+`"default"`. Repeated scalar assignments use the last value, and repeated list
+assignments preserve order. The converter quotes strings and writes lists
+such as `ignore = new Listing { "Name x" }`. It maps `root` to `roots` and
+uses the schema's property names for aliases (C-CLI-9).
+
+Run `go run ./cmd/prf-to-pkl INPUT.prf OUTPUT.pkl` with Pkl installed.
+The converter resolves imports from the input directory. It emits only
+explicitly assigned properties so defaults still come from the native schema.
+Unknown or malformed preferences, values outside the Pkl schema's constraints,
+and strings with invalid UTF-8 fail conversion. An existing output is preserved.
 
 ## 10. Preference inventory
 
