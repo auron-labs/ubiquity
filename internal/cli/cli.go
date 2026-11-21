@@ -94,29 +94,7 @@ var flagSpecs = []spec{
 	{"expert", kBool}, {"showprev", kBool},
 }
 
-// aliases map accepted alternate spellings to canonical pref names
-// (Prefs.alias in the reference).
-var aliases = map[string]string{
-	"pretendwin":         "ignoreinodenumbers",
-	"numericIds":         "numericids",
-	"confirmbigdeletes":  "confirmbigdel",
-	"mirror":             "backup",
-	"mirrornot":          "backupnot",
-	"backupcurrent":      "backupcurr",
-	"backupcurrentnot":   "backupcurrnot",
-	"backuplocation":     "backuploc",
-	"mirrorversions":     "maxbackups",
-	"backupversions":     "maxbackups",
-	"killServer":         "killserver",
-	"showArchiveName":    "showarchive",
-	"host":               "listen",
-	"testServer":         "testserver",
-	"moves-experimental": "movesexperimental",
-	"watchBackend":       "watchbackend",
-	"watchScanInterval":  "watchscaninterval",
-	"clientHostName":     "clienthostname",
-	"movesExperimental":  "movesexperimental",
-}
+var aliases = prefs.Aliases
 
 // removed prefs error out (Prefs.markRemoved).
 var removed = map[string]string{

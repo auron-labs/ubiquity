@@ -120,8 +120,8 @@ probes. These tools do not certify a release or automatically migrate live pairs
 
 ## Configuration
 
-Profiles are Pkl files at `$UNISON/<name>.pkl` (`$UNISON` defaults to
-`~/.unison`) that amend `pkl/Unison.pkl`:
+Native profiles are Pkl files at `$UNISON/<name>.pkl` (`$UNISON` defaults to
+`~/.unison`). They amend `pkl/Unison.pkl`.
 
 ```pkl
 amends ".../pkl/Unison.pkl"
@@ -133,31 +133,45 @@ ignore = new Listing { "Name *.log" }
 
 All Unison preference spellings work as single-dash flags
 (`-batch`, `-times`, `-ignore "Name *.tmp"`, `-prefer newer`, …).
-Removed prefs error out; aliases are accepted. See `docs/CONTRACTS.md`
-for the `.prf` → Pkl mapping and intentional differences.
+Removed prefs error out, and aliases are accepted.
 
-A run using the default profile creates `default.pkl` if it is absent, with
-private permissions and a local schema file. Keep that schema beside the
-profile when copying it. Command-line options are not saved into the profile.
+The `unison` command also reads Unison `.prf` profiles. Use the full filename
+to choose a format explicitly. Given a profile name, it looks for an exact
+filename first, then `<name>.pkl` and `<name>.prf`. If neither default profile
+exists, it creates `default.pkl` with private permissions and a sibling schema
+file. Command-line options apply to the current run.
+
+To migrate a profile, run this from the checkout with `pkl` on `PATH`.
+
+```sh
+go run ./cmd/prf-to-pkl ~/.unison/work.prf ~/.unison/work.pkl
+```
+
+The converter resolves `source` and `include` from the input directory,
+expands them into the output, and validates the result against the native
+schema. It requires a new output filename. Keep the generated schema beside
+the Pkl profile if you move it. See the [profile mapping](docs/CONTRACTS.md#9-prf--pkl-mapping)
+for details.
 
 `-servercmd` accepts remote command text, for example
 `-servercmd "env MY_VAR=value /usr/local/bin/unison-go"`. Quote a remote path
 containing spaces inside that text, such as
 `-servercmd "'/opt/My Unison/unison-go'"`. The remote shell interprets those
-quotes after Unison's space/backslash argument splitting.
+quotes after Unison's space/backslash argument splitting. Both Go SSH peers
+must use protocol 0.13.0.
 
 In the text UI, `I`, `N`, and `E` permanently ignore the current path, basename,
-or extension. Rules are saved in the profile's managed `interactiveIgnore`
-listing, preserving existing `ignore` expressions. Remove entries from that
-listing and restart to unignore them; keep its marker comments. `-addprefsto`
-selects another destination profile. Saving and reloading these native profiles
-requires Pkl; both Go SSH peers must use protocol 0.13.0.
+or extension. In Pkl profiles, rules go in the managed `interactiveIgnore`
+listing. In PRF profiles, rules are appended as `ignore =` lines. Remove an
+entry and restart to unignore it. `-addprefsto` selects another destination
+profile.
 
 ## Layout
 
-- `cmd/unison` — entry point (`-server` mode for SSH remotes)
+- `cmd/unison` — compatibility entry point (`-server` mode for SSH remotes)
+- `cmd/prf-to-pkl` — profile migration command
 - `internal/cli` — pflag compat layer (single-dash Unison flags)
-- `internal/prefs` — generated Pkl types + loader (`pkl` executable required)
+- `internal/prefs` — profile model and PRF/Pkl loaders (`pkl` executable required for Pkl)
 - `internal/scan` — traversal, metadata, fastcheck, update detection
 - `internal/pred` — PATHSPEC pattern matching (Name/Path/BelowPath/Regex)
 - `internal/recon` — reconciliation matrix + prefer/force overrides
