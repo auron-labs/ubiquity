@@ -2,6 +2,7 @@ package parity
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,7 +35,8 @@ func runWithEnvironment(t *testing.T, bin, cwd, state string, args []string, val
 	if err == nil {
 		return string(out), 0
 	}
-	if exit, ok := err.(*exec.ExitError); ok {
+	exit := &exec.ExitError{}
+	if errors.As(err, &exit) {
 		return string(out), exit.ExitCode()
 	}
 	t.Fatal(err)
@@ -48,7 +50,7 @@ func TestEmptyUnisonEnvironment(t *testing.T) {
 				base := t.TempDir()
 				a, b, home := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "home")
 				for _, dir := range []string{a, b, home} {
-					must(t, os.Mkdir(dir, 0700))
+					must(t, os.Mkdir(dir, 0o700))
 				}
 				applyOp(t, a, FileOp{Op: "write", Path: "f", Data: "untouched"})
 				args := []string{a, b, "-batch", "-log=false"}
@@ -83,16 +85,17 @@ func TestEmptyBackupEnvironment(t *testing.T) {
 				base := t.TempDir()
 				a, b, state, fallback, mirror := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state"), filepath.Join(base, "fallback"), filepath.Join(base, "mirror")
 				for _, dir := range []string{a, b, state} {
-					must(t, os.Mkdir(dir, 0700))
+					must(t, os.Mkdir(dir, 0o700))
 				}
 				for _, root := range []string{a, b} {
 					applyOp(t, root, FileOp{Op: "write", Path: "f", Data: "original", Mtime: 1000})
 				}
 				empty := ""
 				values := map[string]*string{"UNISONBACKUPDIR": nil, "UNISONMIRRORDIR": nil}
-				if mode == "backup-empty" {
+				switch mode {
+				case "backup-empty":
 					values["UNISONBACKUPDIR"], values["UNISONMIRRORDIR"] = &empty, &mirror
-				} else if mode == "mirror-empty" {
+				case "mirror-empty":
 					values["UNISONMIRRORDIR"] = &empty
 				}
 				args := []string{a, b, "-batch", "-log=false", "-backup", "Name f", "-backuploc", "central", "-backupdir", fallback}

@@ -8,13 +8,14 @@ package prop
 import (
 	"context"
 	"fmt"
-	"github.com/aaronflorey/unison-rs/internal/pred"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/aaronflorey/unison-rs/internal/pred"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/replica"
@@ -66,26 +67,25 @@ func propOpts(o *Options) *replica.PropOpts {
 // checkNoUpdates re-stats the destination before committing a rename or
 // delete (files.ml checkNoUpdates). want is what the destination was
 // expected to look like from the scan (nil = expected absent).
-// Returns the destination's *current* props on success.
-func checkNoUpdates(dst replica.Target, abs string, want *scan.Info, scanOpt *scan.Options) (*scan.Info, error) {
+func checkNoUpdates(dst replica.Target, abs string, want *scan.Info, scanOpt *scan.Options) error {
 	curInfo, err := dst.Lstat(abs)
 	if want == nil {
 		if os.IsNotExist(err) {
-			return &scan.Info{Typ: core.Absent}, nil
+			return nil
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
-		return nil, fmt.Errorf("the file %s has appeared during synchronization", abs)
+		return fmt.Errorf("the file %s has appeared during synchronization", abs)
 	}
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("the file %s has been deleted during synchronization", abs)
+			return fmt.Errorf("the file %s has been deleted during synchronization", abs)
 		}
-		return nil, err
+		return err
 	}
 	if err := verifyInfo(dst, abs, curInfo, want); err != nil {
-		return nil, err
+		return err
 	}
 	if want.Typ == core.Dir {
 		expected := make(map[string]*scan.Info)
@@ -112,7 +112,7 @@ func checkNoUpdates(dst replica.Target, abs string, want *scan.Info, scanOpt *sc
 		}
 		matcher, err := pred.NewMatcher(follow, false)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		approved := &scan.Options{SyncOwner: true, SyncGroup: true, Follow: matcher, FollowSpecs: follow}
 		if scanOpt != nil {
@@ -121,24 +121,24 @@ func checkNoUpdates(dst replica.Target, abs string, want *scan.Info, scanOpt *sc
 		}
 		current, errs, err := dst.TreeAt(abs, approved)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if len(errs) != 0 {
-			return nil, fmt.Errorf("cannot verify directory %s: %v", abs, errs)
+			return fmt.Errorf("cannot verify directory %s: %v", abs, errs)
 		}
 		if len(current) != len(expected) {
-			return nil, fmt.Errorf("directory %s changed during synchronization", abs)
+			return fmt.Errorf("directory %s changed during synchronization", abs)
 		}
 		for p, inf := range expected {
 			if current[p] == nil {
-				return nil, fmt.Errorf("path %s disappeared during synchronization", p)
+				return fmt.Errorf("path %s disappeared during synchronization", p)
 			}
 			if err := verifyInfo(dst, filepath.Join(abs, filepath.FromSlash(p)), current[p], inf); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
-	return curInfo, nil
+	return nil
 }
 
 func verifyInfo(dst replica.Target, abs string, current, want *scan.Info) error {
@@ -220,17 +220,18 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 	keepPartial := false
 	defer func() {
 		if !ok && !keepPartial && tmp != "" {
-			dst.RemoveTmp(tmp)
+			_ = dst.RemoveTmp(tmp)
 		}
 	}()
-	if strings.HasPrefix(src.Canon(), "ssh://") || strings.HasPrefix(dst.Canon(), "ssh://") {
+	switch {
+	case strings.HasPrefix(src.Canon(), "ssh://") || strings.HasPrefix(dst.Canon(), "ssh://"):
 		keepPartial = true
 		var err error
 		tmp, err = copyResumable(src, dst, srcAbs, dstAbs, srcInfo, dstExpected, o)
 		if err != nil {
 			return nil, err
 		}
-	} else if o.Rsync && replica.IsLocal(src) && replica.IsLocal(dst) {
+	case o.Rsync && replica.IsLocal(src) && replica.IsLocal(dst):
 		// Local fast path: rsync (or copyprog) straight to the temp name.
 		// -L: a `follow`-matched symlink reaches here as File type and
 		// must copy the target's contents (fileinfo.ml follow).
@@ -244,7 +245,7 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return nil, fmt.Errorf("rsync: %s: %w", strings.TrimSpace(string(out)), err)
 		}
-	} else {
+	default:
 		rc, err := src.ReadFile(srcAbs)
 		if err != nil {
 			return nil, err
@@ -326,7 +327,7 @@ func MkSymlink(dst replica.Target, dstAbs, target string, o *Options, dstExpecte
 		return nil, fmt.Errorf("symlink %s: %w", dstAbs, err)
 	}
 	if err := CommitReplacement(dst, tmp, dstAbs, dstExpected); err != nil {
-		dst.RemoveTmp(tmp)
+		_ = dst.RemoveTmp(tmp)
 		return nil, err
 	}
 	return &scan.Info{Typ: core.Symlink, Link: target}, nil
@@ -335,7 +336,7 @@ func MkSymlink(dst replica.Target, dstAbs, target string, o *Options, dstExpecte
 // Delete removes dstAbs (files/symlinks unlink; dirs recursively),
 // mirroring Os.delete incl. unwritable-directory chmod handling.
 func Delete(dst replica.Target, dstAbs string, o *Options, dstExpected *scan.Info) error {
-	if _, err := checkNoUpdates(dst, dstAbs, dstExpected, nil); err != nil {
+	if err := checkNoUpdates(dst, dstAbs, dstExpected, nil); err != nil {
 		return err
 	}
 	return dst.RemoveAll(dstAbs)
@@ -349,7 +350,7 @@ func SetProps(dst replica.Target, dstAbs, path string, src core.Props, o *Option
 		approved.PathPrefix = path
 		scanOpt = &approved
 	}
-	if _, err := checkNoUpdates(dst, dstAbs, expected, scanOpt); err != nil {
+	if err := checkNoUpdates(dst, dstAbs, expected, scanOpt); err != nil {
 		return nil, err
 	}
 	options := propOpts(o)

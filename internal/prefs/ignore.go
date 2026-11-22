@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,9 +19,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const ignoreBytes = "~unison-bytes:"
-const ignoreBegin = "// unison-rs interactive ignores: begin\ninteractiveIgnore {\n"
-const ignoreEnd = "}\n// unison-rs interactive ignores: end\n"
+const (
+	ignoreBytes = "~unison-bytes:"
+	ignoreBegin = "// unison-rs interactive ignores: begin\ninteractiveIgnore {\n"
+	ignoreEnd   = "}\n// unison-rs interactive ignores: end\n"
+)
 
 func decodeIgnoreRule(rule string) (string, error) {
 	if !strings.HasPrefix(rule, ignoreBytes) {
@@ -113,9 +116,9 @@ func AddIgnore(ctx context.Context, stateDir, profile, destination, rule string)
 	}
 	if legacy {
 		if strings.ContainsRune(rule, '\n') {
-			return path, fmt.Errorf("a PRF ignore rule must fit on one line")
+			return path, errors.New("a PRF ignore rule must fit on one line")
 		}
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0600)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 		if err != nil {
 			return path, err
 		}
@@ -166,7 +169,7 @@ func AddIgnore(ctx context.Context, stateDir, profile, destination, rule string)
 				case <-time.After(50 * time.Millisecond):
 				}
 			}
-			defer unix.Flock(int(f.Fd()), unix.LOCK_UN)
+			defer func() { _ = unix.Flock(int(f.Fd()), unix.LOCK_UN) }()
 			original, err := io.ReadAll(f)
 			if err != nil {
 				return err
@@ -198,14 +201,14 @@ func AddIgnore(ctx context.Context, stateDir, profile, destination, rule string)
 				return err
 			}
 			if !os.SameFile(info, opened) || !bytes.Equal(latest, original) {
-				return fmt.Errorf("profile changed while saving an ignore rule")
+				return errors.New("profile changed while saving an ignore rule")
 			}
 			if _, err := f.WriteAt([]byte(candidate[pos:]), int64(pos)); err != nil {
 				// The original prefix never changes; restore the old suffix on failure.
 				truncateErr := f.Truncate(int64(len(original)))
 				_, restoreErr := f.WriteAt(original[pos:], int64(pos))
 				if truncateErr != nil || restoreErr != nil {
-					return fmt.Errorf("saving ignore: %v; restoring profile: %v, %v", err, truncateErr, restoreErr)
+					return fmt.Errorf("saving ignore: %w; restoring profile: %w, %w", err, truncateErr, restoreErr)
 				}
 				return err
 			}

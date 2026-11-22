@@ -2,6 +2,7 @@ package replica
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,7 +13,7 @@ import (
 
 func (l *Local) ReadFileAt(abs string, offset int64) (io.ReadCloser, error) {
 	if offset < 0 {
-		return nil, fmt.Errorf("negative read offset")
+		return nil, errors.New("negative read offset")
 	}
 	f, err := os.Open(abs)
 	if err != nil {
@@ -27,7 +28,7 @@ func (l *Local) ReadFileAt(abs string, offset int64) (io.ReadCloser, error) {
 
 func (l *Local) FingerprintPrefix(abs string, length int64) (core.Fingerprint, error) {
 	if length < 0 {
-		return core.ZeroFp, fmt.Errorf("negative prefix length")
+		return core.ZeroFp, errors.New("negative prefix length")
 	}
 	f, err := l.ReadFile(abs)
 	if err != nil {
@@ -47,7 +48,7 @@ func (l *Local) FingerprintPrefix(abs string, length int64) (core.Fingerprint, e
 func (l *Local) OpenPartial(dstAbs string, offset int64) (*os.File, string, error) {
 	path := PartialName(l.Canon(), dstAbs)
 	if offset < 0 {
-		return nil, path, fmt.Errorf("negative partial offset")
+		return nil, path, errors.New("negative partial offset")
 	}
 	flags := unix.O_WRONLY | unix.O_NOFOLLOW | unix.O_CLOEXEC
 	if offset == 0 {

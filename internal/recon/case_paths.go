@@ -1,9 +1,10 @@
 package recon
 
 import (
+	"strings"
+
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/scan"
-	"strings"
 )
 
 func nameIndex(updates map[string]*core.UpdateItem, snap map[string]*scan.Info, latin1 bool) (map[string]string, map[string]bool) {
@@ -46,6 +47,7 @@ func resolveName(p string, names map[string]string, latin1 bool) string {
 		}
 	}
 }
+
 func pairCaseInsensitive(first, second map[string]*core.UpdateItem, opt *Options) (map[string]*core.UpdateItem, map[string]*core.UpdateItem, map[string]string, map[string]string) {
 	names1, collisions1 := nameIndex(first, opt.Snapshot1, opt.Latin1)
 	names2, collisions2 := nameIndex(second, opt.Snapshot2, opt.Latin1)
@@ -93,6 +95,7 @@ func pairCaseInsensitive(first, second map[string]*core.UpdateItem, opt *Options
 	}
 	return a, b, paths1, paths2
 }
+
 func (o *Out) Path(side int, p string) string {
 	paths := o.Paths1
 	if side == 2 {

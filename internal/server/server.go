@@ -9,7 +9,9 @@ package server
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -80,7 +82,7 @@ func (s *srv) handle(req *replica.WireRequest) {
 	switch req.Op {
 	case "backup":
 		if req.Backup == nil {
-			s.replyErr(req.ID, fmt.Errorf("missing backup settings"))
+			s.replyErr(req.ID, errors.New("missing backup settings"))
 			return
 		}
 		if err := s.local.Backup(req.Root, req.Path, req.Src, *req.Backup); err != nil {
@@ -90,7 +92,7 @@ func (s *srv) handle(req *replica.WireRequest) {
 		s.replyOK(req.ID, nil)
 	case "backupDirectory":
 		if req.Backup == nil {
-			s.replyErr(req.ID, fmt.Errorf("missing backup settings"))
+			s.replyErr(req.ID, errors.New("missing backup settings"))
 			return
 		}
 		dir, err := s.local.CentralBackupDirectory(*req.Backup)
@@ -146,14 +148,14 @@ func (s *srv) handle(req *replica.WireRequest) {
 			s.replyErr(req.ID, err)
 			return
 		}
-		s.replyOK(req.ID, &replica.WireResult{Fp: fmt.Sprintf("%x", fp[:])})
+		s.replyOK(req.ID, &replica.WireResult{Fp: hex.EncodeToString(fp[:])})
 	case "fingerprintPrefix":
 		fp, err := s.local.FingerprintPrefix(req.Path, req.Offset)
 		if err != nil {
 			s.replyErr(req.ID, err)
 			return
 		}
-		s.replyOK(req.ID, &replica.WireResult{Fp: fmt.Sprintf("%x", fp[:])})
+		s.replyOK(req.ID, &replica.WireResult{Fp: hex.EncodeToString(fp[:])})
 
 	case "readFile":
 		s.serveReadFile(req)
@@ -163,7 +165,7 @@ func (s *srv) handle(req *replica.WireRequest) {
 	case "writeTestFile":
 		if req.Resume || req.Offset != 0 || !filepath.IsAbs(req.Dst) {
 			s.drainWriteTemp(req)
-			s.replyErr(req.ID, fmt.Errorf("test fixture writes require an absolute path without resume"))
+			s.replyErr(req.ID, errors.New("test fixture writes require an absolute path without resume"))
 			return
 		}
 		s.serveWriteTemp(req)
@@ -171,10 +173,10 @@ func (s *srv) handle(req *replica.WireRequest) {
 		dir := replica.StateDirectory()
 		path, err := replica.ArchiveDumpPath(dir, req.Dst)
 		if err == nil && (req.Resume || req.Offset != 0) {
-			err = fmt.Errorf("archive dumps cannot resume partial writes")
+			err = errors.New("archive dumps cannot resume partial writes")
 		}
 		if err == nil {
-			err = os.MkdirAll(dir, 0700)
+			err = os.MkdirAll(dir, 0o700)
 		}
 		if err == nil {
 			err = replica.CheckArchiveDumpDestination(path)
@@ -274,11 +276,12 @@ func (s *srv) serveReadFile(req *replica.WireRequest) {
 			}
 			continue
 		}
-		if rerr == io.EOF {
+		switch {
+		case rerr == io.EOF:
 			s.replyOK(req.ID, &replica.WireResult{More: false})
-		} else if rerr != nil {
+		case rerr != nil:
 			s.replyErr(req.ID, rerr)
-		} else {
+		default:
 			continue // n==0, err==nil: retry
 		}
 		return
@@ -291,12 +294,13 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 	tmp := replica.TempName(first.Scope, first.Dst)
 	var f *os.File
 	var err error
-	if direct {
-		f, err = os.OpenFile(first.Dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
-	} else if first.Resume {
+	switch {
+	case direct:
+		f, err = os.OpenFile(first.Dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	case first.Resume:
 		local := &replica.Local{RootPath: first.Scope}
 		f, tmp, err = local.OpenPartial(first.Dst, first.Offset)
-	} else {
+	default:
 		mode := os.FileMode(0o666)
 		if first.Op == "dumpArchive" {
 			mode = 0o600
@@ -322,7 +326,7 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 	}
 	for {
 		if req.Abort {
-			fail(fmt.Errorf("transfer aborted by client"))
+			fail(errors.New("transfer aborted by client"))
 			return
 		}
 		if req.Data != "" {
@@ -332,7 +336,7 @@ func (s *srv) serveWriteTemp(first *replica.WireRequest) {
 				return
 			}
 			if (first.Op == "dumpArchive" || direct) && len(b) > 256*1024 {
-				fail(fmt.Errorf("stream frame exceeds 256 KiB"))
+				fail(errors.New("stream frame exceeds 256 KiB"))
 				return
 			}
 			if _, err := f.Write(b); err != nil {
@@ -398,9 +402,9 @@ func (s *srv) drainWriteTemp(first *replica.WireRequest) {
 // root (os.ml:125-155 via update.ml:245-251 — foreign temps survive).
 func tempCleanup(root, scope string) {
 	infix := replica.TempInfix(scope)
-	filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+	_ = filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
 		if err != nil || info == nil {
-			return nil
+			return nil //nolint:nilerr // best-effort cleanup: skip unreadable entries
 		}
 		n := info.Name()
 		if !info.IsDir() && strings.HasPrefix(n, ".unison.") &&

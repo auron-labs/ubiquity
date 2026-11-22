@@ -43,7 +43,8 @@ func run() int {
 			cli.Help(os.Stdout)
 			return 2
 		}
-		if ae, ok := err.(*cli.ArgError); ok {
+		ae := &cli.ArgError{}
+		if errors.As(err, &ae) {
 			fmt.Fprintf(os.Stderr, "unison: %s.\n", ae.Msg)
 			cli.Help(os.Stdout)
 			return 2
@@ -74,7 +75,7 @@ func run() int {
 		return printDoc(v)
 	}
 	stateDir := prefs.StateDir()
-	if err := os.MkdirAll(stateDir, 0700); err != nil {
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		fmt.Fprintln(os.Stderr, "unison: creating state directory:", err)
 		if _, serverMode := early["server"]; serverMode {
 			return 1 // main.ml server startup uses catch_all, unlike normal UI startup
@@ -131,7 +132,7 @@ func run() int {
 		backups := parsed.Overrides["backupdir"]
 		if len(backups) == 0 || backups[len(backups)-1] == "" {
 			backup := dir + "-backup"
-			if err := os.Mkdir(backup, 0700); err != nil {
+			if err := os.Mkdir(backup, 0o700); err != nil {
 				return err
 			}
 			testDirectories = append(testDirectories, backup)

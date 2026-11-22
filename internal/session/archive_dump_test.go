@@ -68,7 +68,7 @@ func TestArchiveDumpsPrecedeScanning(t *testing.T) {
 			t.Fatal("export lost archived file")
 		}
 		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm() != 0600 {
+		if err != nil || info.Mode().Perm() != 0o600 {
 			t.Fatalf("export is not private: %v %v", info, err)
 		}
 	}
@@ -85,7 +85,7 @@ func TestArchiveDumpFailurePreventsPropagation(t *testing.T) {
 	}
 	names := [2]string{replica.ArchiveRootName(replica.CanonicalHostName(), a), replica.ArchiveRootName(replica.CanonicalHostName(), b)}
 	_, hash := archiveNameRecord(names[0], names)
-	if err := os.Mkdir(filepath.Join(dir, "ar"+hash+".unison.dump"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "ar"+hash+".unison.dump"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(a, "f"), "replacement")
@@ -116,7 +116,9 @@ func TestArchiveDumpPreservesNonUTF8Metadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var dump struct{ Entries []archiveDumpEntry }
+	var dump struct {
+		Entries []archiveDumpEntry `json:"entries"`
+	}
 	if err := json.Unmarshal(data, &dump); err != nil {
 		t.Fatal(err)
 	}

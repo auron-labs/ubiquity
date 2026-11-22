@@ -2,6 +2,7 @@ package watch
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -14,7 +15,7 @@ import (
 func TestWatchmanSocketReconnectsAndCloses(t *testing.T) {
 	fakeWatchman(t, `if [ "$1" = watch-project ]; then printf '%s\n' '{"watch":"/fake"}'; else exit 22; fi`)
 	// Keep the Unix socket path short even with long Go test temp paths.
-	dir, err := os.MkdirTemp("", "unison-sock-")
+	dir, err := os.MkdirTemp("", "unison-sock-") //nolint:usetesting // t.TempDir() paths exceed the unix socket sun_path limit
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,17 +26,23 @@ func TestWatchmanSocketReconnectsAndCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	listener.(*net.UnixListener).SetDeadline(time.Now().Add(5 * time.Second))
+	if err := listener.(*net.UnixListener).SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("WATCHMAN_SOCK", socket)
 	done := make(chan error, 1)
 	go func() {
-		for attempt := 0; attempt < 2; attempt++ {
+		for attempt := range 2 {
 			conn, err := listener.Accept()
 			if err != nil {
 				done <- err
 				return
 			}
-			conn.SetDeadline(time.Now().Add(5 * time.Second))
+			if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				conn.Close()
+				done <- err
+				return
+			}
 			var request []json.RawMessage
 			if err := json.NewDecoder(conn).Decode(&request); err != nil {
 				conn.Close()
@@ -64,8 +71,8 @@ func TestWatchmanSocketReconnectsAndCloses(t *testing.T) {
 			}
 			_, err = conn.Read(make([]byte, 1))
 			conn.Close()
-			if err != io.EOF {
-				done <- fmt.Errorf("socket not closed cleanly: %v", err)
+			if !errors.Is(err, io.EOF) {
+				done <- fmt.Errorf("socket not closed cleanly: %w", err)
 				return
 			}
 		}

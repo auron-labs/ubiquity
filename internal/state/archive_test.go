@@ -3,9 +3,10 @@ package state
 import (
 	"context"
 	"database/sql"
-	"github.com/aaronflorey/unison-rs/internal/core"
 	"path/filepath"
 	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/core"
 )
 
 func TestDeleteUnderUsesLiteralCaseSensitivePaths(t *testing.T) {

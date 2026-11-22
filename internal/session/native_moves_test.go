@@ -187,7 +187,7 @@ func TestNativeDirectoryMoveRetainsChildPropertyHistory(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	before := nativeInode(t, filepath.Join(b, "old"))
-	if err := os.Chmod(filepath.Join(a, "old/f"), 0600); err != nil {
+	if err := os.Chmod(filepath.Join(a, "old/f"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(filepath.Join(a, "old"), filepath.Join(a, "new")); err != nil {
@@ -203,14 +203,14 @@ func TestNativeDirectoryMoveRetainsChildPropertyHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0644 {
+	if info.Mode().Perm() != 0o644 {
 		t.Fatalf("child properties propagated during rename: %o", info.Mode().Perm())
 	}
 	if code, out := runSync(t, a, b, state, flags); code != 0 {
 		t.Fatal(code, out)
 	}
 	info, err = os.Stat(filepath.Join(b, "new/f"))
-	if err != nil || info.Mode().Perm() != 0600 {
+	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("pending child property history was lost: %v %v", info, err)
 	}
 }

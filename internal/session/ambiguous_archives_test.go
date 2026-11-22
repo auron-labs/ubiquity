@@ -17,10 +17,10 @@ func TestDuplicateOrderedArchivesFailBeforeChangingFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(first, data, 0600); err != nil {
+	if err := os.WriteFile(first, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(second, data, 0600); err != nil {
+	if err := os.WriteFile(second, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(a, "f"), "new change")

@@ -41,57 +41,130 @@ type spec struct {
 // compatibility. Canonical names match docs/CONTRACTS.md.
 var flagSpecs = []spec{
 	// schema prefs (bool)
-	{"auto", kBool}, {"batch", kBool}, {"silent", kBool}, {"terse", kBool},
-	{"confirmbigdel", kBool}, {"confirmmerge", kBool}, {"copyonconflict", kBool},
-	{"dontchmod", kBool}, {"group", kBool}, {"owner", kBool}, {"times", kBool},
-	{"xattrs", kBool}, {"acl", kBool}, {"fat", kBool}, {"numericids", kBool},
-	{"rsync", kBool}, {"xferbycopying", kBool}, {"stream", kBool},
-	{"halfduplex", kBool}, {"killserver", kBool}, {"addversionno", kBool},
-	{"contactquietly", kBool}, {"sortbysize", kBool}, {"sortnewfirst", kBool},
-	{"ignorearchives", kBool}, {"ignorelocks", kBool}, {"showarchive", kBool},
-	{"ignoreinodenumbers", kBool}, {"watch", kBool}, {"backups", kBool},
-	{"log", kBool}, {"debugtimes", kBool}, {"timers", kBool},
-	{"daemon", kBool}, {"dumbtty", kBool},
+	{"auto", kBool},
+	{"batch", kBool},
+	{"silent", kBool},
+	{"terse", kBool},
+	{"confirmbigdel", kBool},
+	{"confirmmerge", kBool},
+	{"copyonconflict", kBool},
+	{"dontchmod", kBool},
+	{"group", kBool},
+	{"owner", kBool},
+	{"times", kBool},
+	{"xattrs", kBool},
+	{"acl", kBool},
+	{"fat", kBool},
+	{"numericids", kBool},
+	{"rsync", kBool},
+	{"xferbycopying", kBool},
+	{"stream", kBool},
+	{"halfduplex", kBool},
+	{"killserver", kBool},
+	{"addversionno", kBool},
+	{"contactquietly", kBool},
+	{"sortbysize", kBool},
+	{"sortnewfirst", kBool},
+	{"ignorearchives", kBool},
+	{"ignorelocks", kBool},
+	{"showarchive", kBool},
+	{"ignoreinodenumbers", kBool},
+	{"watch", kBool},
+	{"backups", kBool},
+	{"log", kBool},
+	{"debugtimes", kBool},
+	{"timers", kBool},
+	{"daemon", kBool},
+	{"dumbtty", kBool},
 	{"fastercheckUNSAFE", kBool},
 	// schema prefs (tri-state)
-	{"fastcheck", kTri}, {"ignorecase", kTri}, {"unicode", kTri},
-	{"links", kTri}, {"rsrc", kTri}, {"color", kTri},
+	{"fastcheck", kTri},
+	{"ignorecase", kTri},
+	{"unicode", kTri},
+	{"links", kTri},
+	{"rsrc", kTri},
+	{"color", kTri},
 	// schema prefs (int)
-	{"perms", kInt}, {"maxsizethreshold", kInt}, {"copythreshold", kInt},
-	{"copymax", kInt}, {"maxthreads", kInt}, {"maxbackups", kInt},
-	{"maxerrors", kInt}, {"retry", kInt}, {"height", kInt},
+	{"perms", kInt},
+	{"maxsizethreshold", kInt},
+	{"copythreshold", kInt},
+	{"copymax", kInt},
+	{"maxthreads", kInt},
+	{"maxbackups", kInt},
+	{"maxerrors", kInt},
+	{"retry", kInt},
+	{"height", kInt},
 	{"watchscaninterval", kInt},
 	// schema prefs (string)
-	{"prefer", kString}, {"force", kString}, {"copyprog", kString},
-	{"copyprogrest", kString}, {"diff", kString}, {"backuploc", kString},
-	{"backupprefix", kString}, {"backupsuffix", kString}, {"backupdir", kString},
-	{"sshcmd", kString}, {"sshargs", kString}, {"servercmd", kString},
-	{"clienthostname", kString}, {"label", kString}, {"key", kString},
-	{"logfile", kString}, {"repeat", kString}, {"watchbackend", kString},
+	{"prefer", kString},
+	{"force", kString},
+	{"copyprog", kString},
+	{"copyprogrest", kString},
+	{"diff", kString},
+	{"backuploc", kString},
+	{"backupprefix", kString},
+	{"backupsuffix", kString},
+	{"backupdir", kString},
+	{"sshcmd", kString},
+	{"sshargs", kString},
+	{"servercmd", kString},
+	{"clienthostname", kString},
+	{"label", kString},
+	{"key", kString},
+	{"logfile", kString},
+	{"repeat", kString},
+	{"watchbackend", kString},
 	{"addprefsto", kString},
 	// schema prefs (lists)
-	{"root", kList}, {"path", kList}, {"rootalias", kList},
-	{"ignore", kList}, {"ignorenot", kList}, {"follow", kList},
-	{"immutable", kList}, {"immutablenot", kList}, {"atomic", kList},
-	{"merge", kList}, {"sortfirst", kList}, {"sortlast", kList},
-	{"backup", kList}, {"backupnot", kList}, {"backupcurr", kList},
-	{"backupcurrnot", kList}, {"xattrignore", kList}, {"xattrignorenot", kList},
-	{"mountpoint", kList}, {"debug", kList},
-	{"preferpartial", kList}, {"forcepartial", kList},
-	{"nodeletion", kList}, {"noupdate", kList}, {"nocreation", kList},
-	{"nodeletionpartial", kList}, {"noupdatepartial", kList},
+	{"root", kList},
+	{"path", kList},
+	{"rootalias", kList},
+	{"ignore", kList},
+	{"ignorenot", kList},
+	{"follow", kList},
+	{"immutable", kList},
+	{"immutablenot", kList},
+	{"atomic", kList},
+	{"merge", kList},
+	{"sortfirst", kList},
+	{"sortlast", kList},
+	{"backup", kList},
+	{"backupnot", kList},
+	{"backupcurr", kList},
+	{"backupcurrnot", kList},
+	{"xattrignore", kList},
+	{"xattrignorenot", kList},
+	{"mountpoint", kList},
+	{"debug", kList},
+	{"preferpartial", kList},
+	{"forcepartial", kList},
+	{"nodeletion", kList},
+	{"noupdate", kList},
+	{"nocreation", kList},
+	{"nodeletionpartial", kList},
+	{"noupdatepartial", kList},
 	{"nocreationpartial", kList},
 	// camelCase spellings of dashed/mixed names (schema names)
 	{"movesexperimental", kBool},
 	// CLI-only (not in schema)
-	{"version", kBool}, {"doc", kString}, {"ui", kString},
-	{"server", kBool}, {"socket", kString}, {"listen", kList},
-	{"selftest", kBool}, {"testserver", kBool}, {"i", kBool},
-	{"dumparchives", kBool}, {"prefsman", kString}, {"prefsdocs", kBool},
-	{"source", kString}, {"include", kString},
+	{"version", kBool},
+	{"doc", kString},
+	{"ui", kString},
+	{"server", kBool},
+	{"socket", kString},
+	{"listen", kList},
+	{"selftest", kBool},
+	{"testserver", kBool},
+	{"i", kBool},
+	{"dumparchives", kBool},
+	{"prefsman", kString},
+	{"prefsdocs", kBool},
+	{"source", kString},
+	{"include", kString},
 	{"help", kBool},
 	{"keeptempfilesaftermerge", kBool},
-	{"expert", kBool}, {"showprev", kBool},
+	{"expert", kBool},
+	{"showprev", kBool},
 }
 
 var aliases = prefs.Aliases
@@ -125,7 +198,7 @@ func (v recValue) Set(s string) error {
 		*v.vals = append(*v.vals, s)
 		return ErrHelpRequested
 	}
-	if s != "true" && s != "false" && !(v.tri && s == "default") {
+	if s != "true" && s != "false" && (!v.tri || s != "default") {
 		return &ArgError{fmt.Sprintf("wrong argument `%s'; option `%s' expects a boolean", s, v.name)}
 	}
 	*v.vals = append(*v.vals, s)
@@ -190,16 +263,6 @@ var cliOnly = map[string]bool{
 	"rootsname": true, "expert": true,
 	"showprev": true, "watchinterval": true, "retrydelay": true,
 	"maxdelay": true,
-}
-
-// canonical resolves aliases and lowercases (Unison pref names are
-// case-insensitive on the command line? — No: they are exact; aliases
-// cover the camelCase variants).
-func canonical(name string) (string, bool) {
-	if a, ok := aliases[name]; ok {
-		return a, true
-	}
-	return name, false
 }
 
 // argKinds maps every known flag spelling (canonical + aliases) to its
@@ -267,7 +330,7 @@ func preprocess(argv []string) ([]string, map[string]string) {
 func Parse(argv []string) (*Parsed, error) {
 	fs := pflag.NewFlagSet("unison", pflag.ContinueOnError)
 	fs.SetInterspersed(true)
-	fs.ParseErrorsWhitelist.UnknownFlags = false
+	fs.ParseErrorsAllowlist.UnknownFlags = false
 	fs.SortFlags = false
 	fs.Usage = func() {}
 
@@ -316,7 +379,7 @@ func Parse(argv []string) (*Parsed, error) {
 		if values := vals["help"]; values != nil && len(*values) != 0 {
 			return nil, ErrHelpRequested
 		}
-		if err == pflag.ErrHelp {
+		if errors.Is(err, pflag.ErrHelp) {
 			return nil, &ArgError{"usage requested"}
 		}
 		// Map pflag errors to Unison-style messages.

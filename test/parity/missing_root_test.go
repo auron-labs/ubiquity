@@ -15,7 +15,7 @@ func TestDirectoryRootLifecycle(t *testing.T) {
 					base := t.TempDir()
 					a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 					for _, dir := range []string{a, b, state} {
-						must(t, os.Mkdir(dir, 0700))
+						must(t, os.Mkdir(dir, 0o700))
 					}
 					flags := []string{}
 					if scenario == "perms-zero" {
@@ -39,14 +39,14 @@ func TestDirectoryRootLifecycle(t *testing.T) {
 						}
 					}
 					if scenario == "root-conflict" {
-						must(t, os.Chmod(b, 0755))
+						must(t, os.Chmod(b, 0o755))
 						run(1)
 						for _, root := range []string{a, b} {
 							info, err := os.Stat(root)
 							must(t, err)
-							want := os.FileMode(0700)
+							want := os.FileMode(0o700)
 							if root == b {
-								want = 0755
+								want = 0o755
 							}
 							if info.Mode().Perm() != want {
 								t.Fatalf("unresolved root properties changed: %o", info.Mode().Perm())
@@ -55,7 +55,7 @@ func TestDirectoryRootLifecycle(t *testing.T) {
 						return
 					}
 					if scenario != "empty" && scenario != "both-absent" {
-						must(t, os.WriteFile(filepath.Join(a, "f"), []byte("payload"), 0600))
+						must(t, os.WriteFile(filepath.Join(a, "f"), []byte("payload"), 0o600))
 					}
 					if scenario == "lost-guarded" || scenario == "lost-allowed" {
 						run(0)
@@ -91,7 +91,7 @@ func TestDirectoryRootLifecycle(t *testing.T) {
 					switch scenario {
 					case "physical-parent", "physical-dotdot":
 						inside := filepath.Join(base, "real", "inside")
-						must(t, os.MkdirAll(inside, 0700))
+						must(t, os.MkdirAll(inside, 0o700))
 						must(t, os.Symlink("real/inside", filepath.Join(base, "link")))
 						b = base + "/link/new"
 						physical = filepath.Join(inside, "new")
@@ -104,19 +104,19 @@ func TestDirectoryRootLifecycle(t *testing.T) {
 						run(3)
 						return
 					case "denied-parent":
-						must(t, os.Mkdir(b, 0000))
-						defer os.Chmod(b, 0700)
+						must(t, os.Mkdir(b, 0o000))
+						defer func() { _ = os.Chmod(b, 0o700) }()
 						b += "/child"
 						run(3)
 						return
 					}
-					must(t, os.Chmod(a, 0701))
+					must(t, os.Chmod(a, 0o701))
 					run(0)
 					info, err := os.Stat(physical)
 					must(t, err)
-					want := os.FileMode(0701)
+					want := os.FileMode(0o701)
 					if scenario == "perms-zero" {
-						want = 0755
+						want = 0o755
 					}
 					if !info.IsDir() || info.Mode().Perm() != want {
 						t.Fatalf("new root mode = %v, want directory %o", info.Mode(), want)

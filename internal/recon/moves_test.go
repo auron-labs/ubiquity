@@ -15,11 +15,13 @@ func moveFileFixture() (map[string]*core.UpdateItem, *Options) {
 	old := &core.UpdateItem{Kind: core.Updated, New: core.Content{Typ: core.Absent}, Prev: core.PrevFile, PrevDesc: props, PrevFp: fp, PrevStamp: core.StampInode, PrevStampVal: 7}
 	newFile := &core.UpdateItem{Kind: core.Updated, New: core.Content{Typ: core.File, Desc: props, Fp: fp, Change: core.ContentsUpdated, Stamp: core.StampInode, StampVal: 7}, Prev: core.PrevNew}
 	updates := map[string]*core.UpdateItem{"old": old, "new": newFile}
-	opt := &Options{Moves: true, MaxSizeThreshold: -1, Root: Roots{Root1: "left", Root2: "right"},
+	opt := &Options{
+		Moves: true, MaxSizeThreshold: -1, Root: Roots{Root1: "left", Root2: "right"},
 		Snapshot1: map[string]*scan.Info{"new": {Typ: core.File, Desc: props, Fp: fp}},
 		Snapshot2: map[string]*scan.Info{"old": {Typ: core.File, Desc: props, Fp: fp}},
 		Archive1:  map[string]*state.Entry{"old": {Typ: core.File, Desc: props, Fp: fp}},
-		Archive2:  map[string]*state.Entry{"old": {Typ: core.File, Desc: props, Fp: fp}}}
+		Archive2:  map[string]*state.Entry{"old": {Typ: core.File, Desc: props, Fp: fp}},
+	}
 	return updates, opt
 }
 
@@ -97,11 +99,11 @@ func TestDirectoryMoveIgnoresPropertiesAndUnrelatedUnknownDigests(t *testing.T) 
 	fp := sha256.Sum256([]byte("foo"))
 	u := map[string]*core.UpdateItem{
 		"old":   {Kind: core.Updated, New: core.Content{Typ: core.Absent}, Prev: core.PrevDir},
-		"new":   {Kind: core.Updated, New: core.Content{Typ: core.Dir, Desc: core.Props{Perm: 0700}}, Prev: core.PrevNew},
-		"new/f": {Kind: core.Updated, New: core.Content{Typ: core.File, Desc: core.Props{Size: 3, Perm: 0600}, Fp: fp, Change: core.ContentsUpdated}, Prev: core.PrevNew},
+		"new":   {Kind: core.Updated, New: core.Content{Typ: core.Dir, Desc: core.Props{Perm: 0o700}}, Prev: core.PrevNew},
+		"new/f": {Kind: core.Updated, New: core.Content{Typ: core.File, Desc: core.Props{Size: 3, Perm: 0o600}, Fp: fp, Change: core.ContentsUpdated}, Prev: core.PrevNew},
 	}
-	oldTree := map[string]*state.Entry{"old": {Typ: core.Dir, Desc: core.Props{Perm: 0755}}, "old/f": {Typ: core.File, Desc: core.Props{Perm: 0644, Size: 3}, Fp: fp}}
-	snapshot := map[string]*scan.Info{"a-zero": {Typ: core.File}, "new": {Typ: core.Dir, Desc: core.Props{Perm: 0700}}, "new/f": {Typ: core.File, Fp: fp, Desc: core.Props{Size: 3, Perm: 0600}}}
+	oldTree := map[string]*state.Entry{"old": {Typ: core.Dir, Desc: core.Props{Perm: 0o755}}, "old/f": {Typ: core.File, Desc: core.Props{Perm: 0o644, Size: 3}, Fp: fp}}
+	snapshot := map[string]*scan.Info{"a-zero": {Typ: core.File}, "new": {Typ: core.Dir, Desc: core.Props{Perm: 0o700}}, "new/f": {Typ: core.File, Fp: fp, Desc: core.Props{Size: 3, Perm: 0o600}}}
 	opt := &Options{Moves: true, MaxSizeThreshold: -1, Snapshot1: snapshot, Archive1: oldTree, Archive2: oldTree}
 	out := Reconcile(u, nil, opt)
 	if len(out.Items) != 1 || out.Items[0].Move == nil || out.Items[0].Rc1.Status != core.MovedOut || out.Items[0].Rc1.Size != 3 {

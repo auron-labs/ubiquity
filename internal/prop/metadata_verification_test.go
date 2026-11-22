@@ -11,7 +11,7 @@ import (
 func TestVerifyRespectsSyncedPermissionMask(t *testing.T) {
 	target := &replica.Local{RootPath: t.TempDir()}
 	path := target.Abs("f")
-	if err := os.WriteFile(path, []byte("preserve me"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("preserve me"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	info, err := target.Lstat(path)
@@ -22,11 +22,11 @@ func TestVerifyRespectsSyncedPermissionMask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	info.PermMask = 0777
-	if err := os.Chmod(path, 0644); err != nil {
+	info.PermMask = 0o777
+	if err := os.Chmod(path, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := Verify(target, path, "f", info, &scan.Options{Perms: 0777}); err == nil {
+	if err := Verify(target, path, "f", info, &scan.Options{Perms: 0o777}); err == nil {
 		t.Fatal("approved changed synchronized permissions")
 	}
 	info.PermMask = 0

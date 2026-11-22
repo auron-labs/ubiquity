@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/aaronflorey/unison-rs/internal/cli"
@@ -75,7 +76,7 @@ func RunSelfTests(ctx context.Context, s *Settings, overrides prefs.CliOverrides
 			return core.ExitFatal
 		}
 		fmt.Fprintf(out, "%s...\n", scenario.Name)
-		if err := runSelfTestCase(ctx, s, overrides, targets, backups, filepath.Join(stateDir, fmt.Sprint(i)), scenario); err != nil {
+		if err := runSelfTestCase(ctx, s, overrides, targets, backups, filepath.Join(stateDir, strconv.Itoa(i)), scenario); err != nil {
 			fmt.Fprintf(errw, "%s: %v\n", scenario.Name, err)
 			failures++
 		}
@@ -93,14 +94,14 @@ func runSelfTestCase(ctx context.Context, s *Settings, baseline prefs.CliOverrid
 		if err := target.RemoveAll(target.Abs("")); err != nil {
 			return err
 		}
-		if _, err := target.Mkdir(target.Abs(""), 0755); err != nil {
+		if _, err := target.Mkdir(target.Abs(""), 0o755); err != nil {
 			return err
 		}
 		if err := target.RemoveAll(backups[i]); err != nil {
 			return err
 		}
 	}
-	if err := os.MkdirAll(stateDir, 0700); err != nil {
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return err
 	}
 	if err := selfTestOps(targets, scenario.Init); err != nil {
@@ -182,7 +183,7 @@ func runSelfTestCase(ctx context.Context, s *Settings, baseline prefs.CliOverrid
 		for i, move := range step.Moves {
 			info, err := targets[move.Side-1].Lstat(targets[move.Side-1].Abs(move.To))
 			if err != nil || info.Desc.Inode != identities[i] {
-				return fmt.Errorf("%s: move %s -> %s did not preserve identity: %v", step.Name, move.From, move.To, err)
+				return fmt.Errorf("%s: move %s -> %s did not preserve identity: %w", step.Name, move.From, move.To, err)
 			}
 		}
 		for _, check := range step.Checks {
@@ -231,7 +232,7 @@ func selfTestOps(targets [2]replica.Target, ops []testcases.FileOp) error {
 			var err error
 			switch op.Op {
 			case "write", "append", "symlink", "rename":
-				_, err = target.Mkdir(filepath.Dir(abs), 0755)
+				_, err = target.Mkdir(filepath.Dir(abs), 0o755)
 				if err != nil {
 					return err
 				}
@@ -251,14 +252,14 @@ func selfTestOps(targets [2]replica.Target, ops []testcases.FileOp) error {
 					return err
 				}
 			case "mkdir":
-				_, err = target.Mkdir(abs, 0755)
+				_, err = target.Mkdir(abs, 0o755)
 			case "rm":
 				err = target.RemoveAll(abs)
 			case "symlink":
 				err = target.Symlink(abs, op.Data)
 			case "rename":
 				destination := target.Abs(op.Data)
-				if _, err = target.Mkdir(filepath.Dir(destination), 0755); err == nil {
+				if _, err = target.Mkdir(filepath.Dir(destination), 0o755); err == nil {
 					err = target.Rename(abs, destination)
 				}
 			case "touch", "chmod":
@@ -268,7 +269,7 @@ func selfTestOps(targets [2]replica.Target, ops []testcases.FileOp) error {
 				}
 				if op.Op == "chmod" {
 					info.Desc.Perm = uint32(op.Mode)
-					_, err = target.SetProps(abs, info.Desc, &replica.PropOpts{PS: scan.PropsSync{PermMask: 07777}})
+					_, err = target.SetProps(abs, info.Desc, &replica.PropOpts{PS: scan.PropsSync{PermMask: 0o7777}})
 				}
 			default:
 				return fmt.Errorf("unknown selftest operation %q", op.Op)
@@ -366,9 +367,11 @@ func selfTestFile(targets [2]replica.Target, backups [2]string, stateDir string,
 func selfTestTrees(targets [2]replica.Target, s *Settings) error {
 	var trees [2]map[string]*scan.Info
 	for i, target := range targets {
-		infos, errors, err := target.Tree(nil, &scan.Options{Ignore: s.Matcher, IgnoreNot: s.IgnoreNot, LinksOff: s.LinksOff, Follow: s.Follow, Perms: s.PS.PermMask,
+		infos, errors, err := target.Tree(nil, &scan.Options{
+			Ignore: s.Matcher, IgnoreNot: s.IgnoreNot, LinksOff: s.LinksOff, Follow: s.Follow, Perms: s.PS.PermMask,
 			IgnoreSpecs: s.ignoreSpecs(), IgnoreNotSpecs: s.Prof.Ignorenot, FollowSpecs: s.Prof.Follow, IgnoreCase: s.IgnoreCase, Latin1: s.Latin1,
-			SyncOwner: s.Owner, SyncGroup: s.Group, SyncTimes: s.Times, Xattrs: s.Xattrs})
+			SyncOwner: s.Owner, SyncGroup: s.Group, SyncTimes: s.Times, Xattrs: s.Xattrs,
+		})
 		if err != nil {
 			return err
 		}

@@ -70,7 +70,7 @@ func TestArchiveLockCleanup(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "invalid-database":
-				if err := os.WriteFile(path, []byte("invalid database"), 0600); err != nil {
+				if err := os.WriteFile(path, []byte("invalid database"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := Open(path); err == nil {
@@ -84,7 +84,7 @@ func TestArchiveLockCleanup(t *testing.T) {
 				if err := os.Remove(path + ".lock"); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(path+".lock", []byte("replacement"), 0600); err != nil {
+				if err := os.WriteFile(path+".lock", []byte("replacement"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				unlock()

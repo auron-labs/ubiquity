@@ -34,7 +34,7 @@ func CanonicalRootPath(input string) (string, error) {
 	}
 	physical, err := canonicalDirectory(parent)
 	if err != nil {
-		return "", fmt.Errorf("cannot find canonical name of %q (%v), or its parent %q: %w", input, rootErr, parent, err)
+		return "", fmt.Errorf("cannot find canonical name of %q (%w), or its parent %q: %w", input, rootErr, parent, err)
 	}
 	return filepath.Join(physical, base), nil
 }

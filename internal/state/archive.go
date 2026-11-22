@@ -18,6 +18,7 @@ package state
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"sync"
@@ -129,15 +130,16 @@ func Open(path string, ignoreLocks ...bool) (*Archive, error) {
 	a := &Archive{db: db, path: lockTarget, ignoreLocks: ignore, opening: true}
 	var v string
 	err = db.QueryRow(`SELECT value FROM meta WHERE key='schema_version'`).Scan(&v)
-	if err == sql.ErrNoRows {
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
 		if _, err := db.Exec(`INSERT INTO meta(key,value) VALUES('schema_version',?)`, schemaVersion); err != nil {
 			db.Close()
 			return nil, err
 		}
-	} else if err != nil {
+	case err != nil:
 		db.Close()
 		return nil, err
-	} else if v == "1" || v == "2" || v == "3" || v == "4" {
+	case v == "1" || v == "2" || v == "3" || v == "4":
 		if err := a.Tx(context.Background(), func(tx *sql.Tx) error {
 			if v == "1" {
 				if _, err := tx.Exec(`ALTER TABLE entries ADD COLUMN xattrs TEXT NOT NULL DEFAULT ''`); err != nil {
@@ -169,7 +171,7 @@ func Open(path string, ignoreLocks ...bool) (*Archive, error) {
 			db.Close()
 			return nil, fmt.Errorf("archive upgrade: %w", err)
 		}
-	} else if v != schemaVersion {
+	case v != schemaVersion:
 		db.Close()
 		return nil, fmt.Errorf("archive schema version %s (want %s); delete %s to rebuild", v, schemaVersion, path)
 	}
@@ -250,7 +252,7 @@ func (a *Archive) Tx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 		return err
 	}
 	if err := fn(tx); err != nil {
-		tx.Rollback()
+		_ = tx.Rollback()
 		return err
 	}
 	return tx.Commit()
@@ -303,8 +305,10 @@ func DeleteUnder(tx *sql.Tx, replica int, dir string) error {
 // desc is the POST-SYNC props of that replica (synced fields copied from
 // the source; unsynced fields are the replica's own values).
 func EntryFrom(replica int, path string, typ core.Type, desc core.Props, fp core.Fingerprint, sk core.StampKind, sv int64, link string) *Entry {
-	return &Entry{Replica: replica, Path: path, Typ: typ, Desc: desc,
-		Fp: fp, StampKind: sk, StampVal: sv, Link: link}
+	return &Entry{
+		Replica: replica, Path: path, Typ: typ, Desc: desc,
+		Fp: fp, StampKind: sk, StampVal: sv, Link: link,
+	}
 }
 
 // LogOp records one propagation operation in the ops table
@@ -361,7 +365,8 @@ func (a *Archive) RecentRuns(n int) ([]map[string]int64, error) {
 		}
 		res = append(res, map[string]int64{
 			"ts": ts, "duration_ms": dur, "files": files, "bytes": bytes,
-			"conflicts": conf, "errors": errs, "exit_code": code})
+			"conflicts": conf, "errors": errs, "exit_code": code,
+		})
 	}
 	return res, rows.Err()
 }
@@ -402,7 +407,7 @@ func (a *Archive) BindRoots(root1, root2 string, legacy ...string) error {
 			}
 			stored1, stored2 = new1, new2
 		}
-		if !(stored1 == root1 && stored2 == root2 || stored1 == root2 && stored2 == root1) {
+		if (stored1 != root1 || stored2 != root2) && (stored1 != root2 || stored2 != root1) {
 			return fmt.Errorf("archive belongs to different roots: %q and %q", stored1, stored2)
 		}
 		return nil
@@ -438,20 +443,24 @@ func ReadRoots(path string) (string, string, error) {
 	}
 	return roots[0], roots[1], rows.Err()
 }
+
 func (a *Archive) replica(side int) int {
 	if a.swapReplicas {
 		return 3 - side
 	}
 	return side
 }
+
 func (a *Archive) PutEntry(tx *sql.Tx, entry *Entry) error {
-	copy := *entry
-	copy.Replica = a.replica(entry.Replica)
-	return PutEntry(tx, &copy)
+	cp := *entry
+	cp.Replica = a.replica(entry.Replica)
+	return PutEntry(tx, &cp)
 }
+
 func (a *Archive) DeleteEntry(tx *sql.Tx, side int, path string) error {
 	return DeleteEntry(tx, a.replica(side), path)
 }
+
 func (a *Archive) DeleteUnder(tx *sql.Tx, side int, path string) error {
 	return DeleteUnder(tx, a.replica(side), path)
 }

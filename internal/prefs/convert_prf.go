@@ -2,6 +2,7 @@ package prefs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -87,7 +88,7 @@ func ConvertPRF(ctx context.Context, input, output string) error {
 
 func writePklString(out *strings.Builder, value string) error {
 	if !utf8.ValidString(value) {
-		return fmt.Errorf("Pkl strings require valid UTF-8")
+		return errors.New("Pkl strings require valid UTF-8")
 	}
 	out.WriteByte('"')
 	for _, r := range value {

@@ -23,7 +23,7 @@ func newTerminal(t *testing.T) *terminal {
 	if _, err := exec.LookPath("tui-test"); err != nil {
 		t.Fatal("terminal parity requires tui-test (included in the Docker runner)")
 	}
-	dir, err := os.MkdirTemp("", "unison-tty-")
+	dir, err := os.MkdirTemp("", "unison-tty-") //nolint:usetesting // external tui-test tool keeps socket/config paths under XDG dirs; keep them short
 	must(t, err)
 	env := []string{}
 	for _, value := range os.Environ() {

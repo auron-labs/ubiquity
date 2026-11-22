@@ -28,7 +28,7 @@ var statOpts = &scan.Options{SyncOwner: true, SyncGroup: true}
 func (l *Local) Canon() string { return l.RootPath }
 
 func (l *Local) WriteTestFile(abs string, data io.Reader) error {
-	file, err := os.OpenFile(abs, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	file, err := os.OpenFile(abs, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 	if err != nil {
 		return err
 	}
@@ -143,7 +143,7 @@ func (l *Local) RemoveAll(abs string) error {
 		// original permissions if removal fails and leaves the directory.
 		if fi.Mode().Perm()&0o700 != 0o700 {
 			if err := os.Chmod(abs, fi.Mode()|0o700); err == nil {
-				defer os.Chmod(abs, fi.Mode())
+				defer func() { _ = os.Chmod(abs, fi.Mode()) }()
 			}
 		}
 		ents, err := os.ReadDir(abs)
@@ -156,14 +156,14 @@ func (l *Local) RemoveAll(abs string) error {
 			}
 		}
 		if err := os.Remove(abs); err != nil {
-			os.Chmod(abs, 0o700)
+			_ = os.Chmod(abs, 0o700)
 			return os.Remove(abs)
 		}
 		return nil
 	}
 	err = os.Remove(abs)
 	if err != nil && fi.Mode()&0o200 == 0 {
-		os.Chmod(abs, 0o600)
+		_ = os.Chmod(abs, 0o600)
 		err = os.Remove(abs)
 	}
 	return err
@@ -275,9 +275,9 @@ func (l *Local) SetProps(abs string, src core.Props, o *PropOpts) (*scan.Info, e
 // 30 days under the root (os.ml:125-155 behavior during scans).
 func (l *Local) TempCleanup() {
 	infix := TempInfix(l.Canon())
-	filepath.Walk(l.RootPath, func(p string, info os.FileInfo, err error) error {
+	_ = filepath.Walk(l.RootPath, func(p string, info os.FileInfo, err error) error {
 		if err != nil || info == nil {
-			return nil
+			return nil //nolint:nilerr // best-effort cleanup: skip unreadable entries
 		}
 		// Only OUR temps (this root's infix) older than 30 days are
 		// removed — os.ml:125-155 via update.ml:245-251.

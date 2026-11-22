@@ -69,8 +69,8 @@ func TestBackupEnvironmentDoesNotMaskDirectoryOption(t *testing.T) {
 func TestComparatorSensitivity(t *testing.T) {
 	a := t.TempDir()
 	b := t.TempDir()
-	os.WriteFile(filepath.Join(a, "f"), []byte("abc\n"), 0o644)
-	os.WriteFile(filepath.Join(b, "f"), []byte("abc\n"), 0o644)
+	must(t, os.WriteFile(filepath.Join(a, "f"), []byte("abc\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(b, "f"), []byte("abc\n"), 0o644))
 	if len(snapshot(t, a, nil)) != len(snapshot(t, b, nil)) {
 		t.Fatal("identical trees must compare equal")
 	}
@@ -80,13 +80,13 @@ func TestComparatorSensitivity(t *testing.T) {
 		}
 	}
 	// one byte changed
-	os.WriteFile(filepath.Join(b, "f"), []byte("abd\n"), 0o644)
+	must(t, os.WriteFile(filepath.Join(b, "f"), []byte("abd\n"), 0o644))
 	if snapshot(t, a, nil)["f"] == snapshot(t, b, nil)["f"] {
 		t.Fatal("comparator missed a one-byte content change")
 	}
 	// one mode bit changed
-	os.WriteFile(filepath.Join(b, "f"), []byte("abc\n"), 0o644)
-	os.Chmod(filepath.Join(b, "f"), 0o640)
+	must(t, os.WriteFile(filepath.Join(b, "f"), []byte("abc\n"), 0o644))
+	must(t, os.Chmod(filepath.Join(b, "f"), 0o640))
 	if snapshot(t, a, nil)["f"] == snapshot(t, b, nil)["f"] {
 		t.Fatal("comparator missed a permission change")
 	}

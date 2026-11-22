@@ -89,13 +89,16 @@ func TestTextInputBufferedMerge(t *testing.T) {
 				}
 				s := Scenario{Name: tc.name, Init: []FileOp{{Op: "write", Path: "f", Data: "original"}}, Steps: []Step{
 					{Name: "establish", Expect: Expect{Code: 0}},
-					{Name: "merge confirmations", Flags: []string{"-batch=false", "-auto", "-confirmmerge", "-merge", "Name f -> printf merged > NEW"}, Input: tc.input,
+					{
+						Name: "merge confirmations", Flags: []string{"-batch=false", "-auto", "-confirmmerge", "-merge", "Name f -> printf merged > NEW"}, Input: tc.input,
 						Ops:    []FileOp{{Op: "write", Side: 1, Path: "f", Data: "left"}, {Op: "write", Side: 2, Path: "f", Data: "right changed"}},
-						Expect: Expect{Code: tc.code}, Checks: []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: left}, {Side: 2, Path: "f", Kind: "file", Data: right}}},
+						Expect: Expect{Code: tc.code}, Checks: []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: left}, {Side: 2, Path: "f", Kind: "file", Data: right}},
+					},
 				}}
 				if tc.code == 3 {
 					s.Steps = append(s.Steps, Step{Name: "retry sees unchanged history and retained diagnostics", Expect: Expect{Code: 1}, Checks: []FileCheck{
-						{Side: 1, Path: "f", Kind: "file", Data: "left"}, {Side: 2, Path: "f", Kind: "file", Data: "right changed"},
+						{Side: 1, Path: "f", Kind: "file", Data: "left"},
+						{Side: 2, Path: "f", Kind: "file", Data: "right changed"},
 						{Side: 2, Path: ".unison.merge1-f", Kind: "file", Data: "left"},
 						{Side: 2, Path: ".unison.merge2-f", Kind: "file", Data: "right changed"},
 						{Side: 2, Path: ".unison.mergenew1-f", Kind: "file", Data: "merged"},

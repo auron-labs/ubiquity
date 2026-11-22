@@ -3,7 +3,10 @@
 // See LICENSE.upstream.
 package testcases
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+)
 
 func Backups(remote bool) []Scenario {
 	flags := []string{"-backup", "Name *", "-confirmbigdel=false"}
@@ -51,9 +54,9 @@ func Backups(remote bool) []Scenario {
 	}})
 	for _, location := range []string{"local", "central"} {
 		for _, limit := range []int{1, 3} {
-			retention := append(append([]string{}, flags...), "-backuploc", location, "-maxbackups", fmt.Sprint(limit))
+			retention := append(append([]string{}, flags...), "-backuploc", location, "-maxbackups", strconv.Itoa(limit))
 			s := Scenario{Name: fmt.Sprintf("backup-retention-%s-%d", location, limit)}
-			for version := 0; version < 6; version++ {
+			for version := range 6 {
 				step := Step{Name: fmt.Sprintf("version-%d", version), Flags: retention, Ops: []FileOp{{Op: "write", Path: "f", Data: fmt.Sprintf("content-%d", version), Side: 1, Mtime: int64(1000 + version*2000)}}, Expect: Expect{Code: 0}}
 				if version > 0 {
 					side := 2

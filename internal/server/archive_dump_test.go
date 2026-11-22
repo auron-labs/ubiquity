@@ -19,7 +19,7 @@ func TestArchiveDumpStreamsAndAborts(t *testing.T) {
 			t.Setenv("UNISON", dir)
 			name := "ar" + strings.Repeat("b", 32) + ".unison.dump"
 			path := filepath.Join(dir, name)
-			if err := os.WriteFile(path, []byte("old"), 0600); err != nil {
+			if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			var input, output, diagnostics bytes.Buffer
@@ -55,7 +55,7 @@ func TestArchiveDumpStreamsAndAborts(t *testing.T) {
 				t.Fatalf("dump completion = %q, want %q: %v", data, want, err)
 			}
 			info, err := os.Stat(path)
-			if err != nil || info.Mode().Perm() != 0600 {
+			if err != nil || info.Mode().Perm() != 0o600 {
 				t.Fatalf("dump permission: %v %v", info, err)
 			}
 			entries, err := os.ReadDir(dir)
@@ -72,7 +72,7 @@ func TestArchiveDumpRejectsMalformedFramesAndDrains(t *testing.T) {
 		t.Setenv("UNISON", dir)
 		name := "ar" + strings.Repeat("d", 32) + ".unison.dump"
 		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte("old complete metadata"), 0600); err != nil {
+		if err := os.WriteFile(path, []byte("old complete metadata"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		var input, output, diagnostics bytes.Buffer

@@ -62,21 +62,16 @@ func acquireArchiveLock(archive string, ignore bool) (func(), error) {
 		return nil, statErr
 	}
 	if err := os.Link(tmp, path); err != nil {
+		if os.IsExist(err) && ignore {
+			previous, statErr := os.Lstat(path)
+			if statErr != nil {
+				file.Close()
+				return nil, statErr
+			}
+			return releaseArchiveLock(path, previous, file), nil
+		}
 		file.Close()
 		if os.IsExist(err) {
-			if ignore {
-				fd, err := unix.Open(path, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-				if err != nil {
-					return nil, err
-				}
-				held := os.NewFile(uintptr(fd), path)
-				previous, err := held.Stat()
-				if err != nil {
-					held.Close()
-					return nil, err
-				}
-				return releaseArchiveLock(path, previous, held), nil
-			}
 			return nil, &LockedError{Path: path}
 		}
 		return nil, err
@@ -91,7 +86,7 @@ func releaseArchiveLock(path string, info os.FileInfo, held *os.File) func() {
 			defer held.Close()
 			// A manually replaced lock belongs to its new owner.
 			if current, err := os.Lstat(path); err == nil && os.SameFile(info, current) {
-				unix.Unlink(path)
+				_ = unix.Unlink(path)
 			}
 		})
 	}

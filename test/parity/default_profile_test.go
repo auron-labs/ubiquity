@@ -22,7 +22,7 @@ func TestDefaultProfilePersistence(t *testing.T) {
 				base := replicaTempDir(t)
 				a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 				for _, dir := range []string{a, b, state} {
-					must(t, os.MkdirAll(dir, 0700))
+					must(t, os.MkdirAll(dir, 0o700))
 				}
 				applyOp(t, a, FileOp{Op: "write", Path: "first", Data: "initial"})
 				root := b
@@ -44,7 +44,7 @@ func TestDefaultProfilePersistence(t *testing.T) {
 				path := filepath.Join(state, "default."+engine.ext)
 				info, err := os.Stat(path)
 				must(t, err)
-				if info.Mode().Perm() != 0600 {
+				if info.Mode().Perm() != 0o600 {
 					t.Fatalf("profile mode %o", info.Mode().Perm())
 				}
 				data, err := os.ReadFile(path)
@@ -56,7 +56,7 @@ func TestDefaultProfilePersistence(t *testing.T) {
 				if engine.name == "port" {
 					prefs = "\nroots = new Listing {\n" + strconv.Quote(a) + "\n" + strconv.Quote(root) + "\n}\nlabel = \"Persisted default\"\n"
 				}
-				must(t, os.WriteFile(path, append(data, []byte(prefs)...), 0600))
+				must(t, os.WriteFile(path, append(data, []byte(prefs)...), 0o600))
 				applyOp(t, a, FileOp{Op: "write", Path: "second", Data: "restart"})
 				args := []string{"-i", "-batch", "-dumbtty", "-ui", "text"}
 				if remote {
@@ -79,8 +79,8 @@ func TestDefaultProfileCreationErrors(t *testing.T) {
 				state := t.TempDir()
 				blocked := name == "unwritable-state"
 				if blocked {
-					must(t, os.Chmod(state, 0500))
-					t.Cleanup(func() { _ = os.Chmod(state, 0700) })
+					must(t, os.Chmod(state, 0o500))
+					t.Cleanup(func() { _ = os.Chmod(state, 0o700) })
 				}
 				args := []string{"-batch", "-dumbtty"}
 				if name == "explicit-missing-default" {

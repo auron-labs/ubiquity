@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/aaronflorey/unison-rs/internal/scan"
@@ -163,7 +164,7 @@ func backupName(dir, path string, version int, o BackupOptions) string {
 	if version == 0 && o.Location == "central" {
 		return filepath.Join(dir, path)
 	}
-	replace := func(s string) string { return strings.ReplaceAll(s, "$VERSION", fmt.Sprint(version)) }
+	replace := func(s string) string { return strings.ReplaceAll(s, "$VERSION", strconv.Itoa(version)) }
 	return filepath.Join(dir, filepath.Dir(path), replace(o.Prefix)+filepath.Base(path)+replace(o.Suffix))
 }
 

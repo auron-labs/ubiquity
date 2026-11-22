@@ -29,7 +29,7 @@ func ArchiveDumpPath(dir, name string) (string, error) {
 		return "", fmt.Errorf("invalid archive dump name %q", name)
 	}
 	for _, b := range name[2 : 2+32] {
-		if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f') {
+		if (b < '0' || b > '9') && (b < 'a' || b > 'f') {
 			return "", fmt.Errorf("invalid archive dump name %q", name)
 		}
 	}
@@ -63,13 +63,13 @@ func (l *Local) DumpArchive(dir, name string, data io.Reader) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	if err := CheckArchiveDumpDestination(path); err != nil {
 		return err
 	}
-	file, err := os.OpenFile(TempName(l.Canon(), path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	file, err := os.OpenFile(TempName(l.Canon(), path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}

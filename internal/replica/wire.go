@@ -303,8 +303,10 @@ func PropsToWire(p *core.Props) *WireProps {
 	if p == nil {
 		return nil
 	}
-	return &WireProps{Xattrs: p.Xattrs, Perm: p.Perm, Uid: p.Uid, Gid: p.Gid, UidName: p.UidName, GidName: p.GidName,
-		Mtime: p.Mtime, TimeSynced: p.TimeSynced, Size: p.Size, Inode: p.Inode, Ctime: p.Ctime}
+	return &WireProps{
+		Xattrs: p.Xattrs, Perm: p.Perm, Uid: p.Uid, Gid: p.Gid, UidName: p.UidName, GidName: p.GidName,
+		Mtime: p.Mtime, TimeSynced: p.TimeSynced, Size: p.Size, Inode: p.Inode, Ctime: p.Ctime,
+	}
 }
 
 // PropsFromWire deserializes core.Props.
@@ -312,8 +314,10 @@ func PropsFromWire(w *WireProps) *core.Props {
 	if w == nil {
 		return &core.Props{}
 	}
-	return &core.Props{Xattrs: w.Xattrs, Perm: w.Perm, Uid: w.Uid, Gid: w.Gid, UidName: w.UidName, GidName: w.GidName,
-		Mtime: w.Mtime, TimeSynced: w.TimeSynced, Size: w.Size, Inode: w.Inode, Ctime: w.Ctime}
+	return &core.Props{
+		Xattrs: w.Xattrs, Perm: w.Perm, Uid: w.Uid, Gid: w.Gid, UidName: w.UidName, GidName: w.GidName,
+		Mtime: w.Mtime, TimeSynced: w.TimeSynced, Size: w.Size, Inode: w.Inode, Ctime: w.Ctime,
+	}
 }
 
 // wireError converts a failed response into an error; ENOENT/EACCES

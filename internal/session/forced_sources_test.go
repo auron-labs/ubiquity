@@ -11,7 +11,9 @@ func TestForcedUnchangedSourceUsesActualSnapshot(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			a, b, st := setup(t)
 			writeFile(t, filepath.Join(a, "f"), "base")
-			os.Chmod(filepath.Join(a, "f"), 0644)
+			if err := os.Chmod(filepath.Join(a, "f"), 0o644); err != nil {
+				t.Fatal(err)
+			}
 			writeFile(t, filepath.Join(a, "keep"), "keep")
 			if code, out := runSync(t, a, b, st, nil); code != 0 {
 				t.Fatalf("seed %d: %s", code, out)
@@ -24,7 +26,9 @@ func TestForcedUnchangedSourceUsesActualSnapshot(t *testing.T) {
 			case "deleted":
 				os.Remove(filepath.Join(b, "f"))
 			case "permissions":
-				os.Chmod(filepath.Join(b, "f"), 0600)
+				if err := os.Chmod(filepath.Join(b, "f"), 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if code, out := runSync(t, a, b, st, map[string]string{"force": a}); code != 0 {
 				t.Fatalf("force %d: %s", code, out)

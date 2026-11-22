@@ -2,10 +2,11 @@ package session
 
 import (
 	"context"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/prefs"
 )
 
 func TestLoadRejectsPathsOutsideRoots(t *testing.T) {

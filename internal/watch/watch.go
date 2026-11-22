@@ -78,8 +78,10 @@ func newFSNotify(root string) (*fsBackend, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &fsBackend{w: w, root: root, out: make(chan Event, 256),
-		dirs: map[string]bool{}, done: make(chan struct{})}
+	b := &fsBackend{
+		w: w, root: root, out: make(chan Event, 256),
+		dirs: map[string]bool{}, done: make(chan struct{}),
+	}
 	if err := b.addRecursive(root); err != nil {
 		w.Close()
 		return nil, err
@@ -119,7 +121,7 @@ func (b *fsBackend) forget(dir string) {
 	}
 	for p := range b.dirs {
 		if p == dir || strings.HasPrefix(p, dir+string(filepath.Separator)) {
-			b.w.Remove(p)
+			_ = b.w.Remove(p)
 			delete(b.dirs, p)
 		}
 	}
@@ -152,7 +154,7 @@ func (b *fsBackend) loop() {
 			// Watch newly created directories recursively.
 			if ev.Op&fsnotify.Create != 0 {
 				if info, err := os.Lstat(ev.Name); err == nil && info.IsDir() {
-					b.addRecursive(ev.Name)
+					_ = b.addRecursive(ev.Name)
 				}
 			}
 			if ev.Op&(fsnotify.Create|fsnotify.Write|fsnotify.Remove|fsnotify.Rename) != 0 {
@@ -216,8 +218,8 @@ func (s *watchmanStream) close() {
 	s.once.Do(func() {
 		s.in.Close()
 		if s.cmd != nil {
-			s.cmd.Process.Kill()
-			s.cmd.Wait()
+			_ = s.cmd.Process.Kill()
+			_ = s.cmd.Wait()
 		}
 	})
 }
@@ -226,8 +228,10 @@ func newWatchman(root string) (*watchmanBackend, error) {
 	if _, err := exec.LookPath("watchman"); err != nil {
 		return nil, fmt.Errorf("watchman not installed: %w", err)
 	}
-	b := &watchmanBackend{root: root, out: make(chan Event, 256),
-		done: make(chan struct{})}
+	b := &watchmanBackend{
+		root: root, out: make(chan Event, 256),
+		done: make(chan struct{}),
+	}
 	stream, err := b.subscribe()
 	if err != nil {
 		return nil, fmt.Errorf("watchman startup: %w", err)
@@ -348,7 +352,7 @@ func (b *watchmanBackend) subscribe() (*watchmanStream, error) {
 		return nil, err
 	case <-ctx.Done():
 		stream.close()
-		<-ack
+		<-ack //nolint:errcheck // drain the subscriber goroutine; ctx.Err() is reported
 		return nil, fmt.Errorf("waiting for subscription acknowledgement: %w", ctx.Err())
 	}
 }

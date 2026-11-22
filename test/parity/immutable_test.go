@@ -61,7 +61,7 @@ func TestImmutablePaths(t *testing.T) {
 			kind, data    string
 		}{
 			{"symlink-revalidation", []FileOp{{Op: "symlink", Path: "d/item", Data: "old"}}, []FileOp{{Op: "rm", Side: 1, Path: "d/item"}, {Op: "symlink", Side: 1, Path: "d/item", Data: "new"}}, "symlink", "new"},
-			{"permission-revalidation", []FileOp{{Op: "write", Path: "d/item", Data: "old"}, {Op: "chmod", Path: "d/item", Mode: 0644}}, []FileOp{{Op: "chmod", Side: 1, Path: "d/item", Mode: 0600}}, "file", "old"},
+			{"permission-revalidation", []FileOp{{Op: "write", Path: "d/item", Data: "old"}, {Op: "chmod", Path: "d/item", Mode: 0o644}}, []FileOp{{Op: "chmod", Side: 1, Path: "d/item", Mode: 0o600}}, "file", "old"},
 			{"type-revalidation", []FileOp{{Op: "write", Path: "d/item", Data: "old"}}, []FileOp{{Op: "rm", Side: 1, Path: "d/item"}, {Op: "write", Side: 1, Path: "d/item/g", Data: "new"}}, "directory", ""},
 			{"subtree-revalidation", []FileOp{{Op: "write", Path: "d/item/g", Data: "old"}}, []FileOp{{Op: "rm", Side: 1, Path: "d/item/g"}}, "directory", ""},
 		} {

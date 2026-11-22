@@ -74,14 +74,20 @@ func TestSSHArgumentTokenization(t *testing.T) {
 
 func TestSSHVersionedServer(t *testing.T) {
 	RunSSH(t, Scenario{Name: "versioned-server", Steps: []Step{
-		{Name: "select versioned executable", Flags: []string{"-addversionno"},
+		{
+			Name: "select versioned executable", Flags: []string{"-addversionno"},
 			Ops: []FileOp{{Op: "write", Path: "f", Data: "original", Side: 1}}, Expect: Expect{Code: 0},
-			Checks: []FileCheck{{Side: 4, Path: "remote-state/server-command", Kind: "match", Data: `remote-server-[0-9]+\.[0-9]+\n$`}, {Side: 2, Path: "f", Kind: "file", Data: "original"}}},
-		{Name: "disable suffix on next run", Flags: []string{"-addversionno=false"},
+			Checks: []FileCheck{{Side: 4, Path: "remote-state/server-command", Kind: "match", Data: `remote-server-[0-9]+\.[0-9]+\n$`}, {Side: 2, Path: "f", Kind: "file", Data: "original"}},
+		},
+		{
+			Name: "disable suffix on next run", Flags: []string{"-addversionno=false"},
 			Ops: []FileOp{{Op: "write", Path: "f", Data: "updated payload", Side: 1}}, Expect: Expect{Code: 0},
-			Checks: []FileCheck{{Side: 4, Path: "remote-state/server-command", Kind: "match", Data: `remote-server\n$`}, {Side: 2, Path: "f", Kind: "file", Data: "updated payload"}}},
-		{Name: "missing versioned executable is fatal", Flags: []string{"-addversionno", "-servercmd", "@STATE/missing-server"},
+			Checks: []FileCheck{{Side: 4, Path: "remote-state/server-command", Kind: "match", Data: `remote-server\n$`}, {Side: 2, Path: "f", Kind: "file", Data: "updated payload"}},
+		},
+		{
+			Name: "missing versioned executable is fatal", Flags: []string{"-addversionno", "-servercmd", "@STATE/missing-server"},
 			Ops: []FileOp{{Op: "write", Path: "f", Data: "not propagated", Side: 1}}, Expect: Expect{Code: 3},
-			Checks: []FileCheck{{Side: 2, Path: "f", Kind: "file", Data: "updated payload"}}},
+			Checks: []FileCheck{{Side: 2, Path: "f", Kind: "file", Data: "updated payload"}},
+		},
 	}})
 }

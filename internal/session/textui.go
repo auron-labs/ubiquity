@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,7 +22,7 @@ func terminalColors(out, errw io.Writer, dumb bool) bool {
 		if !ok {
 			return false
 		}
-		_, err := unix.IoctlGetTermios(int(f.Fd()), unix.TCGETS)
+		_, err := unix.IoctlGetTermios(int(f.Fd()), tcGetAttr)
 		return err == nil
 	}
 	return !dumb && !noColor && os.Getenv("TERM") != "dumb" && terminal(out) && terminal(errw)
@@ -58,7 +59,7 @@ func decisionLine(s *Settings, it core.ReconItem) string {
 	if s.color {
 		arrow = "\x1b[" + color + "m" + arrow + "\x1b[0m"
 	}
-	return fmt.Sprintf("%-8s %s %-8s   %s", statusWord(it.Rc1, it.Direction), arrow, statusWord(it.Rc2, it.Direction), it.DisplayPath())
+	return fmt.Sprintf("%-8s %s %-8s   %s", statusWord(it.Rc1), arrow, statusWord(it.Rc2), it.DisplayPath())
 }
 
 func displayDetails(out io.Writer, it core.ReconItem) {
@@ -72,14 +73,14 @@ func displayDetails(out io.Writer, it core.ReconItem) {
 		if rc.Typ != core.Absent {
 			fmt.Fprintf(out, ", permissions %04o, %d bytes, modified %s", rc.Desc.Perm, rc.Desc.Size, time.Unix(0, rc.Desc.Mtime).Format(time.RFC3339Nano))
 			if rc.Desc.Uid >= 0 {
-				owner := fmt.Sprint(rc.Desc.Uid)
+				owner := strconv.Itoa(rc.Desc.Uid)
 				if rc.Desc.UidName != "" {
 					owner = rc.Desc.UidName
 				}
 				fmt.Fprintf(out, ", owner %s", owner)
 			}
 			if rc.Desc.Gid >= 0 {
-				group := fmt.Sprint(rc.Desc.Gid)
+				group := strconv.Itoa(rc.Desc.Gid)
 				if rc.Desc.GidName != "" {
 					group = rc.Desc.GidName
 				}

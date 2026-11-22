@@ -52,7 +52,7 @@ func runRepeating(t *testing.T, bin string, flags []string, mmapWrite bool) map[
 	defer func() {
 		if !finished {
 			cancel()
-			<-done
+			<-done //nolint:errcheck // reap cmd.Wait() after cancel
 		}
 	}()
 	wait := func(description string, ready func() bool) {
@@ -88,7 +88,7 @@ func runRepeating(t *testing.T, bin string, flags []string, mmapWrite bool) map[
 		defer f.Close()
 		data, err := unix.Mmap(int(f.Fd()), 0, 4, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
 		must(t, err)
-		defer unix.Munmap(data)
+		defer func() { _ = unix.Munmap(data) }()
 		copy(data, "tick")
 		must(t, unix.Msync(data, unix.MS_SYNC))
 		waitFile("tick")
@@ -99,7 +99,7 @@ func runRepeating(t *testing.T, bin string, flags []string, mmapWrite bool) map[
 	}
 	must(t, cmd.Process.Signal(os.Interrupt))
 	select {
-	case <-done:
+	case <-done: //nolint:errcheck // process exited as signaled; wait error expected
 		finished = true
 	case <-time.After(5 * time.Second):
 		t.Fatal("repeat process did not stop after interrupt")

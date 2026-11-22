@@ -45,9 +45,11 @@ type Logger struct {
 }
 
 func New(stateDir string, console io.Writer) *Logger {
-	l := &Logger{stateDir: stateDir, console: console,
+	l := &Logger{
+		stateDir: stateDir, console: console,
 		config:  Config{Enabled: true, Filename: "unison.log"},
-		signals: make(chan os.Signal, 1), stop: make(chan struct{}), done: make(chan struct{})}
+		signals: make(chan os.Signal, 1), stop: make(chan struct{}), done: make(chan struct{}),
+	}
 	signal.Notify(l.signals, syscall.SIGUSR1)
 	go func() {
 		defer close(l.done)
@@ -152,10 +154,10 @@ func (l *Logger) write(message string, mode logMode, stripColor bool) error {
 			// change the raw-versus-resolved comparison on the next write.
 			name = strings.TrimSuffix(l.stateDir, string(os.PathSeparator)) + string(os.PathSeparator) + name
 		}
-		if err := os.MkdirAll(l.stateDir, 0700); err != nil {
+		if err := os.MkdirAll(l.stateDir, 0o700); err != nil {
 			return fmt.Errorf("getLogch: %w", err)
 		}
-		file, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600)
+		file, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 		if err != nil {
 			return fmt.Errorf("getLogch: %w", err)
 		}

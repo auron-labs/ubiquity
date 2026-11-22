@@ -3,6 +3,7 @@ package parity
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,7 +45,8 @@ func TestPreferenceDocumentationCommands(t *testing.T) {
 				cmd.Stdout, cmd.Stderr = &stdout, &stderr
 				code := 0
 				if err := cmd.Run(); err != nil {
-					if exit, ok := err.(*exec.ExitError); ok {
+					exit := &exec.ExitError{}
+					if errors.As(err, &exit) {
 						code = exit.ExitCode()
 					} else {
 						t.Fatal(err)
@@ -60,19 +62,20 @@ func TestPreferenceDocumentationCommands(t *testing.T) {
 				if tc.kind == "tex" && stdout.Len() != 0 || tc.kind != "tex" && stderr.Len() != 0 {
 					t.Fatalf("documentation used wrong stream: stdout=%s stderr=%s", &stdout, &stderr)
 				}
-				if tc.kind == "empty" {
+				switch tc.kind {
+				case "empty":
 					if out != "" {
 						t.Fatalf("unknown format produced output: %s", out)
 					}
-				} else if tc.kind == "version" {
+				case "version":
 					if !strings.Contains(out, "version") || strings.Contains(out, "ignore") {
 						t.Fatalf("version precedence lost: %s", out)
 					}
-				} else if tc.kind == "topic" {
+				case "topic":
 					if strings.TrimSpace(out) == "" || strings.Contains(out, "not recognized") {
 						t.Fatalf("last documentation topic did not win: %s", out)
 					}
-				} else {
+				default:
 					if !strings.Contains(out, "ignore") || !strings.Contains(out, "backup") {
 						t.Fatalf("preference documentation omits basic fields: %s", out)
 					}
@@ -99,9 +102,9 @@ func TestLastUIOptionWins(t *testing.T) {
 			base := t.TempDir()
 			a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 			for _, dir := range []string{a, b} {
-				must(t, os.Mkdir(dir, 0700))
+				must(t, os.Mkdir(dir, 0o700))
 			}
-			must(t, os.WriteFile(filepath.Join(a, "f"), []byte("copied"), 0600))
+			must(t, os.WriteFile(filepath.Join(a, "f"), []byte("copied"), 0o600))
 			out, code := runWithEnvironment(t, engine.bin, base, state, []string{a, b, "-batch", "-ui", "graphic", "-ui", "text", "-log=false"}, nil)
 			if code != 0 {
 				t.Fatalf("earlier UI option overrode text: %d %s", code, out)

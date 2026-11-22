@@ -17,7 +17,7 @@ func TestPreferenceFileActionsPreserveOrder(t *testing.T) {
 		"chosen.prf":  "force = wrong-suffix",
 		"second.prf":  "force = final\nmaxthreads = 0x7\nfastcheck = unexpected",
 	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -54,7 +54,7 @@ func TestPreferenceFileErrors(t *testing.T) {
 	} {
 		t.Run(tc.text, func(t *testing.T) {
 			dir := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dir, "fragment"), []byte(tc.text), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "fragment"), []byte(tc.text), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			p, err := Parse([]string{"-source", "fragment"})
@@ -70,10 +70,10 @@ func TestPreferenceFileErrors(t *testing.T) {
 
 func TestOptionalPreferenceFileDoesNotHideReadErrors(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "directory"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "directory"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "fragment"), []byte("source? directory"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "fragment"), []byte("source? directory"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	p, err := Parse([]string{"-source", "fragment"})

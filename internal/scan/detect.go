@@ -380,10 +380,6 @@ func prevKind(e *state.Entry) core.PrevKind {
 	return core.PrevNew
 }
 
-func prevFor(infTyp core.Type, archE *state.Entry) core.PrevKind {
-	return prevKind(archE)
-}
-
 // newContent builds the updateContent for a scanned object, computing
 // fingerprints for files (needed for moves/archive).
 func newContent(root, rel string, inf *Info, opt *Options) (core.Content, error) {

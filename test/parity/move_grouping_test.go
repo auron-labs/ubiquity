@@ -40,14 +40,17 @@ func moveGroupingScenarios() []Scenario {
 		if tc.disabled {
 			f = []string{"-moves-experimental=false", "-confirmbigdel=false"}
 		}
-		step := Step{Name: "candidate eligibility", Flags: f, Ops: []FileOp{{Op: "rename", Path: "old", Data: "new", Side: 1}},
+		step := Step{
+			Name: "candidate eligibility", Flags: f, Ops: []FileOp{{Op: "rename", Path: "old", Data: "new", Side: 1}},
 			Expect: Expect{Code: 0, Items: decisionCount(tc.items)},
-			Checks: []FileCheck{{Side: 2, Path: "old", Kind: "absent"}, {Side: 2, Path: path, Kind: kind, Data: data}}}
+			Checks: []FileCheck{{Side: 2, Path: "old", Kind: "absent"}, {Side: 2, Path: path, Kind: kind, Data: data}},
+		}
 		if tc.items == 2 {
 			step.Expect.Moves = decisionCount(0)
 		}
 		scenarios = append(scenarios, Scenario{Name: tc.name, Init: init, Steps: []Step{
-			{Name: "archive", Flags: f, Expect: Expect{Code: 0}}, step,
+			{Name: "archive", Flags: f, Expect: Expect{Code: 0}},
+			step,
 			{Name: "history after propagation", Flags: f, Expect: Expect{Code: 0, Items: decisionCount(0)}},
 		}})
 	}
@@ -81,8 +84,10 @@ func moveGroupingScenarios() []Scenario {
 		}
 		scenarios = append(scenarios, Scenario{Name: tc.name, Init: []FileOp{{Op: "write", Path: "old", Data: "original"}}, Steps: []Step{
 			{Name: "archive", Flags: flags, Expect: Expect{Code: 0}},
-			{Name: "override applies to retained conflict only", Flags: f, Ops: ops, Expect: Expect{Code: 1, Items: decisionCount(items), Moves: decisionCount(0)},
-				Checks: []FileCheck{{Side: 2, Path: "old", Kind: oldKind, Data: oldData}, {Side: 2, Path: "new", Kind: newKind, Data: newData}}},
+			{
+				Name: "override applies to retained conflict only", Flags: f, Ops: ops, Expect: Expect{Code: 1, Items: decisionCount(items), Moves: decisionCount(0)},
+				Checks: []FileCheck{{Side: 2, Path: "old", Kind: oldKind, Data: oldData}, {Side: 2, Path: "new", Kind: newKind, Data: newData}},
+			},
 			{Name: "reload unresolved history", Flags: f, Expect: Expect{Code: 1, Items: decisionCount(1), Moves: decisionCount(0)}},
 		}})
 	}
@@ -111,10 +116,10 @@ func TestTerminalMoveDiff(t *testing.T) {
 					if side == "right" {
 						moved, otherContent = b, "left changed"
 					}
-					must(t, os.WriteFile(filepath.Join(moved, "f"), []byte("original"), 0644))
+					must(t, os.WriteFile(filepath.Join(moved, "f"), []byte("original"), 0o644))
 					must(t, os.Rename(filepath.Join(moved, "f"), filepath.Join(moved, "g")))
 					diff := filepath.Join(state, "move-diff")
-					must(t, os.WriteFile(diff, []byte("#!/bin/sh\nset -eu\nprintf '%s\\n' \"$@\" > \"$0.args\"\nprintf 'PARITY_MOVE_DIFF\\n'\n"), 0700))
+					must(t, os.WriteFile(diff, []byte("#!/bin/sh\nset -eu\nprintf '%s\\n' \"$@\" > \"$0.args\"\nprintf 'PARITY_MOVE_DIFF\\n'\n"), 0o700))
 					s := newTerminal(t)
 					s.run(engine.bin, state, a, b, "-moves-experimental", "-dumbtty="+dumb, "-diff", diff+" CURRENT1 CURRENT2")
 					s.wait(`\[\]|Proceed with propagating updates`)

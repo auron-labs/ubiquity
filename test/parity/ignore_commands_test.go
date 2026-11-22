@@ -59,7 +59,7 @@ func TestPermanentIgnoreCommands(t *testing.T) {
 					for _, dir := range []string{a, b, state} {
 						must(t, os.MkdirAll(dir, 0o700))
 					}
-					defer os.Chmod(state, 0o700)
+					defer func() { _ = os.Chmod(state, 0o700) }()
 					names := []string{tc.target, "10-next.conf", "d/" + path.Base(tc.target), "d/.hidden.conf", "z-keep"}
 					if tc.name == "previous-items" {
 						names = append(names, "10-b/same")
@@ -115,13 +115,13 @@ func TestPermanentIgnoreCommands(t *testing.T) {
 						must(t, os.Rename(filepath.Join(state, "default"+ext), selectedPath))
 					}
 					if tc.name == "symlink-profile" || tc.name == "hardlink-profile" {
-						real := filepath.Join(state, ".unison.original-profile")
-						must(t, os.Rename(selectedPath, real))
+						realPath := filepath.Join(state, ".unison.original-profile")
+						must(t, os.Rename(selectedPath, realPath))
 						create := os.Link
 						if tc.name == "symlink-profile" {
 							create = os.Symlink
 						}
-						must(t, create(real, selectedPath))
+						must(t, create(realPath, selectedPath))
 					}
 					if tc.name == "readonly-directory" {
 						dir := filepath.Join(state, "read-only")
@@ -130,7 +130,7 @@ func TestPermanentIgnoreCommands(t *testing.T) {
 						to := filepath.Join(state, profile+ext)
 						must(t, os.Rename(selectedPath, to))
 						selectedPath = to
-						defer os.Chmod(dir, 0o700)
+						defer func() { _ = os.Chmod(dir, 0o700) }()
 					}
 					before, err := os.Stat(selectedPath)
 					must(t, err)
@@ -154,7 +154,7 @@ func TestPermanentIgnoreCommands(t *testing.T) {
 					}
 					if tc.name == "readonly-profile" {
 						must(t, os.Chmod(selectedPath, 0o400))
-						defer os.Chmod(selectedPath, 0o600)
+						defer func() { _ = os.Chmod(selectedPath, 0o600) }()
 					}
 					if tc.name == "readonly-directory" {
 						must(t, os.Chmod(filepath.Dir(selectedPath), 0o500))

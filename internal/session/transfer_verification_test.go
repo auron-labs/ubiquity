@@ -2,17 +2,18 @@ package session
 
 import (
 	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/recon"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 	"github.com/aaronflorey/unison-rs/internal/state"
-	"io"
-	"os"
-	"path/filepath"
-	"testing"
-	"time"
 )
 
 func preparePropagation(t *testing.T, ra, rb, st string) (*Settings, *replica.Local, *replica.Local, map[string]*scan.Info, map[string]*scan.Info, *state.Archive, []core.ReconItem) {
@@ -48,17 +49,19 @@ type reviewRestoreReader struct {
 
 func (r reviewRestoreReader) Close() error {
 	err := r.ReadCloser.Close()
-	os.WriteFile(r.path, []byte(r.original), 0600)
+	_ = os.WriteFile(r.path, []byte(r.original), 0o600)
 	return err
 }
+
 func (r *reviewRacingLocal) ReadFile(abs string) (io.ReadCloser, error) {
-	os.WriteFile(abs, []byte("racing source data"), 0600)
+	_ = os.WriteFile(abs, []byte("racing source data"), 0o600)
 	f, e := os.Open(abs)
 	if e != nil {
 		return nil, e
 	}
 	return reviewRestoreReader{f, abs, r.original}, nil
 }
+
 func TestTransferRejectsSourceChangedDuringRead(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "f"), "base")

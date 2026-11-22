@@ -8,8 +8,10 @@ func Moves() []Scenario {
 	seed := []FileOp{{Op: "write", Path: "x", Data: "foo", Side: 1}, {Op: "write", Path: "y", Data: "bar", Side: 1}, {Op: "write", Path: "c/b", Data: "quu", Side: 1}, {Op: "write", Path: "d/a", Data: "barr", Side: 1}}
 	var scenarios []Scenario
 	for _, tc := range []struct{ name, from, to string }{
-		{"file-rename", "x", "z"}, {"directory-rename", "d", "e"},
-		{"file-move", "x", "d/x"}, {"directory-move", "d", "c/d"},
+		{"file-rename", "x", "z"},
+		{"directory-rename", "d", "e"},
+		{"file-move", "x", "d/x"},
+		{"directory-move", "d", "c/d"},
 	} {
 		scenarios = append(scenarios, Scenario{Name: "moves-1-" + tc.name, Steps: []Step{
 			{Name: "seed", Flags: flags, Ops: seed, Expect: Expect{Code: 0}},

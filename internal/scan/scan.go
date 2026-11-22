@@ -6,6 +6,7 @@ package scan
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -107,12 +108,13 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 			return nil, err
 		}
 	}
+	mtime, ctime := statTimes(&st)
 	inf := &Info{ResolvedPath: resolved, PermMask: opt.Perms, Desc: core.Props{
-		Mtime: st.Mtim.Sec*1e9 + st.Mtim.Nsec,
-		Ctime: st.Ctim.Sec*1e9 + st.Ctim.Nsec,
+		Mtime: mtime,
+		Ctime: ctime,
 		// Inode masked to 30 bits as in fileinfo.ml:163
 		// (int31 marshal compatibility).
-		Inode: uint64(st.Ino) & 0x3FFFFFFF,
+		Inode: st.Ino & 0x3FFFFFFF,
 	}}
 	inf.Desc.Perm = uint32(st.Mode) & 0o7777
 	if opt.SyncOwner {
@@ -134,7 +136,7 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 	switch st.Mode & syscall.S_IFMT {
 	case syscall.S_IFREG:
 		inf.Typ = core.File
-		inf.Desc.Size = int64(st.Size)
+		inf.Desc.Size = st.Size
 		inf.Desc.TimeSynced = opt.SyncTimes
 	case syscall.S_IFDIR:
 		inf.Typ = core.Dir
@@ -149,7 +151,7 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 		// Sockets, devices, fifos: Unison raises a transient error
 		// ("not a regular file"); we mark them so detection reports Error.
 		inf.Typ = core.Absent
-		return inf, fmt.Errorf("not a regular file, directory, or symlink")
+		return inf, errors.New("not a regular file, directory, or symlink")
 	}
 	if opt.Xattrs.Enabled && (inf.Typ == core.File || inf.Typ == core.Dir) {
 		encoded, err := xattr.Read(abs, opt.Xattrs)
@@ -283,7 +285,7 @@ func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt 
 	ents, err := os.ReadDir(abs)
 	if err != nil {
 		errs[rel] = err
-		return nil
+		return nil //nolint:nilerr // recorded in errs; walk continues past unreadable dirs
 	}
 	for _, e := range ents {
 		name := e.Name()

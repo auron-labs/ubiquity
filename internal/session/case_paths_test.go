@@ -55,6 +55,7 @@ func TestCaseInsensitiveReplicaNames(t *testing.T) {
 		})
 	}
 }
+
 func TestCaseInsensitiveNameConflictsPreserveBothSides(t *testing.T) {
 	a, b, st := setup(t)
 	writeFile(t, filepath.Join(a, "Foo"), "left")
@@ -69,6 +70,7 @@ func TestCaseInsensitiveNameConflictsPreserveBothSides(t *testing.T) {
 		t.Fatal("duplicate created on B")
 	}
 }
+
 func TestCaseInsensitiveLocalCollisionIsProblem(t *testing.T) {
 	a, b, st := setup(t)
 	writeFile(t, filepath.Join(a, "Foo"), "one")
@@ -81,6 +83,7 @@ func TestCaseInsensitiveLocalCollisionIsProblem(t *testing.T) {
 		t.Fatalf("collision propagated: %v %v", entries, err)
 	}
 }
+
 func TestCaseInsensitiveRequestedDirectory(t *testing.T) {
 	a, b, st := setup(t)
 	writeFile(t, filepath.Join(a, "Dir/f"), "base")

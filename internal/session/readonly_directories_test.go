@@ -9,13 +9,14 @@ import (
 )
 
 func writableTree(root string) {
-	filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+	_ = filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
 		if err == nil && info.IsDir() {
-			os.Chmod(p, 0700)
+			_ = os.Chmod(p, 0o700)
 		}
 		return nil
 	})
 }
+
 func TestReadonlyDirectoriesFinalizeAfterChildren(t *testing.T) {
 	a, b, st := setup(t)
 	defer writableTree(a)
@@ -23,8 +24,12 @@ func TestReadonlyDirectoriesFinalizeAfterChildren(t *testing.T) {
 	writeFile(t, filepath.Join(a, "d/sub/f"), "data")
 	writeFile(t, filepath.Join(a, "keep"), "keep")
 	for _, p := range []string{"d/sub", "d"} {
-		os.Chmod(filepath.Join(a, p), 0555)
-		os.Chtimes(filepath.Join(a, p), time.Unix(1000, 0), time.Unix(1000, 0))
+		if err := os.Chmod(filepath.Join(a, p), 0o555); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(a, p), time.Unix(1000, 0), time.Unix(1000, 0)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	ov := map[string]string{"times": "true"}
 	if code, out := runSync(t, a, b, st, ov); code != 0 {
@@ -35,7 +40,7 @@ func TestReadonlyDirectoriesFinalizeAfterChildren(t *testing.T) {
 	}
 	for _, p := range []string{"d", "d/sub"} {
 		info, err := os.Stat(filepath.Join(b, p))
-		if err != nil || info.Mode().Perm() != 0555 {
+		if err != nil || info.Mode().Perm() != 0o555 {
 			t.Fatalf("final permissions: %v %v", info, err)
 		}
 	}

@@ -15,13 +15,13 @@ func TestNativeSelftest(t *testing.T) {
 		t.Run(lane, func(t *testing.T) {
 			base := t.TempDir()
 			state := filepath.Join(base, "test-state")
-			must(t, os.Mkdir(state, 0700))
+			must(t, os.Mkdir(state, 0o700))
 			a, b := filepath.Join(base, "test-a"), filepath.Join(base, "test-b")
 			args := []string{"-selftest", "-ui", "text", "-batch", "-log=false"}
 			if lane != "automatic-roots" {
 				for _, root := range []string{a, b} {
-					must(t, os.Mkdir(root, 0700))
-					must(t, os.WriteFile(filepath.Join(root, "sentinel"), []byte("cleared by requested tests"), 0600))
+					must(t, os.Mkdir(root, 0o700))
+					must(t, os.WriteFile(filepath.Join(root, "sentinel"), []byte("cleared by requested tests"), 0o600))
 				}
 				uri := b
 				if lane == "ssh" {
@@ -65,28 +65,26 @@ func TestSelftestStartup(t *testing.T) {
 	for _, engine := range []struct{ name, bin, ext string }{{"reference", refBin(t), "prf"}, {"port", goBin(t), "pkl"}} {
 		for _, scenario := range []string{"false-skips-profile", "last-false-syncs", "named-profile-skipped", "false-no-roots", "testserver-priority", "unsafe-roots", "unsafe-backup", "missing-profile", "version-priority"} {
 			t.Run(engine.name+"/"+scenario, func(t *testing.T) {
-				base, err := os.MkdirTemp("/tmp", "unison-guard-")
-				must(t, err)
-				t.Cleanup(func() { os.RemoveAll(base) })
+				base := t.TempDir()
 				state := filepath.Join(base, "state")
 				a, b := filepath.Join(base, "test-a"), filepath.Join(base, "test-b")
 				if scenario == "unsafe-roots" {
 					a, b = filepath.Join(base, "a"), filepath.Join(base, "b")
 				}
 				for _, dir := range []string{a, b, state} {
-					must(t, os.Mkdir(dir, 0700))
+					must(t, os.Mkdir(dir, 0o700))
 				}
-				must(t, os.WriteFile(filepath.Join(a, "payload"), []byte("must survive"), 0600))
-				must(t, os.WriteFile(filepath.Join(b, "sentinel"), []byte("must survive"), 0600))
+				must(t, os.WriteFile(filepath.Join(a, "payload"), []byte("must survive"), 0o600))
+				must(t, os.WriteFile(filepath.Join(b, "sentinel"), []byte("must survive"), 0o600))
 				profile := filepath.Join(state, "default."+engine.ext)
-				must(t, os.WriteFile(profile, []byte("invalid profile: must not load"), 0600))
+				must(t, os.WriteFile(profile, []byte("invalid profile: must not load"), 0o600))
 				args, want := []string{a, b, "-batch", "-ui", "text", "-selftest=false"}, 0
 				syncs := scenario == "false-skips-profile" || scenario == "last-false-syncs" || scenario == "named-profile-skipped"
 				switch scenario {
 				case "last-false-syncs":
 					args = append(args, "-selftest", "-selftest=false")
 				case "named-profile-skipped":
-					must(t, os.WriteFile(filepath.Join(state, "named."+engine.ext), []byte("invalid profile: must not load"), 0600))
+					must(t, os.WriteFile(filepath.Join(state, "named."+engine.ext), []byte("invalid profile: must not load"), 0o600))
 					args = append([]string{"named"}, args...)
 				case "false-no-roots":
 					args, want = []string{"-selftest=false", "-batch"}, 1
@@ -113,7 +111,7 @@ func TestSelftestStartup(t *testing.T) {
 						t.Fatal("startup mode changed original data")
 					}
 				}
-				_, err = os.Stat(filepath.Join(b, "payload"))
+				_, err := os.Stat(filepath.Join(b, "payload"))
 				if (err == nil) != syncs {
 					t.Fatalf("ordinary sync = %v, want %t: %s", err, syncs, out)
 				}

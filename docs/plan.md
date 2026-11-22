@@ -2,9 +2,9 @@
 
 ## Goal and scope
 
-Port Unison’s **CLI, daemon, local synchronization and SSH synchronization** to Go. Preserve its synchronization rules and preference semantics, using **Pkl configuration**, **SQLite state**, and **optional Watchman support**.
+Port Unison's **CLI, daemon, local synchronization and SSH synchronization** to Go. Preserve its synchronization rules and preference semantics, using **Pkl configuration**, **SQLite state**, and **optional Watchman support**.
 
-Use the modernization guide’s incremental rewrite approach: establish existing behaviour, implement one small slice, then demonstrate equivalence before expanding. Do not translate OCaml’s internal structure directly into Go. The relevant methodology is incorporated below; the agent does not need to read the guide separately. ([Modernization guide](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/code-modernization/README.md))
+Use the modernization guide's incremental rewrite approach: establish existing behaviour, implement one small slice, then demonstrate equivalence before expanding. Do not translate OCaml's internal structure directly into Go. The relevant methodology is incorporated below; the agent does not need to read the guide separately. ([Modernization guide](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/code-modernization/README.md))
 
 No GUI, web service, plugin system, legacy archive compatibility or legacy wire-protocol compatibility.
 

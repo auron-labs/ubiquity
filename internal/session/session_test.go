@@ -14,7 +14,7 @@ import (
 
 // runSync executes one batch sync between two local dirs with an
 // isolated state dir.
-func runSync(t *testing.T, ra, rb, st string, extraOv map[string]string, args ...string) (int, string) {
+func runSync(t *testing.T, ra, rb, st string, extraOv map[string]string) (int, string) {
 	t.Helper()
 	ov := prefs.CliOverrides{"batch": {"true"}}
 	for k, v := range extraOv {
@@ -24,9 +24,6 @@ func runSync(t *testing.T, ra, rb, st string, extraOv map[string]string, args ..
 	s, err := Load(ctx, st, []string{ra, rb}, ov)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
-	}
-	for _, a := range args {
-		_ = a
 	}
 	var buf bytes.Buffer
 	code := Run(ctx, s, &buf, &buf)
@@ -39,9 +36,11 @@ func setup(t *testing.T) (ra, rb, st string) {
 	ra = filepath.Join(base, "a")
 	rb = filepath.Join(base, "b")
 	st = filepath.Join(base, "state")
-	os.MkdirAll(ra, 0o755)
-	os.MkdirAll(rb, 0o755)
-	os.MkdirAll(st, 0o755)
+	for _, dir := range []string{ra, rb, st} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return
 }
 
@@ -56,7 +55,9 @@ func readFile(t *testing.T, p string) string {
 
 func writeFile(t *testing.T, p, data string) {
 	t.Helper()
-	os.MkdirAll(filepath.Dir(p), 0o755)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +283,9 @@ func TestDeleteStillRejectsIgnoredDestinationChildren(t *testing.T) {
 func TestSymlink(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "tgt"), "data")
-	os.Symlink("tgt", filepath.Join(ra, "lnk"))
+	if err := os.Symlink("tgt", filepath.Join(ra, "lnk")); err != nil {
+		t.Fatal(err)
+	}
 	code, _ := runSync(t, ra, rb, st, nil)
 	if code != core.ExitPerfect {
 		t.Fatalf("exit %d", code)
@@ -319,7 +322,9 @@ func TestPreferNewer(t *testing.T) {
 	// make rb's version newer
 	writeFile(t, filepath.Join(rb, "f"), "new")
 	past := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
-	os.Chtimes(filepath.Join(ra, "f"), past, past)
+	if err := os.Chtimes(filepath.Join(ra, "f"), past, past); err != nil {
+		t.Fatal(err)
+	}
 	code, _ := runSync(t, ra, rb, st, map[string]string{"prefer": "newer", "times": "true"})
 	if code != core.ExitPerfect {
 		t.Fatalf("exit %d", code)

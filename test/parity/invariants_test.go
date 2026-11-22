@@ -1,8 +1,9 @@
 package parity
 
 import (
-	"github.com/aaronflorey/unison-rs/internal/testcases"
 	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/testcases"
 )
 
 func TestInvariantChecks(t *testing.T) {

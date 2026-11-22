@@ -33,7 +33,7 @@ func mergeCommand(template, path string, inputs, outputs [2]string, archive, new
 	}
 	template = strings.ReplaceAll(template, "CURRENTARCHOPT", optional)
 	if strings.Contains(template, "CURRENTARCH") && archive == "" {
-		return "", fmt.Errorf("no archive found, but the merge command expects CURRENTARCH; enable backupcurrent or use CURRENTARCHOPT")
+		return "", errors.New("no archive found, but the merge command expects CURRENTARCH; enable backupcurrent or use CURRENTARCHOPT")
 	}
 	template = strings.ReplaceAll(template, "CURRENTARCH", optional)
 	for _, token := range []struct{ name, value string }{
@@ -54,9 +54,11 @@ type mergeFile struct {
 	info *scan.Info
 }
 
-type invalidMergeOutputs struct{}
+type invalidMergeOutputsError struct{}
 
-func (*invalidMergeOutputs) Error() string { return "unsupported combination of merge output files" }
+func (*invalidMergeOutputsError) Error() string {
+	return "unsupported combination of merge output files"
+}
 
 func readMergeFile(path string) (mergeFile, error) {
 	local := &replica.Local{}
@@ -95,7 +97,7 @@ func mergeResults(inputs, outputs [2]mergeFile, newArchive mergeFile, before [2]
 		return [2]mergeFile{outputs[0], outputs[0]}, true, nil
 	}
 	if outputs[0].info != nil || outputs[1].info != nil || newArchive.info != nil {
-		return [2]mergeFile{}, false, &invalidMergeOutputs{}
+		return [2]mergeFile{}, false, &invalidMergeOutputsError{}
 	}
 	a, b := inputs[0].info, inputs[1].info
 	if a != nil && b != nil {
@@ -259,7 +261,8 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 	}
 	results, common, err := mergeResults(in, out, newArch, [2]core.Fingerprint{infos[0].Fp, infos[1].Fp}, commandErr == nil)
 	if err != nil {
-		if _, fatal := err.(*invalidMergeOutputs); fatal {
+		var invalidErr *invalidMergeOutputsError
+		if errors.As(err, &invalidErr) {
 			cleanup = false // Upstream's assertion bypasses its transient-error finalizer.
 		}
 		return err
@@ -272,15 +275,15 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 		if !common {
 			copies = copies[:2]
 		}
-		for _, copy := range copies {
-			if copy.from.path == copy.to {
+		for _, cp := range copies {
+			if cp.from.path == cp.to {
 				continue
 			}
-			old, err := readMergeFile(copy.to)
+			old, err := readMergeFile(cp.to)
 			if err != nil {
 				return err
 			}
-			if _, err := prop.CopyFile(local, local, copy.from.path, copy.to, copy.from.info, &options, old.info); err != nil {
+			if _, err := prop.CopyFile(local, local, cp.from.path, cp.to, cp.from.info, &options, old.info); err != nil {
 				return err
 			}
 		}

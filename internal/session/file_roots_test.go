@@ -19,6 +19,7 @@ func TestRegularFileRootsConflict(t *testing.T) {
 		t.Fatal("conflict changed files")
 	}
 }
+
 func TestRegularFileRootsSynchronizeAndTrackDeletion(t *testing.T) {
 	a, b, st := setup(t)
 	a, b = filepath.Join(a, "f"), filepath.Join(b, "f")
