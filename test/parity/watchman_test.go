@@ -15,7 +15,7 @@ func startWatchmanRS(t *testing.T, bin string) {
 	t.Helper()
 	bin, err := filepath.Abs(bin)
 	must(t, err)
-	base, err := os.MkdirTemp("", "unison-wm-")
+	base, err := os.MkdirTemp("", "unison-wm-") //nolint:usetesting // WATCHMAN_SOCK must stay under the unix socket sun_path limit
 	must(t, err)
 	t.Cleanup(func() { os.RemoveAll(base) })
 	socket := filepath.Join(base, "runtime", "sock") // Watchman must create its managed directory.
@@ -33,8 +33,8 @@ func startWatchmanRS(t *testing.T, bin string) {
 	finished := false
 	t.Cleanup(func() {
 		if !finished {
-			cmd.Process.Kill()
-			<-done
+			_ = cmd.Process.Kill()
+			<-done //nolint:errcheck // reap cmd.Wait() after kill
 		}
 		t.Logf("watchman-rs diagnostics:\n%s", output.String())
 	})

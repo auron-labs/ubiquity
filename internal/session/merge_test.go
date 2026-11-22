@@ -154,12 +154,13 @@ func TestMergeRejectsConcurrentEditsAndCancellation(t *testing.T) {
 			command := "printf merged > NEW"
 			wantRight := "right changed differently"
 			ctx := context.Background()
-			if mode == "concurrent" {
+			switch mode {
+			case "concurrent":
 				wantRight = "concurrent edit"
 				command += "; printf 'concurrent edit' > " + mergeQuote(filepath.Join(b, "f"))
-			} else if mode == "reject" {
+			case "reject":
 				s.confirmMerge = func() (bool, error) { return false, nil }
-			} else {
+			default:
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithTimeout(ctx, 100*time.Millisecond)
 				defer cancel()

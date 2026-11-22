@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -169,12 +170,12 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 	}
 	if res.ArchiveRoot == "" {
 		s.Close()
-		return nil, fmt.Errorf("remote server did not supply its canonical archive root")
+		return nil, errors.New("remote server did not supply its canonical archive root")
 	}
 	s.archiveRoot = res.ArchiveRoot
 	if !strings.HasPrefix(res.RootPath, "/") {
 		s.Close()
-		return nil, fmt.Errorf("remote server did not supply an absolute canonical root path")
+		return nil, errors.New("remote server did not supply an absolute canonical root path")
 	}
 	s.root = res.RootPath
 	return s, nil
@@ -198,7 +199,7 @@ func (s *SSH) CentralBackupDirectory(o BackupOptions) (string, error) {
 		return "", err
 	}
 	if !strings.HasPrefix(result.Directory, "/") {
-		return "", fmt.Errorf("remote server did not supply an absolute backup directory")
+		return "", errors.New("remote server did not supply an absolute backup directory")
 	}
 	return result.Directory, nil
 }
@@ -234,7 +235,7 @@ func (s *SSH) recv(id int) (*WireResponse, error) {
 func (s *SSH) transportErr(what string, err error) error {
 	tail := strings.TrimSpace(s.stderr.String())
 	if tail != "" {
-		return fmt.Errorf("ssh %s: %v: %v (remote stderr: %s)", s.canon, what, err, tail)
+		return fmt.Errorf("ssh %s: %v: %w (remote stderr: %s)", s.canon, what, err, tail)
 	}
 	return fmt.Errorf("ssh %s: %v: %w", s.canon, what, err)
 }
@@ -266,9 +267,11 @@ func (s *SSH) rpc(op string, fill func(*WireRequest)) (*WireResult, error) {
 func (s *SSH) Tree(subpaths []string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
 	return s.scanAt(s.root, subpaths, opt)
 }
+
 func (s *SSH) TreeAt(abs string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
 	return s.scanAt(abs, nil, opt)
 }
+
 func (s *SSH) scanAt(root string, subpaths []string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
 	res, err := s.rpc("scan", func(req *WireRequest) {
 		req.Root = root
@@ -455,8 +458,10 @@ func (s *SSH) writeStream(op, dstAbs string, offset int64, resume bool, data io.
 	for {
 		n, rerr := data.Read(buf)
 		if n > 0 {
-			req := &WireRequest{ID: id, Op: op, Dst: dstAbs, Scope: s.canon, Resume: resume, Offset: offset,
-				Data: base64.StdEncoding.EncodeToString(buf[:n]), More: true}
+			req := &WireRequest{
+				ID: id, Op: op, Dst: dstAbs, Scope: s.canon, Resume: resume, Offset: offset,
+				Data: base64.StdEncoding.EncodeToString(buf[:n]), More: true,
+			}
 			if err := s.send(req); err != nil {
 				return "", err
 			}
@@ -565,8 +570,8 @@ func (s *SSH) killLocked() {
 	}
 	s.closed = true
 	s.stdin.Close()
-	s.cmd.Process.Kill()
-	go s.cmd.Wait()
+	_ = s.cmd.Process.Kill()
+	go func() { _ = s.cmd.Wait() }()
 }
 
 // Close shuts down the remote server (stdin EOF ends it) and reaps
@@ -589,8 +594,8 @@ func (s *SSH) Close() error {
 	case err := <-done:
 		return err
 	case <-time.After(5 * time.Second):
-		s.cmd.Process.Kill()
-		<-done
+		_ = s.cmd.Process.Kill()
+		<-done //nolint:errcheck // reap cmd.Wait(); the kill error is reported below
 		return fmt.Errorf("ssh %s: server did not exit; killed", s.canon)
 	}
 }

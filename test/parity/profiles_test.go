@@ -80,7 +80,7 @@ func TestProfileSelection(t *testing.T) {
 					must(t, os.WriteFile(filepath.Join(state, "broken.pkl"), []byte("not pkl (\n"), 0o600))
 				}
 				if mode == "too-many" {
-					for i := 0; i < 10; i++ {
+					for i := range 10 {
 						writeProfile(fmt.Sprintf("extra%02d", i), "")
 					}
 					writeProfile("default", "")

@@ -12,7 +12,7 @@ func TestAttributeSelectionAndBinaryRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dst")
 	for _, p := range []string{src, dst} {
-		if err := os.WriteFile(p, nil, 0600); err != nil {
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

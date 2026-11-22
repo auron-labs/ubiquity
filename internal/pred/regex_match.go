@@ -19,8 +19,10 @@ type regexExpr struct {
 	min, max int
 }
 
-var regexEmpty = &regexExpr{kind: '|', id: 0}
-var regexEpsilon = &regexExpr{kind: 's', id: 1}
+var (
+	regexEmpty   = &regexExpr{kind: '|', id: 0}
+	regexEpsilon = &regexExpr{kind: 's', id: 1}
+)
 
 type regexKey struct {
 	kind     byte
@@ -34,19 +36,19 @@ type regexArena struct {
 	sets  map[[256]bool]*regexExpr
 }
 
-func (a *regexArena) node(kind byte, parts []*regexExpr, min, max int) *regexExpr {
+func (a *regexArena) node(kind byte, parts []*regexExpr, lo, hi int) *regexExpr {
 	var b strings.Builder
 	for _, p := range parts {
 		fmt.Fprintf(&b, "%d,", p.id)
 	}
-	key := regexKey{kind, min, max, b.String()}
+	key := regexKey{kind, lo, hi, b.String()}
 	if a.nodes == nil {
 		a.nodes = make(map[regexKey]*regexExpr)
 	}
 	if e := a.nodes[key]; e != nil {
 		return e
 	}
-	e := &regexExpr{kind: kind, id: a.next, parts: parts, min: min, max: max}
+	e := &regexExpr{kind: kind, id: a.next, parts: parts, min: lo, max: hi}
 	a.next++
 	a.nodes[key] = e
 	return e
@@ -111,20 +113,20 @@ func (a *regexArena) alternative(parts ...*regexExpr) *regexExpr {
 	return a.node('|', unique, 0, 0)
 }
 
-func (a *regexArena) repeat(e *regexExpr, min, max int) *regexExpr {
-	if e == regexEmpty && min > 0 {
+func (a *regexArena) repeat(e *regexExpr, lo, hi int) *regexExpr {
+	if e == regexEmpty && lo > 0 {
 		return regexEmpty
 	}
-	if e == regexEmpty || e == regexEpsilon || max == 0 {
+	if e == regexEmpty || e == regexEpsilon || hi == 0 {
 		return regexEpsilon
 	}
-	if min == 0 && max == 1 {
+	if lo == 0 && hi == 1 {
 		return a.alternative(regexEpsilon, e)
 	}
-	if min == 1 && max == 1 {
+	if lo == 1 && hi == 1 {
 		return e
 	}
-	return a.node('r', []*regexExpr{e}, min, max)
+	return a.node('r', []*regexExpr{e}, lo, hi)
 }
 
 type regexProgram struct {
@@ -259,7 +261,7 @@ func (p *regexProgram) delta(e *regexExpr, c int, bol bool) *regexExpr {
 			remaining := append([]*regexExpr{p.delta(child, c, bol)}, e.parts[i+1:]...)
 			parts = append(parts, p.arena.sequence(remaining...))
 			eps := p.nullable(child, bol)
-			if eps != -1 && !(eps&2 == 2 && c == '\n') {
+			if eps != -1 && (eps&2 != 2 || c != '\n') {
 				break
 			}
 		}
@@ -267,14 +269,14 @@ func (p *regexProgram) delta(e *regexExpr, c int, bol bool) *regexExpr {
 	case 'r':
 		remaining := e
 		if e.min != 0 || e.max != -1 {
-			min, max := e.min, e.max
-			if min > 0 {
-				min--
+			lo, hi := e.min, e.max
+			if lo > 0 {
+				lo--
 			}
-			if max > 0 {
-				max--
+			if hi > 0 {
+				hi--
 			}
-			remaining = p.arena.repeat(e.parts[0], min, max)
+			remaining = p.arena.repeat(e.parts[0], lo, hi)
 		}
 		d = p.arena.sequence(p.delta(e.parts[0], c, bol), remaining)
 	}

@@ -23,6 +23,7 @@ func (r *measuredRemote) ReadFile(abs string) (io.ReadCloser, error) {
 	r.reads++
 	return r.Local.ReadFile(abs)
 }
+
 func (r *measuredRemote) ReadFileAt(abs string, offset int64) (io.ReadCloser, error) {
 	r.offset = offset
 	return r.Local.ReadFileAt(abs, offset)
@@ -70,15 +71,16 @@ func TestBuiltinResumeVerifiesPrefix(t *testing.T) {
 			if err != nil || string(got) != contents {
 				t.Fatalf("final file corrupt: %v", err)
 			}
-			if mode == "valid" {
+			switch {
+			case mode == "valid":
 				if src.reads != 0 || src.offset != int64(len(prefix)) || !strings.Contains(output.String(), "bytes previously transferred") {
 					t.Fatalf("verified prefix retransferred: reads=%d offset=%d log=%s", src.reads, src.offset, &output)
 				}
-			} else if mode == "complete" {
+			case mode == "complete":
 				if src.reads != 0 || src.offset != 0 {
 					t.Fatal("complete verified transfer retransferred")
 				}
-			} else if src.reads != 1 || src.offset != 0 || output.Len() != 0 {
+			case src.reads != 1 || src.offset != 0 || output.Len() != 0:
 				t.Fatalf("invalid prefix reused: reads=%d offset=%d log=%s", src.reads, src.offset, &output)
 			}
 			entries, err := os.ReadDir(filepath.Dir(final))

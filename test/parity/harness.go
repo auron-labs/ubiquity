@@ -8,8 +8,9 @@ package parity
 
 import (
 	"context"
+	"encoding/hex"
+	"errors"
 	"fmt"
-	"github.com/aaronflorey/unison-rs/internal/testcases"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/aaronflorey/unison-rs/internal/testcases"
 
 	"golang.org/x/sys/unix"
 )
@@ -269,8 +272,10 @@ func snapshot(t *testing.T, root string, mtimes map[string]bool) map[string]stri
 // run (or empty when that replica is unchanged — the column is left
 // blank). The right status is a fixed-width column, separated from
 // the path by at least two spaces in both text UIs.
-var decisionRe = regexp.MustCompile(`^[ \t]*(?:\S+[ \t]+)*?(<[-=M?]+>?|[-=M?]+>)[ \t]+?(?:\S+(?: \S+)*?)?[ \t]{2,}(.+?)\s*$`)
-var ansiRe = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
+var (
+	decisionRe = regexp.MustCompile(`^[ \t]*(?:\S+[ \t]+)*?(<[-=M?]+>?|[-=M?]+>)[ \t]+?(?:\S+(?: \S+)*?)?[ \t]{2,}(.+?)\s*$`)
+	ansiRe     = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
+)
 
 func decisionLines(out string) []string {
 	var res []string
@@ -359,7 +364,8 @@ func runCLI(t *testing.T, bin, st string, args []string, input ...string) (strin
 		t.Fatalf("run %s timed out: %v\n%s", bin, ctx.Err(), sb.String())
 	}
 	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
+	ee := &exec.ExitError{}
+	if errors.As(err, &ee) {
 		code = ee.ExitCode()
 	} else if err != nil {
 		t.Fatalf("run %s: %v", bin, err)
@@ -386,8 +392,8 @@ func replicaTempDir(t *testing.T) string {
 				if err != nil {
 					return err
 				}
-				if info.Mode().Perm()&0700 != 0700 {
-					return os.Chmod(path, info.Mode().Perm()|0700)
+				if info.Mode().Perm()&0o700 != 0o700 {
+					return os.Chmod(path, info.Mode().Perm()|0o700)
 				}
 			}
 			return nil
@@ -545,7 +551,7 @@ func compareXattrs(t *testing.T, paths []string, ra1, rb1, ra2, rb2 string) {
 				value := make([]byte, size)
 				size, err = unix.Getxattr(p, name, value)
 				must(t, err)
-				attrs[rel+":"+name] = fmt.Sprintf("%x", value[:size])
+				attrs[rel+":"+name] = hex.EncodeToString(value[:size])
 			}
 		}
 		return attrs

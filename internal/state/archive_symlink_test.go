@@ -8,13 +8,13 @@ import (
 
 func TestArchiveSymlinkUsesSameWAL(t *testing.T) {
 	dir := t.TempDir()
-	real, alias := filepath.Join(dir, "original.db"), filepath.Join(dir, "identity.db")
-	a, err := Open(real)
+	realPath, alias := filepath.Join(dir, "original.db"), filepath.Join(dir, "identity.db")
+	a, err := Open(realPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	if err := os.Symlink(filepath.Base(real), alias); err != nil {
+	if err := os.Symlink(filepath.Base(realPath), alias); err != nil {
 		t.Fatal(err)
 	}
 	b, err := Open(alias)
@@ -34,7 +34,7 @@ func TestArchiveSymlinkUsesSameWAL(t *testing.T) {
 	if value, err := a.Meta("symlink-test"); err != nil || value != "second" {
 		t.Fatalf("original read=%q %v", value, err)
 	}
-	if _, err := os.Stat(real + "-wal"); err != nil {
+	if _, err := os.Stat(realPath + "-wal"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(alias + "-wal"); !os.IsNotExist(err) {

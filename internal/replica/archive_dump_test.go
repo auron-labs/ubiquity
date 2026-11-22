@@ -19,7 +19,7 @@ func TestLocalArchiveDumpIsPrivateAndAtomic(t *testing.T) {
 	dir := t.TempDir()
 	name := "ar" + strings.Repeat("a", 32) + ".unison.dump"
 	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, []byte("old complete dump"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("old complete dump"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	local := &Local{RootPath: t.TempDir()}
@@ -30,7 +30,7 @@ func TestLocalArchiveDumpIsPrivateAndAtomic(t *testing.T) {
 		t.Fatalf("failed export replaced the old dump: %q %v", data, err)
 	}
 	victim := filepath.Join(dir, "victim")
-	if err := os.WriteFile(victim, []byte("valuable"), 0644); err != nil {
+	if err := os.WriteFile(victim, []byte("valuable"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(path); err != nil {
@@ -46,7 +46,7 @@ func TestLocalArchiveDumpIsPrivateAndAtomic(t *testing.T) {
 		t.Fatalf("export followed the dump symlink: %q %v", data, err)
 	}
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
 		t.Fatalf("dump is not a private regular file: %v %v", info, err)
 	}
 	entries, err := os.ReadDir(dir)
@@ -75,7 +75,7 @@ func TestArchiveDumpHonorsReadOnlyDestination(t *testing.T) {
 	dir := t.TempDir()
 	name := "ar" + strings.Repeat("e", 32) + ".unison.dump"
 	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, []byte("protected"), 0444); err != nil {
+	if err := os.WriteFile(path, []byte("protected"), 0o444); err != nil {
 		t.Fatal(err)
 	}
 	if err := (&Local{}).DumpArchive(dir, name, strings.NewReader("replacement")); !os.IsPermission(err) {

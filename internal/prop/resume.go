@@ -2,6 +2,7 @@ package prop
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -86,7 +87,7 @@ func copyResumable(src, dst replica.Target, srcAbs, dstAbs string, source, expec
 		}
 		args := strings.Fields(program) // upstream splits only unquoted whitespace
 		if len(args) == 0 {
-			return tmp, fmt.Errorf("empty external copy program")
+			return tmp, errors.New("empty external copy program")
 		}
 		from, err := copySpec(src, srcAbs)
 		if err != nil {
@@ -117,7 +118,7 @@ func copyResumable(src, dst replica.Target, srcAbs, dstAbs string, source, expec
 			return tmp, err
 		}
 		if got.Typ != core.File || got.Desc.Size != source.Desc.Size {
-			return tmp, fmt.Errorf("external copy program left an incomplete file: %v", runErr)
+			return tmp, fmt.Errorf("external copy program left an incomplete file: %w", runErr)
 		}
 		return tmp, nil
 	}

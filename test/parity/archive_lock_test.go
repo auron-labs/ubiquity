@@ -1,10 +1,10 @@
 package parity
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -20,7 +20,7 @@ func TestArchiveLockLifecycle(t *testing.T) {
 				base := t.TempDir()
 				a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 				for _, dir := range []string{a, b, state} {
-					must(t, os.Mkdir(dir, 0700))
+					must(t, os.Mkdir(dir, 0o700))
 				}
 				run := func(want int, flags ...string) string {
 					t.Helper()
@@ -40,7 +40,7 @@ func TestArchiveLockLifecycle(t *testing.T) {
 					}
 					return out
 				}
-				must(t, os.WriteFile(filepath.Join(a, "f"), []byte("original"), 0644))
+				must(t, os.WriteFile(filepath.Join(a, "f"), []byte("original"), 0o644))
 				seed := run(0, "-showarchive")
 				var lock string
 				if engine.name == "reference" {
@@ -60,8 +60,8 @@ func TestArchiveLockLifecycle(t *testing.T) {
 					}
 					lock = paths[0] + ".lock"
 				}
-				must(t, os.WriteFile(lock, nil, 0600))
-				must(t, os.WriteFile(filepath.Join(a, "f"), []byte("replacement"), 0644))
+				must(t, os.WriteFile(lock, nil, 0o600))
+				must(t, os.WriteFile(filepath.Join(a, "f"), []byte("replacement"), 0o644))
 				run(3)
 				run(3, "-ignorelocks=true", "-ignorelocks=false")
 				run(0, "-testserver")
@@ -90,11 +90,11 @@ func TestArchiveLockLifecycle(t *testing.T) {
 
 func TestNativeArchiveLockLegacyAlias(t *testing.T) {
 	for _, remote := range []bool{false, true} {
-		t.Run(fmt.Sprint(remote), func(t *testing.T) {
+		t.Run(strconv.FormatBool(remote), func(t *testing.T) {
 			base := t.TempDir()
 			a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 			for _, dir := range []string{a, b, state} {
-				must(t, os.Mkdir(dir, 0700))
+				must(t, os.Mkdir(dir, 0o700))
 			}
 			run := func(want int, flags ...string) {
 				t.Helper()
@@ -109,7 +109,7 @@ func TestNativeArchiveLockLegacyAlias(t *testing.T) {
 					t.Fatalf("exit %d want %d: %s", code, want, out)
 				}
 			}
-			must(t, os.WriteFile(filepath.Join(a, "f"), []byte("original"), 0644))
+			must(t, os.WriteFile(filepath.Join(a, "f"), []byte("original"), 0o644))
 			run(0)
 			paths, err := filepath.Glob(filepath.Join(state, "db", "ar*.db"))
 			must(t, err)
@@ -124,8 +124,8 @@ func TestNativeArchiveLockLegacyAlias(t *testing.T) {
 				}
 			}
 			must(t, os.Symlink(filepath.Base(legacy), canonical))
-			must(t, os.WriteFile(legacy+".lock", nil, 0600))
-			must(t, os.WriteFile(filepath.Join(a, "f"), []byte("replacement"), 0644))
+			must(t, os.WriteFile(legacy+".lock", nil, 0o600))
+			must(t, os.WriteFile(filepath.Join(a, "f"), []byte("replacement"), 0o644))
 			run(3)
 			data, err := os.ReadFile(filepath.Join(b, "f"))
 			must(t, err)

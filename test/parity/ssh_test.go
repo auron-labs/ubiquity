@@ -2,6 +2,7 @@ package parity
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -130,7 +131,8 @@ func runOneSSH(t *testing.T, bin, ra, remoteURI, st, serverCmd string, flags []s
 		t.Fatalf("run %s timed out: %v\n%s", bin, ctx.Err(), sb.String())
 	}
 	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
+	ee := &exec.ExitError{}
+	if errors.As(err, &ee) {
 		code = ee.ExitCode()
 	} else if err != nil {
 		t.Fatalf("run %s: %v", bin, err)

@@ -12,7 +12,7 @@ func TestWriteTempRejectsPredictableSymlinkAndKeepsConcurrentCopies(t *testing.T
 	root := t.TempDir()
 	dst := filepath.Join(root, "f")
 	outside := filepath.Join(t.TempDir(), "valuable")
-	if err := os.WriteFile(outside, []byte("preserve"), 0600); err != nil {
+	if err := os.WriteFile(outside, []byte("preserve"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	old := filepath.Join(root, fmt.Sprintf(".unison.f%sunison.tmp", TempInfix(root)))

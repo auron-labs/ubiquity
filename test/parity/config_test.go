@@ -107,7 +107,7 @@ var profileConfigInputs = map[string]ProfileFixture{
 func TestConfigInventory(t *testing.T) {
 	typ := reflect.TypeOf(prefs.Profile{})
 	want := map[string]bool{}
-	for i := 0; i < typ.NumField(); i++ {
+	for i := range typ.NumField() {
 		name := typ.Field(i).Tag.Get("pkl")
 		want[name] = true
 		if len(configInputs[name]) == 0 && len(portConfigInputs[name]) == 0 && profileConfigInputs[name].Port == "" {
@@ -154,7 +154,7 @@ func TestConfigInventory(t *testing.T) {
 		}
 		before := reflect.ValueOf(prefs.DefaultProfile())
 		after := reflect.ValueOf(prof)
-		for i := 0; i < typ.NumField(); i++ {
+		for i := range typ.NumField() {
 			if typ.Field(i).Tag.Get("pkl") == name && reflect.DeepEqual(before.Field(i).Interface(), after.Field(i).Interface()) {
 				t.Errorf("%s did not override its default", name)
 			}

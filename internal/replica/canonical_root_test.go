@@ -10,7 +10,7 @@ import (
 func TestCanonicalRootPreservesPhysicalTraversal(t *testing.T) {
 	base := t.TempDir()
 	inside := filepath.Join(base, "else", "inside")
-	if err := os.MkdirAll(inside, 0700); err != nil {
+	if err := os.MkdirAll(inside, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink("else/inside", filepath.Join(base, "link")); err != nil {
@@ -33,7 +33,7 @@ func TestCanonicalRootPreservesPhysicalTraversal(t *testing.T) {
 		t.Fatal("missing intermediate parent was accepted")
 	}
 	file := filepath.Join(inside, "file")
-	if err := os.WriteFile(file, []byte("f"), 0600); err != nil {
+	if err := os.WriteFile(file, []byte("f"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(base, "file-link")
@@ -51,10 +51,10 @@ func TestCanonicalRootRequiresAccessibleParent(t *testing.T) {
 	}
 	base := t.TempDir()
 	denied := filepath.Join(base, "denied")
-	if err := os.Mkdir(denied, 0000); err != nil {
+	if err := os.Mkdir(denied, 0o000); err != nil {
 		t.Fatal(err)
 	}
-	defer os.Chmod(denied, 0700)
+	defer func() { _ = os.Chmod(denied, 0o700) }()
 	if got, err := CanonicalRootPath(denied); err != nil || got != denied {
 		t.Fatalf("reference parent fallback for inaccessible root lost: %q %v", got, err)
 	}

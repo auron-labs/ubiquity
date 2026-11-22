@@ -3,6 +3,7 @@ package parity
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,7 +46,8 @@ func TestHelpCommandOrdering(t *testing.T) {
 				cmd.Stdout, cmd.Stderr = &stdout, &stderr
 				code := 0
 				if err := cmd.Run(); err != nil {
-					if exit, ok := err.(*exec.ExitError); ok {
+					exit := &exec.ExitError{}
+					if errors.As(err, &exit) {
 						code = exit.ExitCode()
 					} else {
 						t.Fatal(err)

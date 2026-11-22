@@ -27,7 +27,7 @@ func TestCopyRejectsConcurrentXattrChanges(t *testing.T) {
 			src := &replica.Local{RootPath: t.TempDir()}
 			dst := &replica.Local{RootPath: t.TempDir()}
 			for target, data := range map[*replica.Local]string{src: "new content", dst: "old content"} {
-				if err := os.WriteFile(target.Abs("f"), []byte(data), 0600); err != nil {
+				if err := os.WriteFile(target.Abs("f"), []byte(data), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				if err := unix.Setxattr(target.Abs("f"), "user.keep", []byte("old attribute"), 0); err != nil {

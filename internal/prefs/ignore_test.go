@@ -32,8 +32,8 @@ func TestInteractiveIgnorePreservesProfileSourceAndLinks(t *testing.T) {
 			}
 			example := "local example = \"\"\"\n" + ignoreBegin + ignoreEnd + "\"\"\"\n"
 			original := "amends \"" + schema + "\"\n" + example + "local interpolation = \"example: \\(#\"literal }\"#)\"\nlocal initial = \"Path keep\"\nignore = new Listing { initial }\n"
-			real := filepath.Join(dir, "original.pkl")
-			if err := os.WriteFile(real, []byte(original), 0o640); err != nil {
+			profile := filepath.Join(dir, "original.pkl")
+			if err := os.WriteFile(profile, []byte(original), 0o640); err != nil {
 				t.Fatal(err)
 			}
 			name := "original"
@@ -43,11 +43,11 @@ func TestInteractiveIgnorePreservesProfileSourceAndLinks(t *testing.T) {
 				if link == "symlink" {
 					create = os.Symlink
 				}
-				if err := create(real, filepath.Join(dir, name+".pkl")); err != nil {
+				if err := create(profile, filepath.Join(dir, name+".pkl")); err != nil {
 					t.Fatal(err)
 				}
 			}
-			before, err := os.Stat(real)
+			before, err := os.Stat(profile)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -57,7 +57,7 @@ func TestInteractiveIgnorePreservesProfileSourceAndLinks(t *testing.T) {
 					t.Fatal(err)
 				}
 				if i == 0 {
-					f, err := os.OpenFile(real, os.O_WRONLY|os.O_APPEND, 0)
+					f, err := os.OpenFile(profile, os.O_WRONLY|os.O_APPEND, 0)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -70,14 +70,14 @@ func TestInteractiveIgnorePreservesProfileSourceAndLinks(t *testing.T) {
 					}
 				}
 			}
-			data, err := os.ReadFile(real)
+			data, err := os.ReadFile(profile)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if !strings.HasPrefix(string(data), original) || !strings.HasSuffix(string(data), "// preserved suffix\nlocal suffix = \"still here\"\n") {
 				t.Fatalf("profile source altered: %s", data)
 			}
-			after, err := os.Stat(real)
+			after, err := os.Stat(profile)
 			if err != nil || !os.SameFile(before, after) || after.Mode().Perm() != 0o640 {
 				t.Fatalf("profile identity/mode changed: %v", err)
 			}

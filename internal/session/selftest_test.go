@@ -56,7 +56,7 @@ func TestSelfTestDetectsIncorrectExpectedContents(t *testing.T) {
 func TestSelfTestEditsPreserveInodesAndPermissions(t *testing.T) {
 	a := t.TempDir()
 	path := filepath.Join(a, "file")
-	if err := os.WriteFile(path, []byte("old"), 0640); err != nil {
+	if err := os.WriteFile(path, []byte("old"), 0o640); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.Stat(path)

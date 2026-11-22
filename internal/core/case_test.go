@@ -4,9 +4,13 @@ import "testing"
 
 func TestPinnedUnicodeNormalization(t *testing.T) {
 	for _, tc := range []struct{ input, want string }{
-		{"Ä", "a\u0308"}, {"É", "e\u0301"}, {"Straße", "straße"},
-		{"A\u0301\u0327", "a\u0327\u0301"}, {"각", "\u1100\u1161\u11a8"},
-		{"\U00010400", "\U00010400"}, {"\xffA", "\xffa"},
+		{"Ä", "a\u0308"},
+		{"É", "e\u0301"},
+		{"Straße", "straße"},
+		{"A\u0301\u0327", "a\u0327\u0301"},
+		{"각", "\u1100\u1161\u11a8"},
+		{"\U00010400", "\U00010400"},
+		{"\xffA", "\xffa"},
 	} {
 		if got := FoldCase(tc.input, false); got != tc.want {
 			t.Errorf("fold %q = %q, want %q", tc.input, got, tc.want)
@@ -25,8 +29,10 @@ func TestPinnedUnicodeNormalization(t *testing.T) {
 
 func TestPinnedFilenameComposition(t *testing.T) {
 	for _, tc := range []struct{ input, want string }{
-		{"e\u0301.txt", "é.txt"}, {"\u1100\u1161\u11a8", "각"},
-		{"\u0301e\u0301", "\u0301e\u0301"}, {"\xffe\u0301", "\xffe\u0301"},
+		{"e\u0301.txt", "é.txt"},
+		{"\u1100\u1161\u11a8", "각"},
+		{"\u0301e\u0301", "\u0301e\u0301"},
+		{"\xffe\u0301", "\xffe\u0301"},
 	} {
 		if got := ComposeFilename(tc.input); got != tc.want {
 			t.Errorf("compose %q = %q, want %q", tc.input, got, tc.want)

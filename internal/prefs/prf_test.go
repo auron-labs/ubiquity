@@ -19,10 +19,10 @@ func TestConvertPRFRoundTrip(t *testing.T) {
 	data := "root = one\ninclude shared\nlabel = " + label + "\nmaxthreads = 0xA\n" +
 		"fastcheck = auto\nbatch = true\nfat = true\nignore = Name second\n" +
 		"moves-experimental = true\nmirror = Name backup\nxattrignore = Name user.test\n"
-	if err := os.WriteFile(source, []byte(data), 0600); err != nil {
+	if err := os.WriteFile(source, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "shared.prf"), []byte("root = two\nlabel = previous\nignore = Name first\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "shared.prf"), []byte("root = two\nlabel = previous\nignore = Name first\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := ConvertPRF(ctx, source, output); err != nil {
@@ -72,7 +72,7 @@ func TestAddIgnoreToPRF(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	input := filepath.Join(dir, "default.prf")
-	if err := os.WriteFile(input, []byte("# preserved\nignore = Name first"), 0600); err != nil {
+	if err := os.WriteFile(input, []byte("# preserved\nignore = Name first"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	target, err := AddIgnore(ctx, dir, "default", "", "Name next")

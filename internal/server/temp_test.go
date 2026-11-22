@@ -6,11 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/aaronflorey/unison-rs/internal/replica"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/replica"
 )
 
 func TestServerProtocolVersion(t *testing.T) {
@@ -41,7 +42,9 @@ func TestServerWriteTempsAreExclusive(t *testing.T) {
 	var input, output bytes.Buffer
 	enc := json.NewEncoder(&input)
 	for id, data := range []string{"b25l", "dHdv"} {
-		enc.Encode(replica.WireRequest{ID: id + 1, Op: "writeTemp", Dst: dst, Scope: root, Data: data})
+		if err := enc.Encode(replica.WireRequest{ID: id + 1, Op: "writeTemp", Dst: dst, Scope: root, Data: data}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if code := Run(&input, &output, &output); code != 0 {
 		t.Fatalf("server exit %d: %s", code, &output)

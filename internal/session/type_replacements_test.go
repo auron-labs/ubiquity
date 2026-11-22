@@ -3,11 +3,12 @@ package session
 import (
 	"context"
 	"errors"
-	"github.com/aaronflorey/unison-rs/internal/replica"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/replica"
 )
 
 func createKind(t *testing.T, root, kind string) {
@@ -24,6 +25,7 @@ func createKind(t *testing.T, root, kind string) {
 		}
 	}
 }
+
 func TestTypeReplacementsPropagateAndRemainStable(t *testing.T) {
 	for _, from := range []string{"file", "dir", "link"} {
 		for _, to := range []string{"file", "dir", "link"} {
@@ -69,6 +71,7 @@ type failStagedCopy struct{ *replica.Local }
 func (t *failStagedCopy) ReadFile(string) (io.ReadCloser, error) {
 	return nil, errors.New("injected transfer failure")
 }
+
 func TestFailedDirectoryReplacementPreservesOldDestination(t *testing.T) {
 	a, b, st := setup(t)
 	writeFile(t, filepath.Join(a, "item"), "original file")

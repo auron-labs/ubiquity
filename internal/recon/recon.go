@@ -134,11 +134,11 @@ func unchangedSideContent(ui *core.UpdateItem) core.ReplicaContent {
 	return core.ReplicaContent{Typ: oldType(ui), Status: core.Unchanged, Desc: ui.PrevDesc}
 }
 
-func different(path, reason string, ui1, ui2 *core.UpdateItem, conflict bool) core.ReconItem {
+func different(path, reason string, ui1, ui2 *core.UpdateItem) core.ReconItem {
 	return core.ReconItem{
 		Path:             path,
-		Rc1:              replicaContent(ui1, conflict),
-		Rc2:              replicaContent(ui2, conflict),
+		Rc1:              replicaContent(ui1, true),
+		Rc2:              replicaContent(ui2, true),
 		Direction:        core.Conflict,
 		DefaultDirection: core.Conflict,
 		Reason:           reason,
@@ -151,11 +151,15 @@ func oneSided(path string, ui *core.UpdateItem, dir core.Direction) core.ReconIt
 	rcUpd := replicaContent(ui, false)
 	rcNot := unchangedSideContent(ui)
 	if dir == core.Replica1ToReplica2 {
-		return core.ReconItem{Path: path, Rc1: rcUpd, Rc2: rcNot,
-			Direction: dir, DefaultDirection: dir}
+		return core.ReconItem{
+			Path: path, Rc1: rcUpd, Rc2: rcNot,
+			Direction: dir, DefaultDirection: dir,
+		}
 	}
-	return core.ReconItem{Path: path, Rc1: rcNot, Rc2: rcUpd,
-		Direction: dir, DefaultDirection: dir}
+	return core.ReconItem{
+		Path: path, Rc1: rcNot, Rc2: rcUpd,
+		Direction: dir, DefaultDirection: dir,
+	}
 }
 
 // Reconcile pairs the two update maps into recon items.
@@ -255,7 +259,7 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 		}
 		if c1.Typ == core.Dir && c2.Typ == core.Dir {
 			if opt.Atomic != nil && opt.Atomic.Test(p) {
-				it := different(p, "atomic directory", ui1, ui2, true)
+				it := different(p, "atomic directory", ui1, ui2)
 				out.Items = append(out.Items, it)
 				cover(p)
 				continue
@@ -278,9 +282,11 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 				dir = core.Conflict
 				reason = "properties changed on both sides"
 			}
-			it := core.ReconItem{Path: p,
-				Rc1: replicaContent(ui1, true), Rc2: replicaContent(ui2, true),
-				Direction: dir, DefaultDirection: dir, Reason: reason}
+			it := core.ReconItem{
+				Path: p,
+				Rc1:  replicaContent(ui1, true), Rc2: replicaContent(ui2, true),
+				Direction: dir, DefaultDirection: dir, Reason: reason,
+			}
 			out.Items = append(out.Items, it)
 			continue // children still handled individually
 		}
@@ -293,31 +299,33 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 				if opt.PS.Similar(c1.Desc, c2.Desc) {
 					out.Equal = append(out.Equal, p)
 				} else {
-					out.Items = append(out.Items, different(p, "properties changed on both sides", ui1, ui2, true))
+					out.Items = append(out.Items, different(p, "properties changed on both sides", ui1, ui2))
 				}
 			case c1.Change == core.ContentsSame && c2.Change == core.ContentsSame:
 				if opt.PS.Similar(c1.Desc, c2.Desc) {
 					out.Equal = append(out.Equal, p)
 				} else {
-					out.Items = append(out.Items, different(p, "properties changed on both sides", ui1, ui2, true))
+					out.Items = append(out.Items, different(p, "properties changed on both sides", ui1, ui2))
 				}
 			case c1.Change == core.ContentsUpdated && c2.Change == core.ContentsUpdated &&
 				opt.Merge != nil && opt.Merge.Test(p):
-				it := core.ReconItem{Path: p,
-					Rc1: replicaContent(ui1, true), Rc2: replicaContent(ui2, true),
-					Direction: core.MergeDir, DefaultDirection: core.MergeDir}
+				it := core.ReconItem{
+					Path: p,
+					Rc1:  replicaContent(ui1, true), Rc2: replicaContent(ui2, true),
+					Direction: core.MergeDir, DefaultDirection: core.MergeDir,
+				}
 				out.Items = append(out.Items, it)
 			default:
-				out.Items = append(out.Items, different(p, "contents changed on both sides", ui1, ui2, true))
+				out.Items = append(out.Items, different(p, "contents changed on both sides", ui1, ui2))
 			}
 		case c1.Typ == core.Symlink && c2.Typ == core.Symlink:
 			if c1.LinkText == c2.LinkText {
 				out.Equal = append(out.Equal, p)
 			} else {
-				out.Items = append(out.Items, different(p, "symbolic links changed on both sides", ui1, ui2, true))
+				out.Items = append(out.Items, different(p, "symbolic links changed on both sides", ui1, ui2))
 			}
 		default:
-			out.Items = append(out.Items, different(p, "conflicting updates", ui1, ui2, true))
+			out.Items = append(out.Items, different(p, "conflicting updates", ui1, ui2))
 		}
 		cover(p)
 	}
@@ -376,10 +384,8 @@ func applyOverrides(items []core.ReconItem, opt *Options) error {
 // setDirection ports recon.ml setDirection: force overrides everything;
 // prefer only applies when the default direction is a conflict.
 func setDirection(ri *core.ReconItem, dir int, force bool) {
-	if ri.Direction == core.MergeDir && !force {
-		// merge stays unless forced (simplified: merge requires
-		// shouldMerge on this path; checked by caller)
-	}
+	// merge stays unless forced (simplified: merge requires
+	// shouldMerge on this path; checked by caller)
 	isConflictDefault := ri.DefaultDirection == core.Conflict
 	if !force && !isConflictDefault {
 		return
@@ -506,9 +512,10 @@ func shouldCancel(ri *core.ReconItem, opt *Options) string {
 	}
 	// recon.ml compares property lengths: directories have length 0, links a dummy -1.
 	length := src.Desc.Size
-	if src.Typ == core.Dir {
+	switch src.Typ {
+	case core.Dir:
 		length = 0
-	} else if src.Typ == core.Symlink || src.Typ == core.Absent {
+	case core.Symlink, core.Absent:
 		length = -1
 	}
 	sizeLimited := opt.MaxSizeThreshold >= 0 && length >= opt.MaxSizeThreshold*1000
@@ -525,7 +532,7 @@ func shouldCancel(ri *core.ReconItem, opt *Options) string {
 		// recon.ml:341 — noupdate is tested for deletions first.
 		if rootSpecMatch(opt.NoUpdate, dstRoot) ||
 			(opt.NoUpdatePartial != nil && partialMatch(opt.NoUpdatePartial, ri.Path, dstRoot, opt)) {
-			return fmt.Sprintf("would update a file with noupdate or noupdatepartial set")
+			return "would update a file with noupdate or noupdatepartial set"
 		}
 		if rootSpecMatch(opt.NoDeletion, dstRoot) ||
 			(opt.NoDeletionPartial != nil && partialMatch(opt.NoDeletionPartial, ri.Path, dstRoot, opt)) {
@@ -598,8 +605,11 @@ func ValidateOptions(opt *Options) error {
 		matcher  *pred.Matcher
 		explicit bool
 	}{
-		{"forcepartial", opt.ForcePartial, false}, {"preferpartial", opt.PreferPartial, false},
-		{"nodeletionpartial", opt.NoDeletionPartial, true}, {"noupdatepartial", opt.NoUpdatePartial, true}, {"nocreationpartial", opt.NoCreationPartial, true},
+		{"forcepartial", opt.ForcePartial, false},
+		{"preferpartial", opt.PreferPartial, false},
+		{"nodeletionpartial", opt.NoDeletionPartial, true},
+		{"noupdatepartial", opt.NoUpdatePartial, true},
+		{"nocreationpartial", opt.NoCreationPartial, true},
 	} {
 		for _, value := range pref.matcher.Values() {
 			if err := check(pref.name, value, pref.explicit); err != nil {

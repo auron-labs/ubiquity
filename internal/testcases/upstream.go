@@ -13,8 +13,14 @@ func Upstream(remote bool) []Scenario {
 			path, data string
 			side       int
 		}{
-			{"a", "a", 1}, {"b", "b", 1}, {"d1/a", "a1", 1}, {"d1/b", "b1", 1},
-			{"x", "x", 2}, {"y", "y", 2}, {"d2/x", "x2", 2}, {"d2/y", "y2", 2},
+			{"a", "a", 1},
+			{"b", "b", 1},
+			{"d1/a", "a1", 1},
+			{"d1/b", "b1", 1},
+			{"x", "x", 2},
+			{"y", "y", 2},
+			{"d2/x", "x2", 2},
+			{"d2/y", "y2", 2},
 		} {
 			ops = append(ops, FileOp{Op: "write", Path: item.path, Data: item.data, Side: item.side})
 		}
@@ -28,9 +34,11 @@ func Upstream(remote bool) []Scenario {
 	scenarios = append(scenarios, Scenario{
 		Name: "atomic-directories-conflict",
 		Steps: []Step{{Name: "different atomic children", Flags: []string{"-atomic", "Name .git"}, Expect: Expect{Code: 1}, Ops: []FileOp{
-			{Op: "write", Path: "foo/.git/a", Data: "foo"}, {Op: "write", Path: "foo/.git/b", Data: "bar"},
+			{Op: "write", Path: "foo/.git/a", Data: "foo"},
+			{Op: "write", Path: "foo/.git/b", Data: "bar"},
 			{Op: "write", Path: "foo/.git/c", Data: "baz"},
-			{Op: "write", Path: "foo/.git/d", Data: "quux", Side: 1}, {Op: "write", Path: "foo/.git/e", Data: "quux", Side: 2},
+			{Op: "write", Path: "foo/.git/d", Data: "quux", Side: 1},
+			{Op: "write", Path: "foo/.git/e", Data: "quux", Side: 2},
 		}, Checks: []FileCheck{{Side: 1, Path: "foo/.git/e", Kind: "absent"}, {Side: 2, Path: "foo/.git/d", Kind: "absent"}}}},
 	}, Scenario{
 		Name: "atomic-directories-force-newer",

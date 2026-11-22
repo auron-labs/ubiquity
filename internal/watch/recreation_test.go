@@ -10,7 +10,9 @@ import (
 func TestFSNotifyRecreatedDirectoryRetainsCoverage(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "d")
-	os.Mkdir(dir, 0700)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	backend, err := New("fsnotify", root)
 	if err != nil {
 		t.Fatal(err)
@@ -19,7 +21,9 @@ func TestFSNotifyRecreatedDirectoryRetainsCoverage(t *testing.T) {
 	b := backend.(*fsBackend)
 	os.Remove(dir)
 	waitEvent(t, b.Events(), "d")
-	os.Mkdir(dir, 0700)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	deadline := time.Now().Add(2 * time.Second)
 	watched := false
 	for time.Now().Before(deadline) {
@@ -36,6 +40,8 @@ func TestFSNotifyRecreatedDirectoryRetainsCoverage(t *testing.T) {
 	if !watched {
 		t.Fatal("recreated directory was not registered again")
 	}
-	os.WriteFile(filepath.Join(dir, "child"), []byte("new data"), 0600)
+	if err := os.WriteFile(filepath.Join(dir, "child"), []byte("new data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	waitEvent(t, b.Events(), "d/child")
 }

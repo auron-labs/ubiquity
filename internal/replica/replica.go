@@ -82,7 +82,7 @@ func ParseRoot(s string) (Root, error) {
 func parseSSHRoot(s string) (Root, error) {
 	u, err := url.Parse(s)
 	if err != nil {
-		return Root{}, fmt.Errorf("bad ssh root %q: %v", s, err)
+		return Root{}, fmt.Errorf("bad ssh root %q: %w", s, err)
 	}
 	if u.Hostname() == "" {
 		return Root{}, fmt.Errorf("bad ssh root %q: missing host", s)

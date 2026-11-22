@@ -2,8 +2,9 @@ package session
 
 import (
 	"context"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/prefs"
 )
 
 func TestInvalidRootPreferencesFailBeforeSynchronization(t *testing.T) {

@@ -1,6 +1,7 @@
 package pred
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -63,21 +64,21 @@ func globClass(s []rune, pos *int) ([256]bool, error) {
 			*pos++
 		}
 		if *pos >= len(s) {
-			return 0, fmt.Errorf("unterminated character class")
+			return 0, errors.New("unterminated character class")
 		}
 		c := int(s[*pos])
 		*pos++
 		if c > 255 {
-			return 0, fmt.Errorf("non-byte character class")
+			return 0, errors.New("non-byte character class")
 		}
 		return c, nil
 	}
-	any := false
+	started := false
 	for {
 		if *pos >= len(s) {
-			return set, fmt.Errorf("unterminated character class")
+			return set, errors.New("unterminated character class")
 		}
-		if any && s[*pos] == ']' {
+		if started && s[*pos] == ']' {
 			*pos++
 			break
 		}
@@ -85,7 +86,7 @@ func globClass(s []rune, pos *int) ([256]bool, error) {
 		if err != nil {
 			return set, err
 		}
-		any = true
+		started = true
 		if *pos < len(s) && s[*pos] == '-' {
 			*pos++
 			if *pos < len(s) && s[*pos] == ']' {

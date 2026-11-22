@@ -10,7 +10,7 @@ import (
 
 func TestScannedIdentityPolicy(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "file")
-	if err := os.WriteFile(path, nil, 0600); err != nil {
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, numeric := range []bool{false, true} {

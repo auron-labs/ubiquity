@@ -2,7 +2,7 @@ package replica
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
 	"os/exec"
 	"testing"
 	"time"
@@ -21,7 +21,7 @@ func TestEarlyStreamCloseReleasesConnection(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer cmd.Process.Kill()
+	defer func() { _ = cmd.Process.Kill() }()
 	s := &SSH{canon: "test", cmd: cmd, stdin: in, enc: json.NewEncoder(in), dec: json.NewDecoder(out), stderr: &capBuf{max: 100}}
 	s.mu.Lock()
 	reader := &sshReader{s: s, id: 1, buf: []byte("unconsumed data")}
@@ -32,7 +32,7 @@ func TestEarlyStreamCloseReleasesConnection(t *testing.T) {
 	go func() {
 		_, err := s.rpc("ping", nil)
 		if err == nil {
-			done <- fmt.Errorf("closed connection accepted request")
+			done <- errors.New("closed connection accepted request")
 			return
 		}
 		done <- s.Close()

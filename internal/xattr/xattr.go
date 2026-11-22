@@ -71,8 +71,8 @@ func (o Options) selected(name string) bool {
 // JSON byte slices preserve both raw attribute-name bytes and binary values.
 // A sorted list gives Props a comparable, deterministic representation.
 type attribute struct {
-	Name  []byte
-	Value []byte
+	Name  []byte `json:"Name"`
+	Value []byte `json:"Value"`
 }
 
 func unsupported(err error) bool { return errors.Is(err, unix.ENOTSUP) || errors.Is(err, unix.ENOSYS) }

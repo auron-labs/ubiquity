@@ -13,26 +13,26 @@ import (
 
 func TestImmutableRetainsArchiveWithoutHashing(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "d/sub"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "d/sub"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"d/f", "d/sub/g", "d/deleted"} {
-		if err := os.WriteFile(filepath.Join(root, p), []byte("original"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, p), []byte("original"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	opt := &Options{Perms: 0777}
+	opt := &Options{Perms: 0o777}
 	snap, errs, err := Tree(root, nil, opt)
 	if err != nil || len(errs) != 0 {
 		t.Fatalf("scan: %v %v", err, errs)
 	}
-	Detect(root, nil, snap, errs, map[string]*state.Entry{}, false, time.Now(), opt, PropsSync{PermMask: 0777})
+	Detect(root, nil, snap, errs, map[string]*state.Entry{}, false, time.Now(), opt, PropsSync{PermMask: 0o777})
 	arch := map[string]*state.Entry{}
 	for p, inf := range snap {
 		arch[p] = &state.Entry{Path: p, Typ: inf.Typ, Desc: inf.Desc, Fp: inf.Fp, Link: inf.Link}
 	}
 	for _, p := range []string{"d/f", "d/sub/g", "d/sub/new", "d/new"} {
-		if err := os.WriteFile(filepath.Join(root, p), []byte("changed"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, p), []byte("changed"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -49,7 +49,7 @@ func TestImmutableRetainsArchiveWithoutHashing(t *testing.T) {
 	}
 	var hashed []string
 	opt.Fingerprint = func(abs string) (core.Fingerprint, error) { hashed = append(hashed, abs); return Fingerprint(abs) }
-	r := Detect(root, nil, snap, errs, arch, false, time.Now(), opt, PropsSync{PermMask: 0777})
+	r := Detect(root, nil, snap, errs, arch, false, time.Now(), opt, PropsSync{PermMask: 0o777})
 	if len(hashed) != 1 || hashed[0] != filepath.Join(root, "d/new") {
 		t.Fatalf("hashed immutable contents: %q", hashed)
 	}

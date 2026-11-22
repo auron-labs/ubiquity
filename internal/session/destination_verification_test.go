@@ -33,7 +33,9 @@ func TestDestinationChangesAfterScanArePreserved(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeFile(t, filepath.Join(b, name), "edited")
-			os.Chtimes(filepath.Join(b, name), time.Now(), info.ModTime())
+			if err := os.Chtimes(filepath.Join(b, name), time.Now(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
 			if len(items) != 1 {
 				t.Fatalf("items: %+v", items)
 			}

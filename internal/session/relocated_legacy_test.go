@@ -85,7 +85,7 @@ func TestRelocatedLegacyArchiveKeepsOpenDatabase(t *testing.T) {
 				if reversed {
 					first, second = second, first
 				}
-				for attempt := 0; attempt < 2; attempt++ {
+				for range 2 {
 					if code, out := runArchiveAliases(t, first, second, st, aliases); code != 0 {
 						t.Fatal(code, out)
 					}
@@ -137,7 +137,7 @@ func TestRelocatedLegacyDuplicatesFailBeforeChangingHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	duplicate := orderedArchivePath(st, b, a)
-	if err := os.WriteFile(duplicate, data, 0600); err != nil {
+	if err := os.WriteFile(duplicate, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	old := a

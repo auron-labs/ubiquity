@@ -38,6 +38,7 @@ func matchesSubscription(t *testing.T, value any, kind, name string) bool {
 		return false
 	}
 }
+
 func TestWatchmanSubscriptionIncludesDirectoriesAndLinks(t *testing.T) {
 	capture := filepath.Join(t.TempDir(), "subscription.json")
 	t.Setenv("UNISON_REVIEW_WM_SUBSCRIPTION", capture)
@@ -75,6 +76,7 @@ exec cat`)
 		t.Fatal("subscription includes a transfer temp")
 	}
 }
+
 func waitWatchmanPath(t *testing.T, ch <-chan Event, path string) {
 	t.Helper()
 	deadline := time.After(8 * time.Second)
@@ -89,6 +91,7 @@ func waitWatchmanPath(t *testing.T, ch <-chan Event, path string) {
 		}
 	}
 }
+
 func TestWatchmanDirectoryAndLinkEvents(t *testing.T) {
 	if _, err := exec.LookPath("watchman"); err != nil {
 		t.Skip("watchman not installed")
@@ -99,7 +102,7 @@ func TestWatchmanDirectoryAndLinkEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.Close()
-	if err := os.Mkdir(filepath.Join(root, "empty"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(root, "empty"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	waitWatchmanPath(t, b.Events(), "empty")

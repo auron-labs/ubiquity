@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -29,7 +30,7 @@ func (s *Settings) ignoreSpecs() []string {
 func ignoreQuote(value string) string {
 	var b strings.Builder
 	b.WriteByte('{')
-	for i := 0; i < len(value); i++ {
+	for i := range len(value) {
 		if strings.ContainsRune("*?[{},\\", rune(value[i])) {
 			b.WriteByte('\\')
 		}
@@ -44,7 +45,7 @@ func ignoreRule(key, relative string) (string, string, error) {
 		return "Path " + ignoreQuote(relative), "this path", nil
 	}
 	if relative == "" {
-		return "", "", fmt.Errorf("cannot ignore a root by its name or extension")
+		return "", "", errors.New("cannot ignore a root by its name or extension")
 	}
 	name := path.Base(relative)
 	if key == "N" {

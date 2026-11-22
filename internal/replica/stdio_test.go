@@ -3,14 +3,15 @@ package replica_test
 import (
 	"bytes"
 	"context"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/session"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/prefs"
+	"github.com/aaronflorey/unison-rs/internal/replica"
+	"github.com/aaronflorey/unison-rs/internal/session"
 )
 
 // This exercises the actual client and -server wire protocol over process
@@ -19,7 +20,9 @@ func TestStdioRemoteProtocol(t *testing.T) {
 	base := t.TempDir()
 	a, b, st := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 	for _, p := range []string{a, b, st} {
-		os.MkdirAll(p, 0700)
+		if err := os.MkdirAll(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	wd, err := os.Getwd()
 	if err != nil {
@@ -33,14 +36,16 @@ func TestStdioRemoteProtocol(t *testing.T) {
 	}
 	transport := filepath.Join(base, "stdio-transport")
 	script := "#!/bin/sh\nexec '" + strings.ReplaceAll(bin, "'", `'\''`) + "' -server\n"
-	if err := os.WriteFile(transport, []byte(script), 0700); err != nil {
+	if err := os.WriteFile(transport, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(a, "big"), strings.Repeat("0123456789abcdef", 40000))
 	writeFile(t, filepath.Join(a, "d/child"), "nested")
 	writeFile(t, filepath.Join(a, "link"), "base")
 	writeFile(t, filepath.Join(b, "target"), "base")
-	os.Symlink("target", filepath.Join(b, "link"))
+	if err := os.Symlink("target", filepath.Join(b, "link")); err != nil {
+		t.Fatal(err)
+	}
 	remote := "ssh://stdio.invalid" + b
 	run := func() {
 		t.Helper()

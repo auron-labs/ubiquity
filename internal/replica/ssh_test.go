@@ -45,7 +45,9 @@ func unisonBin(t *testing.T) string {
 
 func writeFile(t *testing.T, p, data string) {
 	t.Helper()
-	os.MkdirAll(filepath.Dir(p), 0o755)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -89,9 +91,11 @@ func TestSSHSync(t *testing.T) {
 	ra := filepath.Join(base, "a")
 	rb := filepath.Join(base, "b")
 	st := filepath.Join(base, "state")
-	os.MkdirAll(ra, 0o755)
-	os.MkdirAll(rb, 0o755)
-	os.MkdirAll(st, 0o755)
+	for _, dir := range []string{ra, rb, st} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	writeFile(t, filepath.Join(ra, "f.txt"), "over the wire\n")
 	writeFile(t, filepath.Join(ra, "d/deep.txt"), "nested\n")

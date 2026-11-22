@@ -96,7 +96,7 @@ func matchingFixture(t *testing.T, bin, engine string, remote bool) (a, b, state
 		applyOp(t, a, FileOp{Op: "touch", Path: name, Mtime: times[0]})
 		applyOp(t, b, FileOp{Op: "touch", Path: name, Mtime: times[1]})
 	}
-	return
+	return a, b, state, uri, left, right
 }
 
 func checkMatchingResult(t *testing.T, tc matchingCase, a, b, state string, left, right map[string]string) {

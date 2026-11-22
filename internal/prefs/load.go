@@ -237,7 +237,7 @@ func DefaultProfile() Profile {
 // tags collide under case folding.
 func profileField(name string) (reflect.StructField, bool) {
 	t := reflect.TypeFor[Profile]()
-	for i := 0; i < t.NumField(); i++ {
+	for i := range t.NumField() {
 		field := t.Field(i)
 		if strings.EqualFold(field.Tag.Get("pkl"), name) {
 			return field, true

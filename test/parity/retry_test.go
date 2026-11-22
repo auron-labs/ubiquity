@@ -25,10 +25,10 @@ func TestFailedPathRetry(t *testing.T) {
 				base := t.TempDir()
 				a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 				for _, dir := range []string{a, b, state} {
-					must(t, os.Mkdir(dir, 0700))
+					must(t, os.Mkdir(dir, 0o700))
 				}
 				payload := "payload must remain intact"
-				must(t, os.WriteFile(filepath.Join(b, "payload"), []byte(payload), 0644))
+				must(t, os.WriteFile(filepath.Join(b, "payload"), []byte(payload), 0o644))
 				counter, script := filepath.Join(state, "attempts"), filepath.Join(state, "retry-copy")
 				q := func(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'" }
 				program := fmt.Sprintf(`#!/bin/sh
@@ -45,7 +45,7 @@ source=$1
 case $source in localhost:*) source=${source#localhost:} ;; esac
 exec cp "$source" "$2"
 `, q(counter), tc.failures, q(filepath.Join(b, "late")))
-				must(t, os.WriteFile(script, []byte(program), 0700))
+				must(t, os.WriteFile(script, []byte(program), 0o700))
 				uri := "ssh://localhost/" + b
 				if engine.name == "port" {
 					uri = "ssh://localhost" + b

@@ -1,10 +1,11 @@
 package session
 
 import (
-	"github.com/aaronflorey/unison-rs/internal/core"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/core"
 )
 
 func TestUnreadableRootPreservesReplicaAndArchive(t *testing.T) {
@@ -21,7 +22,7 @@ func TestUnreadableRootPreservesReplicaAndArchive(t *testing.T) {
 			if err := os.Chmod(a, 0); err != nil {
 				t.Fatal(err)
 			}
-			defer os.Chmod(a, 0700)
+			defer func() { _ = os.Chmod(a, 0o700) }()
 			code, out := runSync(t, a, b, st, map[string]string{"confirmbigdel": guard})
 			if code != core.ExitSkippy {
 				t.Errorf("want scan problem, got %d: %s", code, out)
@@ -29,7 +30,9 @@ func TestUnreadableRootPreservesReplicaAndArchive(t *testing.T) {
 			if got := readFile(t, filepath.Join(b, "f")); got != "valuable" {
 				t.Fatalf("destination changed: %q", got)
 			}
-			os.Chmod(a, 0700)
+			if err := os.Chmod(a, 0o700); err != nil {
+				t.Fatal(err)
+			}
 			if code, out := runSync(t, a, b, st, nil); code != 0 {
 				t.Fatalf("recovery %d: %s", code, out)
 			}

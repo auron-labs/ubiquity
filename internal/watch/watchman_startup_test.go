@@ -11,11 +11,12 @@ func fakeWatchman(t *testing.T, script string) {
 	t.Helper()
 	t.Setenv("WATCHMAN_SOCK", "")
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "watchman"), []byte("#!/bin/sh\n"+script), 0700); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "watchman"), []byte("#!/bin/sh\n"+script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 }
+
 func TestWatchmanStartupReportsWatchProjectFailure(t *testing.T) {
 	fakeWatchman(t, `printf '%s\n' '{"error":"permission denied"}'`)
 	b, err := New("watchman", t.TempDir())
@@ -26,6 +27,7 @@ func TestWatchmanStartupReportsWatchProjectFailure(t *testing.T) {
 		t.Fatalf("expected actionable initialization error, got %v", err)
 	}
 }
+
 func TestWatchmanStartupReportsSubscriptionFailure(t *testing.T) {
 	fakeWatchman(t, `if [ "$1" = watch-project ]; then printf '%s\n' '{"watch":"/fake"}'; exit; fi
 read request
@@ -38,6 +40,7 @@ printf '%s\n' '{"error":"bad subscription"}'`)
 		t.Fatalf("expected subscription error, got %v", err)
 	}
 }
+
 func TestWatchmanStartupPreservesBufferedEvents(t *testing.T) {
 	fakeWatchman(t, `if [ "$1" = watch-project ]; then printf '%s\n' '{"watch":"/fake"}'; exit; fi
 read request

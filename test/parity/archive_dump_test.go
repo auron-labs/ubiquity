@@ -28,7 +28,7 @@ func TestArchiveDumpLifecycle(t *testing.T) {
 				base := t.TempDir()
 				a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 				for _, dir := range []string{a, b, state} {
-					must(t, os.Mkdir(dir, 0700))
+					must(t, os.Mkdir(dir, 0o700))
 				}
 				uri := b
 				if remote {
@@ -72,7 +72,7 @@ func TestArchiveDumpLifecycle(t *testing.T) {
 						must(t, err)
 						info, err := os.Stat(path)
 						must(t, err)
-						if info.Mode().Perm() != 0600 {
+						if info.Mode().Perm() != 0o600 {
 							t.Fatalf("dump %s mode %o", path, info.Mode().Perm())
 						}
 						if !bytes.Contains(body, []byte(root)) {
@@ -125,7 +125,7 @@ func TestArchiveDumpLifecycle(t *testing.T) {
 					t.Fatal("missing client dump path")
 				}
 				must(t, os.Remove(blocked))
-				must(t, os.Mkdir(blocked, 0700))
+				must(t, os.Mkdir(blocked, 0o700))
 				applyOp(t, a, FileOp{Op: "write", Path: "f", Data: "fourth version pending"})
 				run(3, "-dumparchives")
 				checkFiles(t, []FileCheck{{Side: 2, Path: "f", Kind: "file", Data: "third version"}}, a, b, state)
@@ -133,11 +133,11 @@ func TestArchiveDumpLifecycle(t *testing.T) {
 				run(0, "-dumparchives")
 				checkFiles(t, []FileCheck{{Side: 2, Path: "f", Kind: "file", Data: "fourth version pending"}}, a, b, state)
 				for _, path := range paths {
-					must(t, os.Chmod(path, 0444))
+					must(t, os.Chmod(path, 0o444))
 					applyOp(t, a, FileOp{Op: "write", Path: "f", Data: "fifth version pending"})
 					run(3, "-dumparchives")
 					checkFiles(t, []FileCheck{{Side: 2, Path: "f", Kind: "file", Data: "fourth version pending"}}, a, b, state)
-					must(t, os.Chmod(path, 0600))
+					must(t, os.Chmod(path, 0o600))
 				}
 				run(0, "-dumparchives")
 				checkFiles(t, []FileCheck{{Side: 2, Path: "f", Kind: "file", Data: "fifth version pending"}}, a, b, state)
@@ -153,11 +153,11 @@ func (archiveDumpFailureReader) Read([]byte) (int, error) { return 0, io.ErrUnex
 func TestNativeRemoteArchiveDumpStream(t *testing.T) {
 	base := t.TempDir()
 	root, state := filepath.Join(base, "root"), filepath.Join(base, "remote-state")
-	must(t, os.Mkdir(root, 0700))
-	must(t, os.Mkdir(state, 0700))
+	must(t, os.Mkdir(root, 0o700))
+	must(t, os.Mkdir(state, 0o700))
 	quote := func(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'" }
 	wrapper := filepath.Join(base, "server")
-	must(t, os.WriteFile(wrapper, []byte("#!/bin/sh\nexport UNISON="+quote(state)+"\nexec "+quote(goBin(t))+" \"$@\"\n"), 0700))
+	must(t, os.WriteFile(wrapper, []byte("#!/bin/sh\nexport UNISON="+quote(state)+"\nexec "+quote(goBin(t))+" \"$@\"\n"), 0o700))
 	parsed, err := replica.ParseRoot("ssh://localhost" + root)
 	must(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -191,7 +191,7 @@ func TestNativeRemoteArchiveDumpStream(t *testing.T) {
 	}
 	info, err := os.Stat(path)
 	must(t, err)
-	if info.Mode().Perm() != 0600 {
+	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("remote archive metadata mode %o", info.Mode().Perm())
 	}
 	entries, err := os.ReadDir(state)

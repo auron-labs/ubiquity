@@ -18,7 +18,7 @@ import "package://pkg.pkl-lang.org/pkl-go/pkl.golang@0.14.0#/go.pkl"
 
 /// Tri-state preference: "default" defers to built-in resolution
 /// (Unison's `createBoolWithDefault`; accepts true/false/default).
-typealias TriState = "default"|"true"|"false"
+typealias TriState = "default" | "true" | "false"
 
 /// A Unison PATHSPEC pattern: `Name <glob>` / `Path <relpath>` /
 /// `BelowPath <relpath>` / `Regex <re>`, optionally `pat -> value` for
@@ -91,7 +91,7 @@ nocreation: Listing<String> = new Listing {}
 
 /// Per-path variants: PATHSPEC -> root spec.
 nodeletionpartial: Listing<String> = new Listing {}
-noupdatepartial:   Listing<String> = new Listing {}
+noupdatepartial: Listing<String> = new Listing {}
 nocreationpartial: Listing<String> = new Listing {}
 
 /// Prevent transfer of files bigger than this many KiB (-1 = unlimited;
@@ -176,7 +176,10 @@ rsrc: TriState = "default"
 fat: Boolean = false
 
 /// Exclude matching attribute names (not filesystem paths).
-xattrignore: Listing<PathSpec> = new Listing { "Regex !(security|trusted)[.].*"; "Path !system.posix_acl_*" }
+xattrignore: Listing<PathSpec> = new Listing {
+  "Regex !(security|trusted)[.].*"
+  "Path !system.posix_acl_*"
+}
 
 /// Re-include attribute names excluded by xattrignore.
 xattrignorenot: Listing<PathSpec> = new Listing {}
@@ -270,7 +273,8 @@ killserver: Boolean = false
 
 /// Canonical client host name used for archive identity. The loader supplies
 /// UNISONLOCALHOSTNAME or gethostname(); an explicit value overrides it.
-clientHostName: String = read?("prop:unison.localCanonicalHostName") ?? read?("env:UNISONLOCALHOSTNAME") ?? ""
+clientHostName: String =
+  read?("prop:unison.localCanonicalHostName") ?? read?("env:UNISONLOCALHOSTNAME") ?? ""
 
 // ---- UI -----------------------------------------------------------------------
 
@@ -363,7 +367,7 @@ retry: Int(this >= 0) = 0
 /// software; "watchman" uses the installed watchman CLI and reports an
 /// actionable startup error when unavailable; "none" disables watchers
 /// entirely (polling only).
-watchBackend: "fsnotify"|"watchman"|"none" = "fsnotify"
+watchBackend: "fsnotify" | "watchman" | "none" = "fsnotify"
 
 /// Seconds between periodic full scans while watching (0 = startup only).
 /// Events only ever schedule scans; they never authorize copies.

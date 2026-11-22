@@ -4,6 +4,7 @@
 package pred
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -82,7 +83,7 @@ func (p *regexParser) piece() (*regexExpr, error) {
 	}
 	minimum, found, err := p.integer()
 	if err != nil || !found {
-		return nil, fmt.Errorf("invalid repetition")
+		return nil, errors.New("invalid repetition")
 	}
 	maximum := minimum
 	if p.accept(',') {
@@ -95,14 +96,14 @@ func (p *regexParser) piece() (*regexExpr, error) {
 		}
 	}
 	if !p.accept('}') || maximum != -1 && maximum < minimum {
-		return nil, fmt.Errorf("invalid repetition")
+		return nil, errors.New("invalid repetition")
 	}
 	return p.arena.repeat(r, minimum, maximum), nil
 }
 
 func (p *regexParser) atom() (*regexExpr, error) {
 	if p.pos == len(p.chars) {
-		return nil, fmt.Errorf("missing regular expression atom")
+		return nil, errors.New("missing regular expression atom")
 	}
 	c := p.chars[p.pos]
 	p.pos++
@@ -118,22 +119,22 @@ func (p *regexParser) atom() (*regexExpr, error) {
 	case '(':
 		r, err := p.expression()
 		if err != nil || !p.accept(')') {
-			return nil, fmt.Errorf("unclosed regular expression group")
+			return nil, errors.New("unclosed regular expression group")
 		}
 		return r, nil
 	case '[':
 		return p.class()
 	case '\\':
 		if p.pos == len(p.chars) || !strings.ContainsRune(`|()*+?[.^${\`, p.chars[p.pos]) {
-			return nil, fmt.Errorf("invalid regular expression escape")
+			return nil, errors.New("invalid regular expression escape")
 		}
 		c = p.chars[p.pos]
 		p.pos++
 	case '*', '+', '?', '{':
-		return nil, fmt.Errorf("unexpected regular expression quantifier")
+		return nil, errors.New("unexpected regular expression quantifier")
 	}
 	if c > 255 {
-		return nil, fmt.Errorf("non-byte regular expression atom")
+		return nil, errors.New("non-byte regular expression atom")
 	}
 	var set [256]bool
 	set[c] = true
@@ -147,7 +148,7 @@ func (p *regexParser) integer() (int, bool, error) {
 		// Source checks overflow after OCaml's one-bit-shorter integer wrap.
 		next := ((n*10 + digit) << 1) >> 1
 		if next < n {
-			return 0, false, fmt.Errorf("repetition count overflow")
+			return 0, false, errors.New("repetition count overflow")
 		}
 		n, found = next, true
 		p.pos++
@@ -158,16 +159,13 @@ func (p *regexParser) integer() (int, bool, error) {
 func (p *regexParser) class() (*regexExpr, error) {
 	negate := p.accept('^')
 	var set [256]bool
-	any := false
-	for {
-		if any && p.accept(']') {
-			break
-		}
+	started := false
+	for !started || !p.accept(']') {
 		a, err := p.classChar()
 		if err != nil {
 			return nil, err
 		}
-		any = true
+		started = true
 		if p.accept('-') {
 			if p.accept(']') {
 				set[a], set['-'] = true, true
@@ -197,27 +195,27 @@ func (p *regexParser) class() (*regexExpr, error) {
 
 func (p *regexParser) classChar() (int, error) {
 	if p.pos == len(p.chars) {
-		return 0, fmt.Errorf("unclosed regular expression class")
+		return 0, errors.New("unclosed regular expression class")
 	}
 	c := p.chars[p.pos]
 	p.pos++
 	if c == '[' {
 		if p.accept('=') || p.accept(':') {
-			return 0, fmt.Errorf("unsupported regular expression class")
+			return 0, errors.New("unsupported regular expression class")
 		}
 		if p.accept('.') {
 			if p.pos == len(p.chars) {
-				return 0, fmt.Errorf("unclosed collating element")
+				return 0, errors.New("unclosed collating element")
 			}
 			c = p.chars[p.pos]
 			p.pos++
 			if !p.accept('.') || !p.accept(']') {
-				return 0, fmt.Errorf("invalid collating element")
+				return 0, errors.New("invalid collating element")
 			}
 		}
 	}
 	if c > 255 {
-		return 0, fmt.Errorf("non-byte regular expression class")
+		return 0, errors.New("non-byte regular expression class")
 	}
 	return int(c), nil
 }

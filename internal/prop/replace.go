@@ -2,10 +2,11 @@ package prop
 
 import (
 	"fmt"
+	"os"
+
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
-	"os"
 )
 
 // Verify checks an approved snapshot immediately before a destructive action.
@@ -15,14 +16,13 @@ func Verify(target replica.Target, abs, path string, expected *scan.Info, scanOp
 		approved = *scanOpt
 	}
 	approved.PathPrefix = path
-	_, err := checkNoUpdates(target, abs, expected, &approved)
-	return err
+	return checkNoUpdates(target, abs, expected, &approved)
 }
 
 // CommitReplacement installs a complete staged object. Incompatible types
 // make room by rename, retaining the old object until installation succeeds.
 func CommitReplacement(dst replica.Target, tmp, abs string, expected *scan.Info) error {
-	if _, err := checkNoUpdates(dst, abs, expected, nil); err != nil {
+	if err := checkNoUpdates(dst, abs, expected, nil); err != nil {
 		return err
 	}
 	staged, err := dst.Lstat(tmp)

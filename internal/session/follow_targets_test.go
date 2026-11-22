@@ -27,6 +27,7 @@ func TestFollowedDestinationUpdatesTargetAndPreservesLink(t *testing.T) {
 		t.Fatalf("link replaced: %q %v", got, err)
 	}
 }
+
 func TestFollowedExternalDirectoryCanBeCopied(t *testing.T) {
 	a, b, st := setup(t)
 	external := t.TempDir()

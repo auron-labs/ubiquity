@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -263,7 +262,7 @@ func TestDebounceCoalescesAndStale(t *testing.T) {
 	done := make(chan struct{})
 	p := Params{Debounce: 60 * time.Millisecond}
 	go func() {
-		schedule(ctx, p, events, false, run, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		schedule(ctx, p, events, false, run, slog.New(slog.DiscardHandler))
 		close(done)
 	}()
 
@@ -279,7 +278,7 @@ func TestDebounceCoalescesAndStale(t *testing.T) {
 	}
 
 	// A 25-event burst must collapse into a single "events" run.
-	for i := 0; i < 25; i++ {
+	for i := range 25 {
 		events <- watch.Event{Path: fmt.Sprintf("f%d", i)}
 	}
 	waitFor(t, 5*time.Second, func() bool { return count() >= 1 }, "debounced run")

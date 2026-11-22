@@ -49,8 +49,8 @@ func TestLiveXattrs(t *testing.T) {
 			flags := []string{"-xattrs", "-perms", "0", "-dontchmod"}
 			s := Scenario{Name: "xattr-write-failure", Init: []FileOp{{Op: "write", Path: "f", Data: "payload"}, {Op: "xattr", Path: "f", Attr: "user.keep", Data: "old"}}, Steps: []Step{
 				{Name: "establish", Flags: flags, Expect: Expect{Code: 0}},
-				{Name: "reject unwritable destination attribute update", Flags: flags, Ops: []FileOp{{Op: "chmod", Side: 2, Path: "f", Mode: 0400}, {Op: "xattr", Side: 1, Path: "f", Attr: "user.keep", Data: "new"}}, Expect: Expect{Code: 2}, Checks: []FileCheck{{Side: 2, Path: "f", Kind: "file", Data: "payload"}}},
-				{Name: "retry still sees unarchived attribute change", Flags: flags, Ops: []FileOp{{Op: "chmod", Side: 2, Path: "f", Mode: 0600}}, Expect: Expect{Code: 0}},
+				{Name: "reject unwritable destination attribute update", Flags: flags, Ops: []FileOp{{Op: "chmod", Side: 2, Path: "f", Mode: 0o400}, {Op: "xattr", Side: 1, Path: "f", Attr: "user.keep", Data: "new"}}, Expect: Expect{Code: 2}, Checks: []FileCheck{{Side: 2, Path: "f", Kind: "file", Data: "payload"}}},
+				{Name: "retry still sees unarchived attribute change", Flags: flags, Ops: []FileOp{{Op: "chmod", Side: 2, Path: "f", Mode: 0o600}}, Expect: Expect{Code: 0}},
 				{Name: "restart after successful retry", Flags: flags, Expect: Expect{Code: 0, Items: decisionCount(0)}},
 			}}
 			for i := range s.Steps {
@@ -60,7 +60,7 @@ func TestLiveXattrs(t *testing.T) {
 		})
 		t.Run(transport+"/read-only-staging", func(t *testing.T) {
 			s := Scenario{Name: "xattr-readonly", Steps: []Step{
-				{Name: "attributes precede final read-only permissions", Flags: []string{"-xattrs"}, Ops: []FileOp{{Op: "write", Side: 1, Path: "d/f", Data: "payload"}, {Op: "xattr", Side: 1, Path: "d/f", Attr: "user.keep", Data: "file"}, {Op: "xattr", Side: 1, Path: "d", Attr: "user.keep", Data: "directory"}, {Op: "chmod", Side: 1, Path: "d/f", Mode: 0400}, {Op: "chmod", Side: 1, Path: "d", Mode: 0500}}, Expect: Expect{Code: 0}, SnapXattrs: []string{"d", "d/f"}},
+				{Name: "attributes precede final read-only permissions", Flags: []string{"-xattrs"}, Ops: []FileOp{{Op: "write", Side: 1, Path: "d/f", Data: "payload"}, {Op: "xattr", Side: 1, Path: "d/f", Attr: "user.keep", Data: "file"}, {Op: "xattr", Side: 1, Path: "d", Attr: "user.keep", Data: "directory"}, {Op: "chmod", Side: 1, Path: "d/f", Mode: 0o400}, {Op: "chmod", Side: 1, Path: "d", Mode: 0o500}}, Expect: Expect{Code: 0}, SnapXattrs: []string{"d", "d/f"}},
 				{Name: "restart", Flags: []string{"-xattrs"}, Expect: Expect{Code: 0, Items: decisionCount(0)}, SnapXattrs: []string{"d", "d/f"}},
 			}}
 			run(t, s)

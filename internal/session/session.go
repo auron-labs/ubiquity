@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -143,8 +144,10 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		return nil, err
 	}
 	if logger := trace.FromContext(ctx); logger != nil {
-		logger.Configure(trace.Config{Enabled: prof.Log, Filename: prof.Logfile, Silent: prof.Silent, Terse: prof.Terse || prof.Silent,
-			Debug: prof.Debug, DebugTimes: prof.Debugtimes, Timers: prof.Timers})
+		logger.Configure(trace.Config{
+			Enabled: prof.Log, Filename: prof.Logfile, Silent: prof.Silent, Terse: prof.Terse || prof.Silent,
+			Debug: prof.Debug, DebugTimes: prof.Debugtimes, Timers: prof.Timers,
+		})
 	}
 	var roots []string
 	if r1 != "" {
@@ -193,27 +196,27 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 
 	// props.ml validatePrefs: dontchmod requires the perm mask to be 0.
 	if prof.Dontchmod && prof.Perms != 0 {
-		return nil, fmt.Errorf("If the 'dontchmod' preference is set, the 'perms' preference should be 0")
+		return nil, errors.New("If the 'dontchmod' preference is set, the 'perms' preference should be 0")
 	}
 	if prof.Backups {
 		if len(prof.Backup) != 0 || len(prof.Backupnot) != 0 {
-			return nil, fmt.Errorf("both old 'backups' preference and new 'backup' preference are set")
+			return nil, errors.New("both old 'backups' preference and new 'backup' preference are set")
 		}
 		// v2.53.8 initializes both local roots in one process, translating twice.
 		if R1.Kind == replica.LocalKind && R2.Kind == replica.LocalKind {
-			return nil, fmt.Errorf("both old 'backups' preference and new 'backup' preference are set")
+			return nil, errors.New("both old 'backups' preference and new 'backup' preference are set")
 		}
 		prof.Backup, prof.Backuploc = []string{"Name *"}, "local"
 	}
 	if prof.Backuploc != "central" && prof.Backuploc != "local" {
-		return nil, fmt.Errorf("backuploc must be central or local")
+		return nil, errors.New("backuploc must be central or local")
 	}
 	prefix := prof.Backupprefix
 	if !strings.Contains(filepath.Base(prefix)+prof.Backupsuffix, "$VERSION") {
-		return nil, fmt.Errorf("either backupprefix or backupsuffix must contain '$VERSION'")
+		return nil, errors.New("either backupprefix or backupsuffix must contain '$VERSION'")
 	}
 	if strings.Count(prefix, "$VERSION") > 1 || strings.Count(prof.Backupsuffix, "$VERSION") > 1 {
-		return nil, fmt.Errorf("$VERSION should only appear once in each backup naming preference")
+		return nil, errors.New("$VERSION should only appear once in each backup naming preference")
 	}
 	// Backup files are excluded on every run, not just after their creation.
 	prof.Ignore = append(prof.Ignore, "Name *.unison.bak")
@@ -272,9 +275,12 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		specs []string
 		dst   **pred.Matcher
 	}{
-		{prof.Backup, &s.Backup}, {prof.Backupnot, &s.BackupNot},
-		{prof.Backupcurr, &s.BackupCurrent}, {prof.Backupcurrnot, &s.BackupCurrentNot},
-		{prof.Immutable, &s.Immutable}, {prof.Immutablenot, &s.ImmutableNot},
+		{prof.Backup, &s.Backup},
+		{prof.Backupnot, &s.BackupNot},
+		{prof.Backupcurr, &s.BackupCurrent},
+		{prof.Backupcurrnot, &s.BackupCurrentNot},
+		{prof.Immutable, &s.Immutable},
+		{prof.Immutablenot, &s.ImmutableNot},
 	} {
 		if len(entry.specs) == 0 {
 			continue
@@ -283,7 +289,7 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 			return nil, err
 		}
 	}
-	s.BackupOptions = replica.BackupOptions{Location: prof.Backuploc, Directory: prof.Backupdir, Prefix: prefix, Suffix: prof.Backupsuffix, Max: int(prof.Maxbackups)}
+	s.BackupOptions = replica.BackupOptions{Location: prof.Backuploc, Directory: prof.Backupdir, Prefix: prefix, Suffix: prof.Backupsuffix, Max: prof.Maxbackups}
 	s.Recon = &recon.Options{
 		PS: s.PS, Atomic: s.Atomic, Merge: s.Merge,
 		Force: prof.Force, Prefer: prof.Prefer,
@@ -313,7 +319,7 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		PS: s.PS, DontChmod: prof.Dontchmod,
 		CopyOnConflict: prof.Copyonconflict,
 		Rsync:          prof.Rsync, RsyncCmd: "rsync",
-		MaxErrors: int(prof.Maxerrors),
+		MaxErrors: prof.Maxerrors,
 		CopyProg:  prof.Copyprog, CopyProgRest: prof.Copyprogrest, CopyThreshold: int64(prof.Copythreshold),
 	}
 	return s, nil
@@ -356,8 +362,10 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	if logger == nil {
 		logger = trace.New(s.StateDir, errw)
 		defer logger.Close()
-		logger.Configure(trace.Config{Enabled: s.Prof.Log, Filename: s.Prof.Logfile, Silent: s.Silent, Terse: s.Terse,
-			Debug: s.Prof.Debug, DebugTimes: s.Prof.Debugtimes, Timers: s.Prof.Timers})
+		logger.Configure(trace.Config{
+			Enabled: s.Prof.Log, Filename: s.Prof.Logfile, Silent: s.Silent, Terse: s.Terse,
+			Debug: s.Prof.Debug, DebugTimes: s.Prof.Debugtimes, Timers: s.Prof.Timers,
+		})
 		ctx = trace.WithLogger(ctx, logger)
 		if err := logger.Start([]string{s.R1.Raw, s.R2.Raw}); err != nil {
 			fmt.Fprintln(errw, err)
@@ -689,7 +697,6 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 			}
 			return core.ExitFailed
 		}
-		foundArchives = true
 	}
 
 	// confirmbigdel (recon.ml dangerousPath at sync-path level): a requested
@@ -856,7 +863,8 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 			if state.IsLocked(res.Err) {
 				return core.ExitFatal
 			}
-			if _, fatal := res.Err.(*invalidMergeOutputs); fatal {
+			var invalidErr *invalidMergeOutputsError
+			if errors.As(res.Err, &invalidErr) {
 				return core.ExitFatal
 			}
 		}
@@ -1015,7 +1023,8 @@ func logOp(arch *state.Archive, it core.ReconItem, r *prop.Result) {
 // per-action transaction (state advances only after the operation
 // succeeds — plan §5).
 func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.ReconItem,
-	snap1, snap2 map[string]*scan.Info, arch *state.Archive) (r prop.Result) {
+	snap1, snap2 map[string]*scan.Info, arch *state.Archive,
+) (r prop.Result) {
 	r = prop.Result{Path: it.Path}
 	// Statistics (plan §6): log every propagated/skipped/failed item.
 	// Deferred so all return paths are covered exactly once.
@@ -1027,7 +1036,8 @@ func propagateItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 }
 
 func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.ReconItem,
-	snap1, snap2 map[string]*scan.Info, arch *state.Archive) (r prop.Result) {
+	snap1, snap2 map[string]*scan.Info, arch *state.Archive,
+) (r prop.Result) {
 	r = prop.Result{Path: it.Path}
 	if it.Problem != "" {
 		r.Skipped = true
@@ -1265,22 +1275,18 @@ func preserveConflict(t replica.Target, abs string, dstInfo *scan.Info) error {
 	if suffix == "" {
 		// The conflict copy keeps the original file's permission bits
 		// (files.ml keeps the copied temp's props).
-		t.SetProps(tmp, core.Props{Perm: dstInfo.Desc.Perm},
+		_, _ = t.SetProps(tmp, core.Props{Perm: dstInfo.Desc.Perm},
 			&replica.PropOpts{PS: scan.PropsSync{PermMask: 0o7777}})
 	}
 	return t.Rename(tmp, dst)
-}
-
-func mustStat(t replica.Target, abs string) *scan.Info {
-	i, _ := t.Lstat(abs)
-	return i
 }
 
 // copySubtree copies all descendants of a directory creation/update
 // (flat equivalent of Unison's recursive dir copy under a covering item).
 func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 	srcSnap, dstSnap map[string]*scan.Info,
-	srcSide, dstSide int, arch *state.Archive, ctx context.Context) error {
+	srcSide, dstSide int, arch *state.Archive, ctx context.Context,
+) error {
 	srcRoot, dstRoot := srcT.Abs(dir), dstT.Abs(dstDir)
 	if inf := srcSnap[dir]; inf != nil && inf.ResolvedPath != "" {
 		srcRoot = inf.ResolvedPath
@@ -1292,7 +1298,7 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 	committed := false
 	defer func() {
 		if !committed {
-			dstT.RemoveAll(stage)
+			_ = dstT.RemoveAll(stage)
 		}
 	}()
 	var paths []string
@@ -1421,7 +1427,7 @@ func report(w io.Writer, s *Settings, items []core.ReconItem) {
 }
 
 // statusWord renders the replica status column like Unison's listing.
-func statusWord(rc core.ReplicaContent, dir core.Direction) string {
+func statusWord(rc core.ReplicaContent) string {
 	if rc.Status == core.Unchanged {
 		return ""
 	}

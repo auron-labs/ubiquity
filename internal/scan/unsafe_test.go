@@ -14,7 +14,7 @@ func TestUnsafeNewFilesAndArchivedPseudoLifecycle(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"new", "old"} {
 		p := filepath.Join(root, name)
-		if err := os.WriteFile(p, []byte("same"), 0600); err != nil {
+		if err := os.WriteFile(p, []byte("same"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chtimes(p, time.Unix(1000, 0), time.Unix(1000, 0)); err != nil {
@@ -30,12 +30,12 @@ func TestUnsafeNewFilesAndArchivedPseudoLifecycle(t *testing.T) {
 		return snap
 	}
 	snap := read()
-	real, err := Fingerprint(filepath.Join(root, "old"))
+	realFp, err := Fingerprint(filepath.Join(root, "old"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	sk, sv := StampFor(snap["old"], opt)
-	arch := map[string]*state.Entry{"old": {Typ: core.File, Desc: snap["old"].Desc, Fp: real, StampKind: sk, StampVal: sv}}
+	arch := map[string]*state.Entry{"old": {Typ: core.File, Desc: snap["old"].Desc, Fp: realFp, StampKind: sk, StampVal: sv}}
 	var hashed []string
 	opt.Fingerprint = func(abs string) (core.Fingerprint, error) {
 		hashed = append(hashed, filepath.Base(abs))
@@ -66,7 +66,7 @@ func TestUnsafeNewFilesAndArchivedPseudoLifecycle(t *testing.T) {
 	}
 	snap = read("new")
 	r = Detect(root, []string{"new"}, snap, nil, arch, true, time.Now(), opt, PropsSync{})
-	if r.Updates["new"] == nil || r.Updates["new"].New.Change != core.ContentsUpdated || snap["new"].Pseudo || snap["new"].Fp != real {
+	if r.Updates["new"] == nil || r.Updates["new"].New.Change != core.ContentsUpdated || snap["new"].Pseudo || snap["new"].Fp != realFp {
 		t.Fatal("touching a pseudo-version must produce a real content update even when bytes are unchanged")
 	}
 }

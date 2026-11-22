@@ -16,7 +16,7 @@ func TestFixtureWritePreservesIdentityAndDrainsBadFrames(t *testing.T) {
 	for _, data := range []string{"!bad-base64", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", 256*1024+1)))} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "file")
-		if err := os.WriteFile(path, []byte("old"), 0640); err != nil {
+		if err := os.WriteFile(path, []byte("old"), 0o640); err != nil {
 			t.Fatal(err)
 		}
 		before, err := os.Stat(path)

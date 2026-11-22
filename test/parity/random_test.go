@@ -17,13 +17,13 @@ import (
 )
 
 type historyRound struct {
-	Flags  []string
-	Groups [][]FileOp
+	Flags  []string   `json:"Flags"`
+	Groups [][]FileOp `json:"Groups"`
 }
 
 type randomHistory struct {
-	Seed   int64
-	Rounds []historyRound
+	Seed   int64          `json:"Seed"`
+	Rounds []historyRound `json:"Rounds"`
 }
 
 func generateHistory(seed int64, rounds int) randomHistory {
@@ -31,7 +31,7 @@ func generateHistory(seed int64, rounds int) randomHistory {
 	h := randomHistory{Seed: seed}
 	names := []string{"plain", "dir/child", "café", "cafe\u0301", "CASE", "case", "space name"}
 	preferences := [][]string{nil, {"-prefer", "@A"}, {"-prefer", "@B"}, {"-ignore", "Name case"}, {"-fastcheck=false"}, {"-times=true"}, {"-noupdate", "@B"}}
-	for n := 0; n < rounds; n++ {
+	for n := range rounds {
 		round := historyRound{Flags: preferences[r.Intn(len(preferences))]}
 		// Each group is valid independently, so deleting rounds/groups during shrinking
 		// cannot turn a sync mismatch into an invalid rename or chmod fixture.
@@ -79,9 +79,11 @@ func (h randomHistory) scenario() Scenario {
 	for _, path := range []string{"plain", "dir/child", "café", "cafe\u0301", "CASE", "case", "space name"} {
 		discarded = append(discarded, path, path+"-moved")
 	}
-	s.Steps = append(s.Steps, Step{Name: "converge and check independent invariants",
+	s.Steps = append(s.Steps, Step{
+		Name:  "converge and check independent invariants",
 		Flags: []string{"-force", "@A", "-confirmbigdel=false"}, Expect: Expect{Code: 0},
-		Invariants: &testcases.Invariants{Discard: discarded}})
+		Invariants: &testcases.Invariants{Discard: discarded},
+	})
 	return s
 }
 

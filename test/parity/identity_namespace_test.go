@@ -36,16 +36,16 @@ func TestIdentityNamespacesSSH(t *testing.T) {
 			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
 				t.Run(property+"/"+numeric+"/"+engine.name, func(t *testing.T) {
 					base := t.TempDir()
-					must(t, os.Chmod(filepath.Dir(base), 0755))
-					must(t, os.Chmod(base, 0755))
+					must(t, os.Chmod(filepath.Dir(base), 0o755))
+					must(t, os.Chmod(base, 0o755))
 					a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 					for _, dir := range []string{a, b, state, filepath.Join(state, "remote-state"), filepath.Join(state, "remote-backup")} {
-						must(t, os.MkdirAll(dir, 0777))
-						must(t, os.Chmod(dir, 0777))
+						must(t, os.MkdirAll(dir, 0o777))
+						must(t, os.Chmod(dir, 0o777))
 					}
 					passwd, group := filepath.Join(base, "passwd"), filepath.Join(base, "group")
-					must(t, os.WriteFile(passwd, []byte(fmt.Sprintf("root:x:0:0:root:/root:/bin/sh\nparity:x:%d:%d:parity:/home/replica:/bin/sh\n", uid, gid)), 0644))
-					must(t, os.WriteFile(group, []byte(fmt.Sprintf("root:x:0:\nparity:x:%d:\n", gid)), 0644))
+					must(t, os.WriteFile(passwd, []byte(fmt.Sprintf("root:x:0:0:root:/root:/bin/sh\nparity:x:%d:%d:parity:/home/replica:/bin/sh\n", uid, gid)), 0o644))
+					must(t, os.WriteFile(group, []byte(fmt.Sprintf("root:x:0:\nparity:x:%d:\n", gid)), 0o644))
 					quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
 					t.Cleanup(func() {
 						dir := quote(filepath.Join(b, "d"))
@@ -56,15 +56,15 @@ func TestIdentityNamespacesSSH(t *testing.T) {
 					})
 					server := filepath.Join(base, "namespaced-server")
 					program := "#!/bin/sh\nexport LD_PRELOAD=" + quote(libs[0]) + "\nexport NSS_WRAPPER_PASSWD=" + quote(passwd) + "\nexport NSS_WRAPPER_GROUP=" + quote(group) + "\nexec " + quote(engine.bin) + " \"$@\"\n"
-					must(t, os.WriteFile(server, []byte(program), 0755))
-					must(t, os.WriteFile(filepath.Join(state, "remote-server"), nil, 0755))
+					must(t, os.WriteFile(server, []byte(program), 0o755))
+					must(t, os.WriteFile(filepath.Join(state, "remote-server"), nil, 0o755))
 					selection, relative := "f", "f"
 					preference := strings.TrimPrefix(property, "directory-")
 					if preference != property {
 						selection, relative = "d", "d/f"
-						must(t, os.Mkdir(filepath.Join(a, "d"), 0755))
+						must(t, os.Mkdir(filepath.Join(a, "d"), 0o755))
 					}
-					must(t, os.WriteFile(filepath.Join(a, relative), []byte("names cross numeric namespaces"), 0644))
+					must(t, os.WriteFile(filepath.Join(a, relative), []byte("names cross numeric namespaces"), 0o644))
 					flags := []string{"-path", selection, "-" + preference + "=true"}
 					if numeric != "default" {
 						flags = append(flags, "-numericids="+numeric)
@@ -73,7 +73,7 @@ func TestIdentityNamespacesSSH(t *testing.T) {
 					if numeric == "true" {
 						want = 2
 					}
-					for round := 0; round < 2; round++ {
+					for round := range 2 {
 						out, code := runOneSSH(t, engine.bin, a, "ssh://replica@localhost//"+b, state, server, flags)
 						if code != want {
 							t.Fatalf("round %d exit %d want %d: %s", round, code, want, out)

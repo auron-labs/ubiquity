@@ -38,11 +38,15 @@ func TestFSNotifyRecursive(t *testing.T) {
 
 	// New dir created AFTER watch start must be watched too.
 	sub := filepath.Join(root, "sub")
-	os.MkdirAll(sub, 0o755)
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	waitEvent(t, b.Events(), "sub")
 
 	f := filepath.Join(sub, "f.txt")
-	os.WriteFile(f, []byte("x"), 0o644)
+	if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	got := waitEvent(t, b.Events(), "")
 	if got.Stale {
 		t.Fatal("stale")
@@ -60,7 +64,9 @@ func TestFSNotifyTmpFiltered(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.Close()
-	os.WriteFile(filepath.Join(root, ".unison.x.unison.tmp"), []byte("x"), 0o644)
+	if err := os.WriteFile(filepath.Join(root, ".unison.x.unison.tmp"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	// give the loop a moment; no event should be delivered
 	select {
 	case e := <-b.Events():
@@ -84,7 +90,9 @@ func TestWatchmanBackend(t *testing.T) {
 	// Watchman versions differ on whether an empty initial result emits a
 	// PDU. Accept required rescan notices, but still require the file event.
 
-	os.WriteFile(filepath.Join(root, "wm.txt"), []byte("x"), 0o644)
+	if err := os.WriteFile(filepath.Join(root, "wm.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	deadline := time.After(8 * time.Second)
 	for {
 		select {

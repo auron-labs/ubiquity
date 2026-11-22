@@ -5,13 +5,14 @@ package parity
 
 import (
 	"context"
-	"github.com/aaronflorey/unison-rs/internal/testcases"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/aaronflorey/unison-rs/internal/testcases"
 )
 
 // Behavioral adaptations of bcpierce00/unison v2.53.8 src/test.ml,

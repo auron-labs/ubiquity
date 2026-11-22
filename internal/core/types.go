@@ -50,20 +50,20 @@ var ZeroFp = Fingerprint{}
 // (subset of Props.t: perm, uid, gid, time, length, ctime;
 // TypeCreator/ACL are out of scope — see CONTRACTS.md).
 type Props struct {
-	Xattrs  string // canonical selected attributes; empty means disabled/unsupported
-	Perm    uint32 // permission bits (already masked)
-	Uid     int    // -1 = not synced
-	Gid     int    // -1 = not synced
-	UidName string // nonempty selects a named identity instead of the local numeric ID
-	GidName string
-	Mtime   int64 // modification time, ns since epoch
+	Xattrs  string `json:"Xattrs"`  // canonical selected attributes; empty means disabled/unsupported
+	Perm    uint32 `json:"Perm"`    // permission bits (already masked)
+	Uid     int    `json:"Uid"`     // -1 = not synced
+	Gid     int    `json:"Gid"`     // -1 = not synced
+	UidName string `json:"UidName"` // nonempty selects a named identity instead of the local numeric ID
+	GidName string `json:"GidName"`
+	Mtime   int64  `json:"Mtime"` // modification time, ns since epoch
 	// TimeSynced is Time.Synced (props.ml:464): the modification time was
 	// recorded while times were synchronized. Otherwise it is NotSynced and
 	// compares equal only to another NotSynced value.
-	TimeSynced bool
-	Size       int64  // file size in bytes
-	Inode      uint64 // inode number (0 when unavailable)
-	Ctime      int64  // ctime, ns since epoch (used for props-rescan bookkeeping)
+	TimeSynced bool   `json:"TimeSynced"`
+	Size       int64  `json:"Size"`  // file size in bytes
+	Inode      uint64 `json:"Inode"` // inode number (0 when unavailable)
+	Ctime      int64  `json:"Ctime"` // ctime, ns since epoch (used for props-rescan bookkeeping)
 }
 
 // PermChange records whether a directory's own properties changed

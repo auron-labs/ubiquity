@@ -24,6 +24,7 @@ func TestWatchmanFreshInstanceAndWarningsRequireRescan(t *testing.T) {
 		}
 	}
 }
+
 func TestWatchmanProtocolErrorReconnects(t *testing.T) {
 	counter := filepath.Join(t.TempDir(), "connections")
 	t.Setenv("UNISON_REVIEW_WM_COUNTER", counter)

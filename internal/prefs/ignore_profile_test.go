@@ -13,7 +13,7 @@ func TestIgnoreProfileSkipsFilesAndEvaluator(t *testing.T) {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "default.pkl")
 		if existing {
-			if err := os.WriteFile(path, []byte("invalid Pkl: do not evaluate"), 0600); err != nil {
+			if err := os.WriteFile(path, []byte("invalid Pkl: do not evaluate"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -30,7 +30,7 @@ func TestIgnoreProfileSkipsFilesAndEvaluator(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !prepared || !profile.Fat || !profile.Dontchmod || !profile.Ignoreinodenumbers || profile.Ignorecase != "true" || profile.Perms != 0700 || profile.Links != "true" {
+		if !prepared || !profile.Fat || !profile.Dontchmod || !profile.Ignoreinodenumbers || profile.Ignorecase != "true" || profile.Perms != 0o700 || profile.Links != "true" {
 			t.Fatalf("defaults/explicit overrides lost: %+v", profile)
 		}
 		files, err := os.ReadDir(dir)

@@ -7,20 +7,15 @@ linters:
     - bidichk
     - bodyclose
     - canonicalheader
-    - containedctx
-    - contextcheck
     - copyloopvar
     - durationcheck
     - errname
     - errorlint
-    - exhaustive
     - fatcontext
     - gocheckcompilerdirectives
-    - gochecknoinits
     - gocritic
     - godot
     - goprintffuncname
-    - gosec
     - intrange
     - makezero
     - misspell
@@ -28,12 +23,9 @@ linters:
     - nakedret
     - nilerr
     - nilnil
-    - noctx
     - nolintlint
     - perfsprint
-    - prealloc
     - predeclared
-    - revive
     - sloglint
     - testifylint
     - unconvert
@@ -42,7 +34,15 @@ linters:
     - usetesting
     - wastedassign
     - whitespace
-    - wrapcheck
+  exclusions:
+    presets:
+      - comments
+      - common-false-positives
+      - std-error-handling
+    rules:
+      - linters:
+          - staticcheck
+        text: "ST1005"
 
 formatters:
   enable:

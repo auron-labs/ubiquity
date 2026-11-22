@@ -52,17 +52,18 @@ func nativeMovePlan(it core.ReconItem) *nativeMove {
 	}
 	p := &nativeMove{source: side, reverting: side != it.Move.Side}
 	for replica := 1; replica <= 2; replica++ {
-		old, new := it, it.Move.Other
+		oldItem, newItem := it, it.Move.Other
 		if it.Content(it.Move.Side).Status == core.MovedIn {
-			old, new = new, old
+			oldItem, newItem = newItem, oldItem
 		}
-		p.old[replica-1], p.new[replica-1] = old.PathFor(replica), new.PathFor(replica)
+		p.old[replica-1], p.new[replica-1] = oldItem.PathFor(replica), newItem.PathFor(replica)
 	}
 	return p
 }
 
 func propagateMove(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.ReconItem,
-	snap1, snap2 map[string]*scan.Info, arch *state.Archive) prop.Result {
+	snap1, snap2 map[string]*scan.Info, arch *state.Archive,
+) prop.Result {
 	plan := nativeMovePlan(it)
 	if plan == nil {
 		return propagateMoveFallback(ctx, s, t1, t2, it, snap1, snap2, arch)
@@ -160,26 +161,26 @@ func propagateMove(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 	checkpoint := context.WithoutCancel(ctx)
 	if err := arch.Tx(checkpoint, func(tx *sql.Tx) error {
 		for side, entries := range previous {
-			old, new := plan.old[side], plan.new[side]
-			if err := arch.DeleteUnder(tx, side+1, new); err != nil {
+			oldPath, newPath := plan.old[side], plan.new[side]
+			if err := arch.DeleteUnder(tx, side+1, newPath); err != nil {
 				return err
 			}
 			if plan.reverting {
 				continue
 			}
-			if err := arch.DeleteUnder(tx, side+1, old); err != nil {
+			if err := arch.DeleteUnder(tx, side+1, oldPath); err != nil {
 				return err
 			}
 			for p, entry := range entries {
-				if !core.Under(p, old) {
+				if !core.Under(p, oldPath) {
 					continue
 				}
-				copy := *entry
-				copy.Replica, copy.Path = side+1, new+strings.TrimPrefix(p, old)
+				cp := *entry
+				cp.Replica, cp.Path = side+1, newPath+strings.TrimPrefix(p, oldPath)
 				// Update.stripArchive (update.ml:2963-2977) runs on the moved
 				// subtree: times are NotSynced unless they are being synced now.
-				copy.Desc.TimeSynced = copy.Desc.TimeSynced && s.PS.Times
-				if err := arch.PutEntry(tx, &copy); err != nil {
+				cp.Desc.TimeSynced = cp.Desc.TimeSynced && s.PS.Times
+				if err := arch.PutEntry(tx, &cp); err != nil {
 					return err
 				}
 			}
@@ -270,7 +271,8 @@ func ensureMoveParents(source, destination replica.Target, live, to string, s *S
 // moveFallback in transport.ml executes two ordinary actions, retaining one
 // UI decision/audit row. Each successful subaction checkpoints its own history.
 func propagateMoveFallback(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.ReconItem,
-	snap1, snap2 map[string]*scan.Info, arch *state.Archive) prop.Result {
+	snap1, snap2 map[string]*scan.Info, arch *state.Archive,
+) prop.Result {
 	result := prop.Result{Path: it.Path}
 	side := 1
 	if it.Direction == core.Replica2ToReplica1 {

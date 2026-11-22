@@ -25,22 +25,22 @@ func TestPRFProfileLoading(t *testing.T) {
 					base := t.TempDir()
 					a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 					for _, dir := range []string{a, b, state} {
-						must(t, os.Mkdir(dir, 0700))
+						must(t, os.Mkdir(dir, 0o700))
 					}
 					profile := fmt.Sprintf("\xef\xbb\xbf# profile\r\nroot = %s\r\ninclude roots\r\nsource extra\\ rules\r\ninclude? absent\r\n", a)
 					profile += "key = 7\nlabel = Legacy profile\nbatch = false\nignore = Name *.skip\n"
 					if tc.name == "invalid" {
 						profile += "batch = yes\n"
 					}
-					must(t, os.WriteFile(filepath.Join(state, tc.file), []byte(profile), 0600))
-					must(t, os.WriteFile(filepath.Join(state, "roots.prf"), []byte("root = "+b+"\n"), 0600))
-					must(t, os.WriteFile(filepath.Join(state, "extra rules"), []byte("ignore = Name *.tmp\n"), 0600))
+					must(t, os.WriteFile(filepath.Join(state, tc.file), []byte(profile), 0o600))
+					must(t, os.WriteFile(filepath.Join(state, "roots.prf"), []byte("root = "+b+"\n"), 0o600))
+					must(t, os.WriteFile(filepath.Join(state, "extra rules"), []byte("ignore = Name *.tmp\n"), 0o600))
 					if tc.name == "chooser" {
 						// Keep this include out of the chooser's profile listing.
 						must(t, os.Rename(filepath.Join(state, "roots.prf"), filepath.Join(state, "roots")))
 					}
 					for _, name := range []string{"copy.txt", "only.tmp", "only.skip"} {
-						must(t, os.WriteFile(filepath.Join(a, name), []byte(name), 0600))
+						must(t, os.WriteFile(filepath.Join(a, name), []byte(name), 0o600))
 					}
 					out, code := runCLI(t, engine.bin, state, append([]string{"-batch", "-dumbtty", "-color=false"}, tc.args...), tc.input)
 					if tc.name == "invalid" {

@@ -3,6 +3,7 @@ package session
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,7 +19,7 @@ import (
 
 func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.ReconItem, snap1, snap2 map[string]*scan.Info) error {
 	if it.Problem != "" {
-		return fmt.Errorf("Can't diff files: there was a problem during update detection")
+		return errors.New("Can't diff files: there was a problem during update detection")
 	}
 	targets := [2]replica.Target{t1, t2}
 	infos := [2]*scan.Info{snap1[it.LivePath(1)], snap2[it.LivePath(2)]}
@@ -26,7 +27,7 @@ func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.T
 	local := -1
 	for i, target := range targets {
 		if infos[i] == nil || infos[i].Typ != core.File {
-			return fmt.Errorf("Can't diff: path doesn't refer to a file in both replicas")
+			return errors.New("Can't diff: path doesn't refer to a file in both replicas")
 		}
 		paths[i] = target.Abs(it.LivePath(i + 1))
 		if infos[i].ResolvedPath != "" {
@@ -39,7 +40,7 @@ func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.T
 		}
 	}
 	if local < 0 {
-		return fmt.Errorf("diff requires a local replica")
+		return errors.New("diff requires a local replica")
 	}
 	for i, target := range targets {
 		if replica.IsLocal(target) {
@@ -47,7 +48,7 @@ func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.T
 		}
 		temp := replica.TempName(s.Root1+"\x00"+s.Root2, paths[local]+"-diff")
 		destination := &replica.Local{}
-		defer destination.RemoveAll(temp)
+		defer func() { _ = destination.RemoveAll(temp) }()
 		options := *s.Prop
 		options.Rsync, options.FullCopy = false, true
 		if _, err := prop.CopyFile(target, destination, paths[i], temp, infos[i], &options, nil); err != nil {
@@ -85,7 +86,8 @@ func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.T
 		text += diagnostic
 	}
 	if err != nil {
-		exit, exited := err.(*exec.ExitError)
+		exit := &exec.ExitError{}
+		exited := errors.As(err, &exit)
 		if !exited {
 			return err
 		}
@@ -148,7 +150,7 @@ func ocamlSignal(signal syscall.Signal) int {
 		syscall.SIGQUIT, syscall.SIGSEGV, syscall.SIGTERM, syscall.SIGUSR1,
 		syscall.SIGUSR2, syscall.SIGCHLD, syscall.SIGCONT, syscall.SIGSTOP,
 		syscall.SIGTSTP, syscall.SIGTTIN, syscall.SIGTTOU, syscall.SIGVTALRM,
-		syscall.SIGPROF, syscall.SIGBUS, syscall.SIGPOLL, syscall.SIGSYS,
+		syscall.SIGPROF, syscall.SIGBUS, ocamlSigPoll, syscall.SIGSYS,
 		syscall.SIGTRAP, syscall.SIGURG, syscall.SIGXCPU, syscall.SIGXFSZ,
 	} {
 		if value == signal {

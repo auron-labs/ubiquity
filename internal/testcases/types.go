@@ -1,14 +1,14 @@
 package testcases
 
 type FileOp struct {
-	Op    string // write | mkdir | symlink | rm | chmod | append | touch | rename
-	Path  string
-	Data  string // write/append content or symlink target
-	Mode  int    // chmod target (octal via int, e.g. 0o600)
-	Side  int    // 0 = both roots, 1/2 = only that replica
-	Mtime int64  // if != 0, set mtime (unix seconds)
-	Nsec  int64  // fractional mtime; also enables timestamp setting when Mtime is zero
-	Attr  string // xattr name
+	Op    string `json:"Op"` // write | mkdir | symlink | rm | chmod | append | touch | rename
+	Path  string `json:"Path"`
+	Data  string `json:"Data"`  // write/append content or symlink target
+	Mode  int    `json:"Mode"`  // chmod target (octal via int, e.g. 0o600)
+	Side  int    `json:"Side"`  // 0 = both roots, 1/2 = only that replica
+	Mtime int64  `json:"Mtime"` // if != 0, set mtime (unix seconds)
+	Nsec  int64  `json:"Nsec"`  // fractional mtime; also enables timestamp setting when Mtime is zero
+	Attr  string `json:"Attr"`  // xattr name
 }
 
 type RunSpec struct {

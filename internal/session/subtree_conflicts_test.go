@@ -41,6 +41,7 @@ func TestDirectoryDeletionConflictsWithDescendantChanges(t *testing.T) {
 		}
 	}
 }
+
 func TestAtomicDirectoryConflictsOnIndependentChildEdits(t *testing.T) {
 	a, b, st := setup(t)
 	writeFile(t, filepath.Join(a, "d/f"), "base")

@@ -11,7 +11,6 @@ import (
 	"sync"
 	"syscall"
 	"unicode/utf8"
-	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
@@ -30,18 +29,6 @@ type textInput struct {
 type terminalInput struct {
 	ctx  context.Context
 	file *os.File
-}
-
-// Keep the kernel action opaque: only the all-zero SIG_DFL action is built
-// here. Go's signal.Reset leaves its ignoring handler installed for SIGTSTP.
-type terminalSignalAction [16]uint64
-
-func terminalSigaction(sig syscall.Signal, action, previous *terminalSignalAction) error {
-	_, _, err := unix.RawSyscall6(unix.SYS_RT_SIGACTION, uintptr(sig), uintptr(unsafe.Pointer(action)), uintptr(unsafe.Pointer(previous)), 8, 0, 0)
-	if err != 0 {
-		return err
-	}
-	return nil
 }
 
 func (in terminalInput) Read(b []byte) (int, error) {
@@ -67,11 +54,11 @@ func newTextInput(ctx context.Context, out io.Writer, raw bool) (*textInput, fun
 	in := &textInput{reader: bufio.NewReader(terminalInput{ctx, os.Stdin}), out: out}
 	restore := func() {}
 	if raw {
-		if old, err := unix.IoctlGetTermios(int(os.Stdin.Fd()), unix.TCGETS); err == nil {
+		if old, err := unix.IoctlGetTermios(int(os.Stdin.Fd()), tcGetAttr); err == nil {
 			state := *old
 			state.Lflag &^= unix.ICANON | unix.ECHO
 			state.Cc[unix.VMIN], state.Cc[unix.VTIME] = 1, 0
-			if unix.IoctlSetTermios(int(os.Stdin.Fd()), unix.TCSETS, &state) == nil {
+			if unix.IoctlSetTermios(int(os.Stdin.Fd()), tcSetAttr, &state) == nil {
 				in.raw = true
 				var mu sync.Mutex
 				active := true
@@ -80,7 +67,7 @@ func newTextInput(ctx context.Context, out io.Writer, raw bool) (*textInput, fun
 					if raw {
 						term = &state
 					}
-					_ = unix.IoctlSetTermios(int(os.Stdin.Fd()), unix.TCSETS, term)
+					_ = unix.IoctlSetTermios(int(os.Stdin.Fd()), tcSetAttr, term)
 				}
 				in.restoreTerm = func() {
 					mu.Lock()

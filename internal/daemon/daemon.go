@@ -184,7 +184,8 @@ func Loop(ctx context.Context, p Params, mk func() *session.Settings, out, errw 
 // window. watching reports whether any watcher is active (gates the
 // periodic rescan). Returns when ctx is cancelled.
 func schedule(ctx context.Context, p Params, events <-chan watch.Event, watching bool,
-	run func(reason string), log *slog.Logger) {
+	run func(reason string), log *slog.Logger,
+) {
 	var pollT, rescanT, debT *time.Timer
 	var pollC, rescanC, debC <-chan time.Time
 	stopTimer := func(t **time.Timer, c *<-chan time.Time) {

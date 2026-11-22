@@ -26,21 +26,22 @@ func FoldCase(s string, latin1 bool) string {
 		if !ok {
 			return asciiLower(s)
 		}
-		if n == 1 {
+		switch n {
+		case 1:
 			out = append(out, unicodeNormASCII[v])
-		} else if n == 4 {
+		case 4:
 			out = append(out, s[i:i+n]...)
-		} else {
+		default:
 			index := int(s[i]) - 0xc0
 			if n == 3 {
 				index = int(s[i])<<6 + int(s[i+1]) - 0x3880
 			}
 			index = int(unicodeNormPrimary[index])<<6 + int(s[i+n-1]) - 0x80
 			high := int(unicodeNormHigh[index])
-			switch {
-			case high == 0:
+			switch high {
+			case 0:
 				out = append(out, s[i:i+n]...)
-			case high == 1:
+			case 1:
 				hangul := v - 0xac00
 				if hangul < 0 || hangul >= 11172 {
 					out = append(out, s[i:i+n]...)
@@ -249,7 +250,7 @@ func ValidUnicodeFilename(s string) bool {
 // representation when executing patterns with Go's rune-oriented regexp package.
 func ByteString(s string) string {
 	var b strings.Builder
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		b.WriteRune(rune(s[i]))
 	}
 	return b.String()

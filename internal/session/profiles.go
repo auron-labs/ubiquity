@@ -2,11 +2,13 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/aaronflorey/unison-rs/internal/prefs"
@@ -118,7 +120,7 @@ func (in *textInput) chooseProfile(ctx context.Context, stateDir string, color b
 			fmt.Fprintln(in.out, "\nNo profile selected")
 			return "", nil
 		case "q":
-			return "", fmt.Errorf("Interrupted!")
+			return "", errors.New("Interrupted!")
 		}
 		for _, profile := range profiles {
 			if key == profile.key {
@@ -140,7 +142,7 @@ func assignProfileKeys(profiles []profileChoice, reserved map[int64]string) {
 			profiles[i].key = "d"
 			continue
 		}
-		profiles[i].key = fmt.Sprint(next)
+		profiles[i].key = strconv.FormatInt(next, 10)
 		for {
 			next++
 			if _, exists := reserved[next]; !exists {

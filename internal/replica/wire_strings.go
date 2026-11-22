@@ -42,7 +42,7 @@ func wireStrings(value reflect.Value, encode bool) (reflect.Value, error) {
 		out.Set(reflect.New(value.Type().Elem()))
 		out.Elem().Set(child)
 	case reflect.Struct:
-		for i := 0; i < value.NumField(); i++ {
+		for i := range value.NumField() {
 			if !out.Field(i).CanSet() {
 				continue
 			}
@@ -59,7 +59,7 @@ func wireStrings(value reflect.Value, encode bool) (reflect.Value, error) {
 			}
 			out.Set(reflect.MakeSlice(value.Type(), value.Len(), value.Len()))
 		}
-		for i := 0; i < value.Len(); i++ {
+		for i := range value.Len() {
 			child, err := wireStrings(value.Index(i), encode)
 			if err != nil {
 				return reflect.Value{}, err
@@ -108,8 +108,10 @@ func unmarshalWire(data []byte, target any) error {
 	return nil
 }
 
-type requestJSON WireRequest
-type responseJSON WireResponse
+type (
+	requestJSON  WireRequest
+	responseJSON WireResponse
+)
 
 func (r WireRequest) MarshalJSON() ([]byte, error) { return marshalWire(requestJSON(r)) }
 func (r *WireRequest) UnmarshalJSON(data []byte) error {

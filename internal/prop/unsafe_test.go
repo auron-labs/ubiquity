@@ -38,7 +38,7 @@ func (s *wrongPseudoReader) ReadFile(string) (io.ReadCloser, error) {
 func TestPseudoCopyStillComparesTransferredBytesWithSource(t *testing.T) {
 	src, dst := &replica.Local{RootPath: t.TempDir()}, &replica.Local{RootPath: t.TempDir()}
 	for target, data := range map[*replica.Local]string{src: "fresh", dst: "preserve"} {
-		if err := os.WriteFile(target.Abs("f"), []byte(data), 0600); err != nil {
+		if err := os.WriteFile(target.Abs("f"), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -61,12 +61,12 @@ func TestPseudoDestinationAndRealDestinationRemainDistinct(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			src, dst := &replica.Local{RootPath: t.TempDir()}, &replica.Local{RootPath: t.TempDir()}
 			for target, data := range map[*replica.Local]string{src: "copied", dst: "old"} {
-				if err := os.WriteFile(target.Abs("f"), []byte(data), 0600); err != nil {
+				if err := os.WriteFile(target.Abs("f"), []byte(data), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
 			source, previous := unsafeTestInfo(t, src, false), unsafeTestInfo(t, dst, pseudo)
-			if err := os.WriteFile(dst.Abs("f"), []byte("changed since scan"), 0600); err != nil {
+			if err := os.WriteFile(dst.Abs("f"), []byte("changed since scan"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			_, err := CopyFile(src, dst, src.Abs("f"), dst.Abs("f"), source, &Options{CopyThreshold: -1}, previous)
@@ -87,7 +87,7 @@ func TestPseudoDestinationAndRealDestinationRemainDistinct(t *testing.T) {
 
 func TestPseudoVersionStillRejectsTypeChanges(t *testing.T) {
 	target := &replica.Local{RootPath: t.TempDir()}
-	if err := os.WriteFile(target.Abs("f"), []byte("old"), 0600); err != nil {
+	if err := os.WriteFile(target.Abs("f"), []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	previous := unsafeTestInfo(t, target, true)
@@ -104,17 +104,17 @@ func TestPseudoVersionStillRejectsTypeChanges(t *testing.T) {
 
 func TestPropertyUpdateRetainsPseudoContentVersion(t *testing.T) {
 	target := &replica.Local{RootPath: t.TempDir()}
-	if err := os.WriteFile(target.Abs("f"), []byte("unknown contents"), 0644); err != nil {
+	if err := os.WriteFile(target.Abs("f"), []byte("unknown contents"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	previous := unsafeTestInfo(t, target, true)
 	wanted := previous.Desc
-	wanted.Perm = 0600
-	post, err := SetProps(target, target.Abs("f"), "f", wanted, &Options{PS: scan.PropsSync{PermMask: 0777}}, previous)
+	wanted.Perm = 0o600
+	post, err := SetProps(target, target.Abs("f"), "f", wanted, &Options{PS: scan.PropsSync{PermMask: 0o777}}, previous)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !post.Pseudo || post.Fp != previous.Fp || post.Desc.Perm&0777 != 0600 {
+	if !post.Pseudo || post.Fp != previous.Fp || post.Desc.Perm&0o777 != 0o600 {
 		t.Fatalf("metadata update relabeled unknown content: %#v", post)
 	}
 	data, err := os.ReadFile(target.Abs("f"))

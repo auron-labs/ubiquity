@@ -1,7 +1,7 @@
 package prefs
 
 import (
-	"fmt"
+	"errors"
 	"strings"
 )
 
@@ -17,26 +17,27 @@ func pklLiteral(s string, i int) (int, bool, error) {
 	if strings.HasPrefix(s[i:], "/*") {
 		depth := 1
 		for j := i + 2; j < len(s); {
-			if strings.HasPrefix(s[j:], "/*") {
+			switch {
+			case strings.HasPrefix(s[j:], "/*"):
 				depth++
 				j += 2
-			} else if strings.HasPrefix(s[j:], "*/") {
+			case strings.HasPrefix(s[j:], "*/"):
 				depth--
 				j += 2
 				if depth == 0 {
 					return j, true, nil
 				}
-			} else {
+			default:
 				j++
 			}
 		}
-		return 0, true, fmt.Errorf("unterminated Pkl comment")
+		return 0, true, errors.New("unterminated Pkl comment")
 	}
 	if s[i] == '`' {
 		if n := strings.IndexByte(s[i+1:], '`'); n >= 0 {
 			return i + n + 2, true, nil
 		}
-		return 0, true, fmt.Errorf("unterminated Pkl identifier")
+		return 0, true, errors.New("unterminated Pkl identifier")
 	}
 	j := i
 	for j < len(s) && s[j] == '#' {
@@ -68,15 +69,16 @@ func pklLiteral(s string, i int) (int, bool, error) {
 						j = next
 						continue
 					}
-					if s[j] == '(' {
+					switch s[j] {
+					case '(':
 						depth++
-					} else if s[j] == ')' {
+					case ')':
 						depth--
 					}
 					j++
 				}
 				if depth != 0 {
-					return 0, true, fmt.Errorf("unterminated Pkl interpolation")
+					return 0, true, errors.New("unterminated Pkl interpolation")
 				}
 			} else {
 				j++
@@ -85,7 +87,7 @@ func pklLiteral(s string, i int) (int, bool, error) {
 			j++
 		}
 	}
-	return 0, true, fmt.Errorf("unterminated Pkl string")
+	return 0, true, errors.New("unterminated Pkl string")
 }
 
 func ignoreBlockEnd(s string) (int, bool, error) {
@@ -100,18 +102,18 @@ func ignoreBlockEnd(s string) (int, bool, error) {
 			}
 			if strings.TrimSpace(s[i:line]) == begin {
 				if found {
-					return 0, false, fmt.Errorf("multiple interactive ignore blocks")
+					return 0, false, errors.New("multiple interactive ignore blocks")
 				}
 				found = true
 				i = line
 				i += len(s[i:]) - len(strings.TrimLeft(s[i:], " \t\r\n"))
 				if !strings.HasPrefix(s[i:], "interactiveIgnore") {
-					return 0, false, fmt.Errorf("interactive ignore block declaration changed")
+					return 0, false, errors.New("interactive ignore block declaration changed")
 				}
 				i += len("interactiveIgnore")
 				i += len(s[i:]) - len(strings.TrimLeft(s[i:], " \t\r\n"))
 				if i == len(s) || s[i] != '{' {
-					return 0, false, fmt.Errorf("interactive ignore block declaration changed")
+					return 0, false, errors.New("interactive ignore block declaration changed")
 				}
 				depth, i = 1, i+1
 				continue
@@ -131,7 +133,7 @@ func ignoreBlockEnd(s string) (int, bool, error) {
 		case '}', ']', ')':
 			if found && position < 0 && depth == 1 {
 				if s[i] != '}' || !strings.HasPrefix(strings.TrimLeft(s[i+1:], " \t\r\n"), end) {
-					return 0, false, fmt.Errorf("interactive ignore block is missing its end marker")
+					return 0, false, errors.New("interactive ignore block is missing its end marker")
 				}
 				position = i
 			}
@@ -140,7 +142,7 @@ func ignoreBlockEnd(s string) (int, bool, error) {
 		i++
 	}
 	if found && position < 0 {
-		return 0, false, fmt.Errorf("interactive ignore block is missing its end marker")
+		return 0, false, errors.New("interactive ignore block is missing its end marker")
 	}
 	return position, found, nil
 }
