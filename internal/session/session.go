@@ -1422,6 +1422,9 @@ func report(w io.Writer, s *Settings, items []core.ReconItem) {
 
 // statusWord renders the replica status column like Unison's listing.
 func statusWord(rc core.ReplicaContent, dir core.Direction) string {
+	if rc.Status == core.Unchanged {
+		return ""
+	}
 	if rc.Status == core.MovedIn || rc.Status == core.MovedOut {
 		if rc.Typ == core.Dir {
 			return "rnmd dir"
@@ -1439,16 +1442,22 @@ func statusWord(rc core.ReplicaContent, dir core.Direction) string {
 	}
 	switch rc.Status {
 	case core.Created:
-		if rc.Typ == core.Dir {
-			return "dir"
-		}
-		return t
+		return "new " + t
 	case core.Deleted:
 		return "deleted"
 	case core.PropsChanged:
 		return "props"
 	case core.Modified:
-		return t
+		switch rc.Typ {
+		case core.Dir:
+			return "chgd dir"
+		case core.Symlink:
+			return "chgd lnk"
+		case core.Absent, core.File:
+			return "changed"
+		default:
+			return "changed"
+		}
 	}
 	return t
 }
