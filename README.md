@@ -13,9 +13,14 @@ go test ./internal/... ./cmd/... # unit + session tests
 go test ./test/parity/         # dual-binary parity vs reference Unison
 ```
 
+If you use mise for local development, `mise.toml` pins Go 1.27.4 and Pkl
+0.33.0, and `mise run build` builds `bin/unison-go`. This is separate from the
+test toolchain: the CI unit job reads the Go version from `go.mod`, and the
+parity image pins Go 1.26.0. Both pin Pkl 0.32.1.
+
 `go test ./internal/... ./cmd/...` needs three things on a development host:
 
-- a `pkl` 0.32.1 executable on `PATH` (the version the parity image pins);
+- a `pkl` executable on `PATH`;
 - `umask 022`, which some fixtures assume;
 - either no `watchman` on `PATH` or a usable one. watchman-rs needs
   `WATCHMAN_SOCK` set to its daemon's socket, otherwise the Watchman tests time
@@ -135,9 +140,10 @@ All Unison preference spellings work as single-dash flags
 (`-batch`, `-times`, `-ignore "Name *.tmp"`, `-prefer newer`, …).
 Removed prefs error out, and aliases are accepted.
 
-The `unison` command also reads Unison `.prf` profiles. Use the full filename
-to choose a format explicitly. Given a profile name, it looks for an exact
-filename first, then `<name>.pkl` and `<name>.prf`. If neither default profile
+The `unison` command also reads Unison `.prf` profiles directly, without
+running Pkl. Use the full filename to choose a format explicitly. Given a
+profile name, it looks for an exact filename first, then `<name>.pkl` and
+`<name>.prf`. If neither default profile
 exists, it creates `default.pkl` with private permissions and a sibling schema
 file. Command-line options apply to the current run.
 
@@ -159,6 +165,10 @@ containing spaces inside that text, such as
 `-servercmd "'/opt/My Unison/unison-go'"`. The remote shell interprets those
 quotes after Unison's space/backslash argument splitting. Both Go SSH peers
 must use protocol 0.13.0.
+
+The text UI shows each replica's change on its side of the direction arrow.
+For example, `<---- new file` means the file was created on replica 2 and is
+set to copy to replica 1.
 
 In the text UI, `I`, `N`, and `E` permanently ignore the current path, basename,
 or extension. In Pkl profiles, rules go in the managed `interactiveIgnore`

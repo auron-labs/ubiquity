@@ -45,11 +45,13 @@ combinations. Its compiler matrix belongs to the OCaml implementation.
 | Loaded archive diagnostics (`update.ml:842-865,2740-2758`) | `TestArchiveDumpLifecycle`, `TestNativeRemoteArchiveDumpStream` | Per-root local/SSH state, pre-scan history, continued sync, overrides, failures/recovery and native streamed export safety; diagnostic formats differ |
 | Physical roots (`fspath.ml:263-304`) and root updates | `TestDirectoryRootLifecycle` | Empty/content root creation, permission masks, absent/lost roots, guarded deletion, physical symlink parents, invalid/inaccessible ancestors and property conflicts, locally and over SSH |
 | File preference actions (`ubase/prefs.ml:369-524`) | `TestPreferenceFileActions`, `TestPreferenceFileStartup` | Source-style fragment syntax and nesting, ordering, Pkl setting preservation, validation, startup priority, roots and actual local/SSH synchronization |
+| Unison profile loading | `TestPRFProfileLoading` | Default, named and exact-file selection, the interactive chooser, nested preference files and malformed-profile rejection |
+| Reconciliation listing | `TestNewFileDisplay` | A file created on either replica is labeled `new file` on its side of the arrow and copied to its peer, locally and over SSH |
 | Text retries (`uitext.ml:1477-1489`, `update.ml:2646-2691`) | `TestFailedPathRetry` | Zero/bounded/negative attempts, full configured-path rescans, later additions, explicit path scope, intact source and absent destination after failures |
 | Ownership identities (`props.ml:280-390`) | `TestIdentityNamespacesSSH`, `TestOwnershipSSH` | Named/default versus numeric selection, real different-UID/GID namespaces, file and directory copies, restart, ignored ownership and permission refusals; native migration/wire/zero-safety regressions supplement consumers |
 | Archive leases (`lock.ml`, `update.ml:1205-1268,2738-2749,2865-2907`) | `TestArchiveLockLifecycle` | Local/SSH stale marker refusal, last boolean override, connection-only bypass, explicit override/removal and ordinary recovery; native regressions cover contention and failure/replacement cleanup |
 | Public versus private CLI preferences | `TestRejectPrivateOptions` | Both executables reject 17 private/invented spellings with exit 2 before version output |
-| CI | `.github/workflows/test.yml` | Go race tests on Linux/macOS; Docker parity on Linux; retained reports on failure |
+| CI | `.github/workflows/test.yml` | Go race tests on Ubuntu with Pkl 0.32.1; Docker parity on Ubuntu with a 75-minute job limit; retained reports on failure |
 
 Adapted cases restart each executable at every synchronization. This also checks
 archive persistence. Unlike upstream's in-process test API, the harness compares
