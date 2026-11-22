@@ -24,7 +24,7 @@ No GUI, web service, plugin system, legacy archive compatibility or legacy wire-
 
 Pin toolchain and dependency versions during setup. Do not substitute packages without approval.
 
-Define configuration in a typed Pkl schema and generate its Go types; do not maintain duplicate handwritten models. **The Pkl executable is required wherever configuration is evaluated.** Preserve Unison preference meanings and document `.prf` → Pkl mappings. ([Pkl Go quickstart](https://pkl-lang.org/go/current/quickstart.html))
+Define configuration in a typed Pkl schema and generate its Go types; do not maintain duplicate handwritten models. The Pkl executable is required to evaluate native Pkl profiles and to validate converted profiles. The compatibility CLI parses Unison `.prf` profiles into the same configuration model without invoking Pkl. Preserve Unison preference meanings and document `.prf` → Pkl mappings. ([Pkl Go quickstart](https://pkl-lang.org/go/current/quickstart.html))
 
 Use one SQLite database per profile, outside synchronized roots, with WAL enabled. Store endpoint snapshots, common synchronization state, operations and statistics. The selected driver does not require CGO. ([SQLite driver](https://pkg.go.dev/modernc.org/sqlite))
 

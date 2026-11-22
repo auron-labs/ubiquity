@@ -130,6 +130,11 @@ disabled, a terminal accepts keys without a newline and restores its original
 settings on exit; preserve terminal signals and allow blocked input to be
 canceled. Non-terminal input falls back to line commands.
 
+Reconciliation rows show replica 1's status to the left of the direction
+arrow and replica 2's to the right, followed by the path. An unchanged side
+is blank. A new file is labeled `new file` on the side where it was created.
+Rows for path errors use an error message instead of the status columns.
+
 Explicit `color=true` enables ANSI colors even with `NO_COLOR`, `TERM=dumb`,
 non-terminal output or dumb-TTY input. Automatic color requires both output
 streams to be terminals, `NO_COLOR` to be absent, `TERM` other than `dumb`,
@@ -149,6 +154,8 @@ propagation's concurrent-change checks (`files.ml:956-1039`,
 
 Target: `internal/session/{textinput,textui,diff}.go`. Core direction/proceed
 commands, colors, diff and terminal restoration have executable checks.
+`TestDecisionLineReplicaColumns` checks the row layout; `TestNewFileDisplay`
+compares creation on either side locally and over SSH.
 Matching commands are specified in C-CLI-16 and suspend/resume in C-CLI-17.
 Permanent ignore commands are specified in C-CLI-19.
 

@@ -26,8 +26,10 @@ runs comparisons and writes evidence under `parity-results/`.
 
 ## Build, Test, and Development Commands
 
-Use Go 1.26.0 as declared in `go.mod`.
+The module declares Go 1.26.0 in `go.mod`; local development with mise uses
+Go 1.27.4 and Pkl 0.33.0 as pinned in `mise.toml`.
 
+- `mise run build` builds `bin/unison-go` with the mise toolchain.
 - `go build ./cmd/unison` builds `./unison`.
 - `go run ./cmd/unison -help` displays local CLI usage.
 - `go test ./internal/... ./cmd/...` runs unit and session tests.
