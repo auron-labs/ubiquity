@@ -58,7 +58,7 @@ func decisionLine(s *Settings, it core.ReconItem) string {
 	if s.color {
 		arrow = "\x1b[" + color + "m" + arrow + "\x1b[0m"
 	}
-	return fmt.Sprintf("%-9s %s            %s", statusWord(it.Rc1, it.Direction), arrow, it.DisplayPath())
+	return fmt.Sprintf("%-8s %s %-8s   %s", statusWord(it.Rc1, it.Direction), arrow, statusWord(it.Rc2, it.Direction), it.DisplayPath())
 }
 
 func displayDetails(out io.Writer, it core.ReconItem) {
