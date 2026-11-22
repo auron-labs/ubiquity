@@ -1442,7 +1442,9 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 
 ## Known intentional differences (pending user approval)
 
-- Profile/config files are Pkl (`.pkl`), not `.prf`. Flag spellings preserved.
+- Native profiles use Pkl. The compatibility CLI also reads Unison `.prf`
+  profiles; default creation and same-name suffix precedence favor Pkl
+  ([D-1](CONTRACTS.md#8-intentional-differences-approved-by-plan-pending-user-sign-off)).
 - Archive is one SQLite DB per profile (WAL), not marshalled `ar*` files.
 - Content fingerprint is SHA-256, not MD5 (archive-internal; not observable).
 - New statistics output (SQLite-backed) has no reference equivalent.

@@ -1,15 +1,15 @@
 # Status
 
-## Current state — 2026-11-17
+## Current state — 2026-11-22
 
 The qualification record dated 2026-10-27 covers the declared corpus and
 bounded model only; it is not a production or real-machine qualification.
-This section is the current state: it covers the six changes merged on
-2026-11-17, the evidence since then and the defects found by later testing.
+This section covers changes since that qualification, the evidence collected
+so far and open defects.
 
 ### Merged since the corpus qualification
 
-| PR | Content |
+| Change | Content |
 | --- | --- |
 | #38 | Clean-main baseline under `test/parity/baselines/2026-11-04/`; the parity suite timeout defaults to 60m and `--timeout` overrides it |
 | #34 | Independent post-sync invariants in both shared runners (`test/parity/invariants.go`, [INVARIANTS](../test/parity/INVARIANTS.md)) |
@@ -17,6 +17,10 @@ This section is the current state: it covers the six changes merged on
 | #35 | Seeded random differential histories (`test/parity/random_test.go`, [RANDOM](../test/parity/RANDOM.md)) and the engine fix for C-META-2 (synchronized versus unsynchronized modification times). Archive schema 5 and wire protocol `unison-rs/0.12.0` |
 | #36 | `scripts/release_matrix.py` and the release-only crash probe `TestQualificationCrashRecovery` behind build tag `qualification` ([RELEASE](../test/parity/RELEASE.md)) |
 | #39 | `confirmbigdel` follows upstream's emptied-path rule (C-REC-20): entries matching `ignore` count as present, and an archived requested path that is now absent is emptied whatever its type. The wire protocol is now `unison-rs/0.13.0` |
+| [#40](https://github.com/auron-labs/ubiquity/pull/40) | Current-state documentation and a CI update: unit race tests run on Ubuntu with Pkl 0.32.1; the Docker parity job has a 75-minute CI limit |
+| [`b9b3ba5`](https://github.com/auron-labs/ubiquity/commit/b9b3ba5dc595002d2e16a8a555c31b8466fd593e) | Local development tool pins and a mise build task, plus hk and lint configuration |
+| [`996691d`](https://github.com/auron-labs/ubiquity/commit/996691d87c469c09925ad159dfb8b6740191921e) | Direct Unison `.prf` profile loading and a `prf-to-pkl` migration command ([Configuration](../README.md#configuration)) |
+| [#41](https://github.com/auron-labs/ubiquity/pull/41) | Reconciliation rows show statuses for both replicas; new files are labeled on the side where they were created |
 
 ### Evidence
 
