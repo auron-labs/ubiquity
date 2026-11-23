@@ -90,8 +90,8 @@ Diagnostics describe individual failures; a nonzero exit needs attention.`},
    or: unison [options] profile-name
    or: unison [options] profile-name root1 root2
 Positional, profile and repeated -root values must identify exactly two roots.
-Boolean flags accept -name or -name=true/false. Tri-state flags also accept
-default. Other flags consume one value: -name value or -name=value. Repeat
+Boolean flags accept -name or -name=true/false. Tri-state flags consume one
+value like other flags: -name value or -name=value. Repeat
 list flags to append values; scalar command-line values override the profile.
 Local paths are canonicalized. For SSH, use ssh://user@host//absolute/path;
 this explicit absolute form works in both engines. Here, a single slash also
@@ -153,7 +153,7 @@ func Help(w io.Writer) {
 		if !public {
 			continue // internal pseudo-preferences are not public help entries
 		}
-		argument := map[flagKind]string{kBool: "[=true|false]", kTri: "[=true|false|default]", kInt: "number", kString: "value", kList: "value (repeatable)"}[sp.kind]
+		argument := map[flagKind]string{kBool: "[=true|false]", kTri: "true|false|default", kInt: "number", kString: "value", kList: "value (repeatable)"}[sp.kind]
 		fmt.Fprintf(w, "  -%-23s %-25s %s\n", sp.name, argument, text)
 	}
 	fmt.Fprintln(w, "\nAliases:")

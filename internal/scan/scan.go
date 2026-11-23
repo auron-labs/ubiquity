@@ -116,7 +116,7 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 		// (int31 marshal compatibility).
 		Inode: st.Ino & 0x3FFFFFFF,
 	}}
-	inf.Desc.Perm = uint32(st.Mode) & 0o7777
+	inf.Desc.Perm = uint32(st.Mode) & 0o7777 //nolint:unconvert // Stat_t.Mode width differs across GOOS
 	if opt.SyncOwner {
 		inf.Desc.Uid = int(st.Uid)
 		if !opt.NumericIDs {
