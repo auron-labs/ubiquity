@@ -1,0 +1,15 @@
+extends:
+    - core
+    - go
+    - cli
+agent:
+    - claude-code
+scope: project
+skills:
+    - source: /Users/aaronflorey/Code/agent-skills/skills
+      skills:
+        - untangle-codebase
+    - source: https://github.com/samber/cc-skills-golang
+      branch: main
+      sub-dir: skills
+      skills: '*'
