@@ -24,7 +24,7 @@ type flagKind int
 
 const (
 	kBool   flagKind = iota // -flag or -flag=true/false
-	kTri                    // -flag or -flag=true/false/default (bare => true)
+	kTri                    // -flag V or -flag=V where V is true/false/default/...
 	kInt                    // -flag N or -flag=N
 	kString                 // -flag S or -flag=S
 	kList                   // repeatable string
@@ -189,7 +189,6 @@ func (e *ArgError) Error() string { return e.Msg }
 type recValue struct {
 	name    string
 	vals    *[]string
-	tri     bool
 	ordered *[]preferenceValue
 }
 
@@ -198,7 +197,7 @@ func (v recValue) Set(s string) error {
 		*v.vals = append(*v.vals, s)
 		return ErrHelpRequested
 	}
-	if s != "true" && s != "false" && (!v.tri || s != "default") {
+	if s != "true" && s != "false" {
 		return &ArgError{fmt.Sprintf("wrong argument `%s'; option `%s' expects a boolean", s, v.name)}
 	}
 	*v.vals = append(*v.vals, s)
@@ -286,7 +285,7 @@ var argKinds = func() map[string]flagKind {
 // Source rejects bare dashes and GNU double-dash options. Preserve their
 // spellings while pflag rejects them, so earlier help/errors still win.
 // A separate-argument
-// value after a kString/kInt/kList flag is passed through verbatim —
+// value after a kString/kInt/kList/kTri flag is passed through verbatim —
 // "-sshargs -C" keeps the "-C" (C-CLI-2: non-bool prefs take `-name v`).
 func preprocess(argv []string) ([]string, map[string]string) {
 	out := make([]string, 0, len(argv))
@@ -315,7 +314,7 @@ func preprocess(argv []string) ([]string, map[string]string) {
 				out = append(out, "-"+a)
 			} else {
 				out = append(out, "-"+a)
-				if k, ok := argKinds[a[1:]]; ok && (k == kString || k == kInt || k == kList) {
+				if k, ok := argKinds[a[1:]]; ok && (k == kString || k == kInt || k == kList || k == kTri) {
 					expectValue = true
 				}
 			}
@@ -350,8 +349,8 @@ func Parse(argv []string) (*Parsed, error) {
 		known[sp.name] = sp.kind
 		bucket := bucketFor(sp.name)
 		switch sp.kind {
-		case kBool, kTri:
-			fs.Var(recValue{name: sp.name, vals: bucket, tri: sp.kind == kTri, ordered: &ordered}, sp.name, "")
+		case kBool:
+			fs.Var(recValue{name: sp.name, vals: bucket, ordered: &ordered}, sp.name, "")
 			fs.Lookup(sp.name).NoOptDefVal = "true"
 		default:
 			fs.Var(strValue{name: sp.name, vals: bucket, kind: sp.kind, ordered: &ordered}, sp.name, "")
@@ -365,8 +364,8 @@ func Parse(argv []string) (*Parsed, error) {
 		if kind, ok := known[canon]; ok {
 			bucket := bucketFor(canon)
 			switch kind {
-			case kBool, kTri:
-				fs.Var(recValue{name: canon, vals: bucket, tri: kind == kTri, ordered: &ordered}, alias, "")
+			case kBool:
+				fs.Var(recValue{name: canon, vals: bucket, ordered: &ordered}, alias, "")
 				fs.Lookup(alias).NoOptDefVal = "true"
 			default:
 				fs.Var(strValue{name: canon, vals: bucket, kind: kind, ordered: &ordered}, alias, "")
@@ -430,7 +429,7 @@ func flagNameFromErr(msg string) string {
 	// pflag: "flag needs an argument: -x" or "flag needs an argument: x"
 	parts := strings.Split(msg, ":")
 	last := strings.TrimSpace(parts[len(parts)-1])
-	return "-" + strings.TrimPrefix(last, "-")
+	return "-" + strings.TrimPrefix(last, "--")
 }
 
 // Fatalf prints a fatal error and returns the exit code suggestion.
