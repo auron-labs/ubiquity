@@ -91,8 +91,7 @@ func pklLiteral(s string, i int) (int, bool, error) {
 }
 
 func ignoreBlockEnd(s string) (int, bool, error) {
-	const begin = "// unison-rs interactive ignores: begin"
-	const end = "// unison-rs interactive ignores: end"
+	const begin, end = ignoreBeginMarker, ignoreEndMarker
 	depth, found, position := 0, false, -1
 	for i := 0; i < len(s); {
 		if depth == 0 && strings.HasPrefix(s[i:], begin) {

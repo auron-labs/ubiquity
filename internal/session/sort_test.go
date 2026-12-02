@@ -28,7 +28,6 @@ func TestSortActionSizesAndPriorities(t *testing.T) {
 		{Path: "c-props", Direction: core.Replica1ToReplica2, Rc1: file(500, core.PropsChanged), Rc2: file(500, core.Unchanged)},
 		{Path: "b-new", Direction: core.Replica1ToReplica2, Rc1: file(1, core.Created)},
 		{Path: "a-clean", Direction: core.Replica1ToReplica2, Rc1: file(100, core.Modified)},
-		{Path: "x-partial", Direction: core.Replica1ToReplica2, Errors1: []string{"unreadable child"}},
 		{Path: "y-conflict", Direction: core.Conflict},
 		{Path: "z-problem", Problem: "permission denied"},
 	}
@@ -38,10 +37,10 @@ func TestSortActionSizesAndPriorities(t *testing.T) {
 	for _, it := range items {
 		paths = append(paths, it.Path)
 	}
-	if want := []string{"z-problem", "y-conflict", "x-partial", "a-clean", "b-new", "c-props", "d-delete", "e-reverse"}; !slices.Equal(paths, want) {
+	if want := []string{"z-problem", "y-conflict", "a-clean", "b-new", "c-props", "d-delete", "e-reverse"}; !slices.Equal(paths, want) {
 		t.Fatalf("order=%v want %v", paths, want)
 	}
-	if order.length(items[5]) != 0 || order.length(items[6]) != 0 || order.length(items[7]) != 3 {
+	if order.length(items[4]) != 0 || order.length(items[5]) != 0 || order.length(items[6]) != 3 {
 		t.Fatal("sizes must describe the selected action")
 	}
 }

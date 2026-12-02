@@ -97,17 +97,20 @@ func run() int {
 	runTests := len(testValues) > 0 && testValues[len(testValues)-1] == "true"
 	var fixtures selftest.Fixtures
 	defer fixtures.Remove()
+	// Profile loading reads source/include files once the profile itself has
+	// been read; the self-tests start from the expanded overrides.
+	var expanded prefs.CliOverrides
 	loadOptions := prefs.LoadOptions{IgnoreProfile: testPresent, PrepareOverrides: func() (prefs.CliOverrides, error) {
 		overrides, err := parsed.ExpandFiles(stateDir)
 		if err != nil {
 			return nil, err
 		}
-		parsed.Overrides = overrides
 		if runTests {
 			if err := fixtures.Provide(overrides, len(parsed.Positionals)); err != nil {
 				return nil, err
 			}
 		}
+		expanded = overrides
 		return overrides, nil
 	}}
 	if _, interactive := early["i"]; interactive && len(parsed.Positionals) == 0 {
@@ -139,7 +142,7 @@ func run() int {
 		return session.Run(ctx, s, os.Stdout, os.Stderr)
 	}
 	if runTests {
-		return selftest.Run(ctx, s, parsed.Overrides, os.Stdout, os.Stderr)
+		return selftest.Run(ctx, s, expanded, os.Stdout, os.Stderr)
 	}
 	if s.Prof.Daemon || s.Prof.Repeat != "" {
 		poll, err := daemon.ParseRepeat(s.Prof.Repeat)

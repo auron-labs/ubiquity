@@ -25,7 +25,6 @@ import (
 type Options struct {
 	UnsafeNewFiles     bool // fastercheckUNSAFE: pseudo-fingerprints for newly discovered files only
 	Xattrs             xattr.Options
-	TrackRoot          bool // retain the empty-path root node
 	AllowMissingRoot   bool // an absent root is a missing snapshot, not a scan error
 	IgnoreInodeNumbers bool // ignoreinodenumbers
 	// PS selects the recorded properties; with Times, regular-file
@@ -54,9 +53,10 @@ type Options struct {
 	// (fileinfo.ml: the lstat becomes a stat of the target).
 	Follow      *pred.Matcher
 	FollowSpecs []string
-	// Fingerprint overrides file-content hashing; used for remote roots
-	// whose files are not locally readable. nil => local Fingerprint.
+	// Fingerprint and Lstat read the scanned root's files for Detect; a
+	// remote root's files are not locally readable. nil => local.
 	Fingerprint func(abs string) (core.Fingerprint, error)
+	Lstat       func(abs string) (*Info, error)
 }
 
 func fingerprintFor(opt *Options, abs string) (core.Fingerprint, error) {
@@ -64,6 +64,13 @@ func fingerprintFor(opt *Options, abs string) (core.Fingerprint, error) {
 		return opt.Fingerprint(abs)
 	}
 	return Fingerprint(abs)
+}
+
+func lstatFor(opt *Options, abs string) (*Info, error) {
+	if opt.Lstat != nil {
+		return opt.Lstat(abs)
+	}
+	return StatFor(abs, opt)
 }
 
 // Info is the scanned state of one path (Fileinfo.t subset).
@@ -169,14 +176,6 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 // (exported for propagation checks; never follows `follow`).
 func StatFor(abs string, opt *Options) (*Info, error) {
 	return lstatInfo(abs, "", opt)
-}
-
-// isSymlinkNow reports whether root/path currently exists as a symlink
-// on disk (for links=false archive preservation in Detect).
-func isSymlinkNow(root, p string) bool {
-	var st syscall.Stat_t
-	return syscall.Lstat(filepath.Join(root, filepath.FromSlash(p)), &st) == nil &&
-		st.Mode&syscall.S_IFMT == syscall.S_IFLNK
 }
 
 // ignored reports whether path is ignored: matches `ignore` and not
@@ -323,8 +322,8 @@ func FingerprintReader(r io.Reader) (core.Fingerprint, error) {
 
 // StampFor computes the detection stamp for a scanned file
 // (Fileinfo.stamp).
-func StampFor(inf *Info, opt *Options) (core.StampKind, int64) {
-	if opt.IgnoreInodeNumbers {
+func StampFor(inf *Info, ignoreInodeNumbers bool) (core.StampKind, int64) {
+	if ignoreInodeNumbers {
 		return core.StampNoStamp, 0
 	}
 	return core.StampInode, int64(inf.Desc.Inode)

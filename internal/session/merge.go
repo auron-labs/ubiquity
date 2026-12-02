@@ -154,7 +154,7 @@ func (r *syncRun) mergeItem(ctx context.Context, it core.ReconItem) error {
 	inputs := [2]string{temp("merge1-"), temp("merge2-")}
 	outputs := [2]string{temp("mergenew1-"), temp("mergenew2-")}
 	workingArchive, newArchive := temp("mergearch-"), temp("mergenewarch-")
-	local := &replica.Local{}
+	local := targets[0]
 	cleanup := !r.Prof.Keeptempfilesaftermerge
 	temps := []string{inputs[0], inputs[1], workingArchive, outputs[0], outputs[1], newArchive}
 	defer func() {
@@ -196,30 +196,26 @@ func (r *syncRun) mergeItem(ctx context.Context, it core.ReconItem) error {
 		return err
 	}
 	logger := trace.FromContext(ctx)
-	if logger != nil {
-		if err := logger.Log("Merge command: " + command + "\n"); err != nil {
-			return err
-		}
+	if err := logger.Log("Merge command: " + command + "\n"); err != nil {
+		return err
 	}
 	cmd := shell.Command(ctx, "/bin/sh", "-c", command)
 	log, commandErr := cmd.CombinedOutput()
-	if logger != nil {
-		status := "exited (0)"
-		if commandErr != nil {
-			status = commandErr.Error()
-			if exit, ok := errors.AsType[*exec.ExitError](commandErr); ok {
-				if wait, ok := exit.Sys().(syscall.WaitStatus); ok {
-					if wait.Signaled() {
-						status = fmt.Sprintf("killed with signal %d", ocamlSignal(wait.Signal()))
-					} else {
-						status = fmt.Sprintf("exited (%d)", wait.ExitStatus())
-					}
+	status := "exited (0)"
+	if commandErr != nil {
+		status = commandErr.Error()
+		if exit, ok := errors.AsType[*exec.ExitError](commandErr); ok {
+			if wait, ok := exit.Sys().(syscall.WaitStatus); ok {
+				if wait.Signaled() {
+					status = fmt.Sprintf("killed with signal %d", ocamlSignal(wait.Signal()))
+				} else {
+					status = fmt.Sprintf("exited (%d)", wait.ExitStatus())
 				}
 			}
 		}
-		if err := logger.Log(fmt.Sprintf("Merge result (%s):\n%s\n", status, log)); err != nil {
-			return err
-		}
+	}
+	if err := logger.Log(fmt.Sprintf("Merge result (%s):\n%s\n", status, log)); err != nil {
+		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err

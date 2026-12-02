@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,19 +36,17 @@ func opBytes(it core.ReconItem) int64 {
 // logOp writes one ops row for a recon item with a Unison-style direction
 // arrow and a status of ok|skip|fail.
 func (r *syncRun) logOp(it core.ReconItem, res *prop.Result) {
-	action, arrow := "copy", "---->"
+	action := "copy"
 	switch it.Direction {
-	case core.Replica2ToReplica1:
-		arrow = "<----"
 	case core.Conflict:
-		action, arrow = "conflict", "<-?->"
+		action = "conflict"
 	case core.MergeDir:
-		action, arrow = "merge", "<-M->"
+		action = "merge"
 	}
 	if it.Problem != "" {
 		action = "problem"
 	}
-	if it.Move != nil && it.Direction != core.Conflict && it.Direction != core.MergeDir && it.Problem == "" {
+	if movePropagates(it) {
 		action = "copy+delete"
 	}
 	if res.Moved {
@@ -71,7 +68,7 @@ func (r *syncRun) logOp(it core.ReconItem, res *prop.Result) {
 		status = "fail"
 	}
 	// Statistics never fail a synchronization.
-	_ = r.arch.LogOp(time.Now().Unix(), action, it.Path, arrow, opBytes(it), status)
+	_ = r.arch.LogOp(time.Now().Unix(), action, it.Path, it.Direction.Arrow(), opBytes(it), status)
 }
 
 // propagateItem executes one recon item and updates the archive in a
@@ -79,7 +76,7 @@ func (r *syncRun) logOp(it core.ReconItem, res *prop.Result) {
 // succeeds.
 func (r *syncRun) propagateItem(ctx context.Context, it core.ReconItem) (res prop.Result) {
 	defer func() { r.logOp(it, &res) }()
-	if it.Move != nil && it.Problem == "" && it.Direction != core.Conflict && it.Direction != core.MergeDir {
+	if movePropagates(it) {
 		return r.propagateMove(ctx, it)
 	}
 	return r.propagatePlainItem(ctx, it)
@@ -94,7 +91,6 @@ func physicalPath(t replica.Target, p string, inf *scan.Info) string {
 }
 
 func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem) (res prop.Result) {
-	res = prop.Result{Path: it.Path}
 	if it.Problem != "" {
 		res.Skipped = true
 		return res
@@ -115,10 +111,11 @@ func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem) (re
 	srcInfo, dstInfo := srcSnap[srcPath], dstSnap[dstPath]
 	srcAbs, dstAbs := physicalPath(srcT, srcPath, srcInfo), physicalPath(dstT, dstPath, dstInfo)
 
-	// files.ml finishCopy: when a conflicted item was resolved by
-	// force/prefer, preserve the loser's content before overwriting.
-	if r.Prop.CopyOnConflict && it.DefaultDirection == core.Conflict && it.Propagates() {
-		if err := preserveConflict(dstT, dstAbs, dstInfo); err != nil {
+	action := it.Action()
+	installAbs := dstAbs
+	if action != core.ActSetProps && r.keepsConflictCopy(it) {
+		var err error
+		if installAbs, err = preserveConflict(dstT, dstAbs, dstInfo); err != nil {
 			res.Err = err
 			return res
 		}
@@ -137,7 +134,6 @@ func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem) (re
 	if srcInfo != nil {
 		source.Desc = srcInfo.Desc
 	}
-	action := it.Action()
 
 	if action != core.ActSetProps && dstInfo != nil && pred.Ignored(r.Backup, r.BackupNot, dstPath) {
 		if err := prop.Verify(dstT, dstAbs, dstPath, dstInfo, r.Prop.Scan); err != nil {
@@ -218,13 +214,13 @@ func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem) (re
 		var err error
 		switch source.Typ {
 		case core.File:
-			post, err = prop.CopyFile(srcT, dstT, srcAbs, dstAbs, srcInfo, r.Prop, dstInfo)
+			post, err = prop.CopyFile(srcT, dstT, srcAbs, installAbs, srcInfo, r.Prop, dstInfo)
 		case core.Dir:
-			res.Err = r.copySubtree(ctx, srcSide, srcPath, dstPath)
+			res.Err = r.copySubtree(ctx, srcSide, srcPath, dstPath, installAbs)
 			res.OK = res.Err == nil
 			return res
 		case core.Symlink:
-			post, err = prop.MkSymlink(dstT, dstAbs, srcInfo.Link, dstInfo)
+			post, err = prop.MkSymlink(dstT, installAbs, srcInfo.Link, dstInfo)
 		default:
 			err = fmt.Errorf("unsupported copy type %v", source.Typ)
 		}
@@ -238,17 +234,25 @@ func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem) (re
 	return res
 }
 
-// preserveConflict saves the losing replica's content as
-// "<abs> (conflict_on_YYYY-MM-DD)" (numbered " #N" on collision);
-// when the losing side was already absent it writes an empty
-// "..._was_deleted" marker (files.ml finishCopy).
-func preserveConflict(t replica.Target, abs string, dstInfo *scan.Info) error {
+// keepsConflictCopy reports whether copyonconflict preserves the
+// destination before propagating onto it: transport.ml passes files.ml
+// prepareCopy notDefault = dir <> def.
+func (r *syncRun) keepsConflictCopy(it core.ReconItem) bool {
+	return r.Prop.CopyOnConflict && it.Direction != it.DefaultDirection
+}
+
+// preserveConflict implements files.ml prepareCopy/finishCopy: an existing
+// destination is kept as "<abs> (conflict_on_YYYY-MM-DD)" (numbered " #N" on
+// collision), and an absent one makes the propagated object arrive as
+// "<abs> (conflict_on_YYYY-MM-DD_was_deleted)". It returns where the
+// propagated object is installed.
+func preserveConflict(t replica.Target, abs string, dstInfo *scan.Info) (string, error) {
 	if dstInfo != nil && dstInfo.Typ == core.Dir {
-		return nil // directories are not preserved (files.ml)
+		return abs, nil // shortcut: files.ml copies a directory recursively; port it when copyonconflict must cover directories
 	}
-	suffix := "_was_deleted"
-	if dstInfo != nil && dstInfo.Typ == core.File {
-		suffix = ""
+	suffix := ""
+	if dstInfo == nil {
+		suffix = "_was_deleted"
 	}
 	date := time.Now().Format("2006-01-02")
 	var dst string
@@ -262,41 +266,45 @@ func preserveConflict(t replica.Target, abs string, dstInfo *scan.Info) error {
 			dst = cand
 			break
 		} else if err != nil {
-			return err
+			return "", err
 		}
 	}
-	var data io.Reader = strings.NewReader("")
-	if suffix == "" {
-		rc, err := t.ReadFileAt(abs, 0)
-		if err != nil {
-			return err
-		}
-		defer rc.Close()
-		data = rc
+	if dstInfo == nil {
+		return dst, nil
 	}
-	tmp, err := t.WriteTemp(dst, data)
+	if dstInfo.Typ == core.Symlink {
+		tmp := replica.TempName(t, dst)
+		if err := t.Symlink(tmp, dstInfo.Link); err != nil {
+			return "", err
+		}
+		return abs, t.Rename(tmp, dst)
+	}
+	rc, err := t.ReadFileAt(abs, 0)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if suffix == "" {
-		// The conflict copy keeps the original file's permission bits
-		// (files.ml keeps the copied temp's props); failing to set them
-		// does not lose the preserved content.
-		_, _ = t.SetProps(tmp, core.Props{Perm: dstInfo.Desc.Perm},
-			&replica.PropOpts{PS: core.PropsSync{PermMask: 0o7777}})
+	defer rc.Close()
+	tmp, err := t.WriteTemp(dst, rc)
+	if err != nil {
+		return "", err
 	}
-	return t.Rename(tmp, dst)
+	// The conflict copy keeps the original file's permission bits (files.ml
+	// keeps the copied temp's props); failing to set them does not lose the
+	// preserved content.
+	_, _ = t.SetProps(tmp, core.Props{Perm: dstInfo.Desc.Perm},
+		&replica.PropOpts{PS: core.PropsSync{PermMask: 0o7777}})
+	return abs, t.Rename(tmp, dst)
 }
 
 // copySubtree copies a created or replaced directory with all its
 // descendants: it stages the tree next to the destination and installs it
 // with one rename (the flat equivalent of Unison's recursive copy).
-func (r *syncRun) copySubtree(ctx context.Context, srcSide int, dir, dstDir string) error {
+func (r *syncRun) copySubtree(ctx context.Context, srcSide int, dir, dstDir, dstRoot string) error {
 	dstSide := 3 - srcSide
 	srcT, dstT := r.target(srcSide), r.target(dstSide)
 	srcSnap, dstSnap := r.snap(srcSide), r.snap(dstSide)
-	srcRoot, dstRoot := physicalPath(srcT, dir, srcSnap[dir]), physicalPath(dstT, dstDir, dstSnap[dstDir])
-	stage := replica.TempName(dstT.Root().Canon, dstRoot)
+	srcRoot := physicalPath(srcT, dir, srcSnap[dir])
+	stage := replica.TempName(dstT, dstRoot)
 	committed := false
 	defer func() {
 		if !committed {
@@ -402,7 +410,7 @@ func (s *Settings) entryFor(rep int, p string, inf *scan.Info, fp core.Fingerpri
 	if inf.Typ == core.File {
 		e.Fp = fp
 		e.Pseudo = inf.Pseudo
-		e.StampKind, e.StampVal = scan.StampFor(inf, &scan.Options{})
+		e.StampKind, e.StampVal = scan.StampFor(inf, s.Prof.Ignoreinodenumbers)
 	}
 	return e
 }

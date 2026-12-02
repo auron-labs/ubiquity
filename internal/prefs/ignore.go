@@ -20,9 +20,11 @@ import (
 )
 
 const (
-	ignoreBytes = "~unison-bytes:"
-	ignoreBegin = "// unison-rs interactive ignores: begin\ninteractiveIgnore {\n"
-	ignoreEnd   = "}\n// unison-rs interactive ignores: end\n"
+	ignoreBytes       = "~unison-bytes:"
+	ignoreBeginMarker = "// unison-rs interactive ignores: begin"
+	ignoreEndMarker   = "// unison-rs interactive ignores: end"
+	ignoreBegin       = ignoreBeginMarker + "\ninteractiveIgnore {\n"
+	ignoreEnd         = "}\n" + ignoreEndMarker + "\n"
 )
 
 func decodeIgnoreRule(rule string) (string, error) {

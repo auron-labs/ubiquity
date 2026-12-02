@@ -32,7 +32,7 @@ func CommitReplacement(dst replica.Target, tmp, abs string, expected *scan.Info)
 	if expected == nil || expected.Typ != core.Dir && staged.Typ != core.Dir {
 		return dst.Rename(tmp, abs)
 	}
-	backup := replica.TempName(dst.Root().Canon, abs)
+	backup := replica.TempName(dst, abs)
 	if err := dst.Rename(abs, backup); err != nil {
 		return err
 	}

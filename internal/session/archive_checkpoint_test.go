@@ -10,6 +10,38 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/state"
 )
 
+// Rows written by propagation carry the stamp detection computes, so
+// ignoreinodenumbers records none (fileinfo.ml stamp).
+func TestPropagatedRowsHonorIgnoreInodeNumbers(t *testing.T) {
+	a, b, st := setup(t)
+	writeFile(t, filepath.Join(a, "f"), "data")
+	if code, out := runSync(t, a, b, st, map[string]string{"ignoreinodenumbers": "true"}); code != 0 {
+		t.Fatalf("exit=%d\n%s", code, out)
+	}
+	path := archivePath(t, st, a, b)
+	archive, err := state.Open(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	root1, root2, err := state.ReadRoots(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := archive.BindRoots(root1, root2); err != nil {
+		t.Fatal(err)
+	}
+	for side := 1; side <= 2; side++ {
+		entries, err := archive.Load(side)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if entry := entries["f"]; entry == nil || entry.StampKind != core.StampNoStamp || entry.StampVal != 0 {
+			t.Fatalf("side %d: row %+v", side, entry)
+		}
+	}
+}
+
 func TestEqualCheckpointSupersedesCaseRenameRefresh(t *testing.T) {
 	a, b, st := setup(t)
 	for _, root := range []string{a, b} {

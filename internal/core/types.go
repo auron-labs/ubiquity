@@ -95,7 +95,6 @@ type Content struct {
 	Stamp    StampKind   // files only
 	StampVal int64       // inode when Stamp==StampInode
 	PermChg  PermChange  // dirs only
-	Empty    bool        // dirs only: directory is now empty
 	LinkText string      // symlinks only
 }
 
@@ -174,7 +173,6 @@ type ReconItem struct {
 	Direction        Direction
 	DefaultDirection Direction
 	Reason           string // conflict reason
-	Errors1, Errors2 []string
 	Move             *Move
 }
 
@@ -196,6 +194,24 @@ func (rc ReplicaContent) ContentUnchanged() bool {
 // Propagates reports whether the direction copies one replica onto the other.
 func (r ReconItem) Propagates() bool {
 	return r.Direction == Replica1ToReplica2 || r.Direction == Replica2ToReplica1
+}
+
+// Skipped reports an item that propagation leaves alone: a Problem or a conflict.
+func (r ReconItem) Skipped() bool {
+	return r.Problem != "" || r.Direction == Conflict
+}
+
+// Arrow is the direction as Unison displays and logs it.
+func (d Direction) Arrow() string {
+	switch d {
+	case Replica1ToReplica2:
+		return "---->"
+	case Replica2ToReplica1:
+		return "<----"
+	case MergeDir:
+		return "<-M->"
+	}
+	return "<-?->"
 }
 
 // Sides returns the source and destination replicas (1 or 2) of the

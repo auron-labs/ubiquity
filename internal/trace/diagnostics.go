@@ -26,6 +26,9 @@ func (l *Logger) enabled(module string) bool {
 }
 
 func (l *Logger) DebugEnabled(module string) bool {
+	if l == nil {
+		return false
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return !l.closed && l.enabled(module)
@@ -49,6 +52,9 @@ func (l *Logger) debug(module, message string) {
 // Debugf emits selected diagnostics to stderr, independently of log/silent.
 // Diagnostic messages do not enter the action log.
 func (l *Logger) Debugf(module, format string, args ...any) {
+	if l == nil {
+		return
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.closed || l.console == nil || !l.enabled(module) {
@@ -60,6 +66,9 @@ func (l *Logger) Debugf(module, format string, args ...any) {
 // Timer measures an actual phase. Like Trace.message, timing messages are
 // suppressed by terse/silent and are never written to the action log.
 func (l *Logger) Timer(description string) func() {
+	if l == nil {
+		return func() {}
+	}
 	l.mu.Lock()
 	show := !l.closed && l.console != nil && l.config.Timers && !l.config.Terse && !l.config.Silent
 	if show {

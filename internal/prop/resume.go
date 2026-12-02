@@ -32,7 +32,7 @@ func copySpec(target replica.Target, abs string) string {
 }
 
 func copyResumable(src, dst replica.Target, srcAbs, dstAbs string, source, expected *scan.Info, o *Options) (string, error) {
-	tmp := replica.PartialName(dst.Root().Canon, dstAbs)
+	tmp := replica.PartialName(dst, dstAbs)
 	partial, err := dst.Lstat(tmp)
 	if err != nil && !os.IsNotExist(err) {
 		return tmp, err
@@ -120,11 +120,7 @@ func copyResumable(src, dst replica.Target, srcAbs, dstAbs string, source, expec
 		}
 	}
 	if offset > 0 {
-		if logger := trace.FromContext(o.Context); logger != nil {
-			logger.Debugf("copy", "Keeping %d bytes previously transferred for file %s\n", offset, filepath.Base(srcAbs))
-		} else if o.DebugCopy && o.Output != nil {
-			fmt.Fprintf(o.Output, "Keeping %d bytes previously transferred for file %s\n", offset, filepath.Base(srcAbs))
-		}
+		trace.FromContext(o.Context).Debugf("copy", "Keeping %d bytes previously transferred for file %s\n", offset, filepath.Base(srcAbs))
 	}
 	reader, err := src.ReadFileAt(srcAbs, offset)
 	if err != nil {

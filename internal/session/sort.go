@@ -48,8 +48,6 @@ func (order *sortOrder) length(it core.ReconItem) int64 {
 }
 
 func (order *sortOrder) sort(items []core.ReconItem, beforeOverrides bool) {
-	problem := func(it core.ReconItem) bool { return it.Problem != "" || it.Direction == core.Conflict }
-	partial := func(it core.ReconItem) bool { return problem(it) || len(it.Errors1)+len(it.Errors2) > 0 }
 	created := func(it core.ReconItem) bool {
 		return it.Problem == "" && (it.Rc1.Status == core.Created || it.Rc2.Status == core.Created)
 	}
@@ -60,7 +58,7 @@ func (order *sortOrder) sort(items []core.ReconItem, beforeOverrides bool) {
 		if beforeOverrides {
 			a.Direction, b.Direction = a.DefaultDirection, b.DefaultDirection
 		}
-		for _, predicate := range []func(core.ReconItem) bool{problem, partial, first} {
+		for _, predicate := range []func(core.ReconItem) bool{core.ReconItem.Skipped, first} {
 			if x, y := predicate(a), predicate(b); x != y {
 				return x
 			}

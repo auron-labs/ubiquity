@@ -30,7 +30,7 @@ func (r *syncRun) plannedLog(items []core.ReconItem) string {
 	updates, skipped := 0, 0
 	var bytes [2]int64
 	for _, it := range items {
-		if it.Problem != "" || it.Direction == core.Conflict {
+		if it.Skipped() {
 			skipped++
 			continue
 		}

@@ -170,12 +170,8 @@ func detectMoves(items []core.ReconItem, opt *Options) []core.ReconItem {
 					}
 					ri.SetContent(side, rc)
 					ri.Move = &core.Move{Side: side, Other: paired}
-					ri.Errors1 = append(append([]string(nil), ri.Errors1...), paired.Errors1...)
-					ri.Errors2 = append(append([]string(nil), ri.Errors2...), paired.Errors2...)
 					replacements[a], hidden[b] = ri, true
-					if logger := trace.FromContext(opt.Context); logger != nil {
-						logger.Debugf("moves", "Found a possible move in replica %d: %s to %s\n", side, items[deleted].Path, items[added].Path)
-					}
+					trace.FromContext(opt.Context).Debugf("moves", "Found a possible move in replica %d: %s to %s\n", side, items[deleted].Path, items[added].Path)
 				}
 			}
 		}

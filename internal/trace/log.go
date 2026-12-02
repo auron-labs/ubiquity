@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -29,7 +28,8 @@ type Config struct {
 }
 
 // Logger belongs to the client process, including all repeat-mode runs.
-// Close releases its signal subscription and current file.
+// Close releases its signal subscription and current file. A nil Logger
+// discards everything.
 type Logger struct {
 	mu              sync.Mutex
 	stateDir        string
@@ -68,12 +68,18 @@ func New(stateDir string, console io.Writer) *Logger {
 }
 
 func (l *Logger) Configure(c Config) {
+	if l == nil {
+		return
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.config = c
 }
 
 func (l *Logger) Started() bool {
+	if l == nil {
+		return false
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.started
@@ -112,8 +118,6 @@ func FromContext(ctx context.Context) *Logger {
 	return l
 }
 
-var colors = regexp.MustCompile("\x1b\\[[0-9;:]*m")
-
 type logMode uint8
 
 const (
@@ -125,7 +129,10 @@ const (
 
 // write emits console messages independently of the log preference. Opening
 // failures are fatal; write failures are ignored, as in upstream Trace.writeLog.
-func (l *Logger) write(message string, mode logMode, stripColor bool) error {
+func (l *Logger) write(message string, mode logMode) error {
+	if l == nil {
+		return nil
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.closed {
@@ -163,24 +170,23 @@ func (l *Logger) write(message string, mode logMode, stripColor bool) error {
 		}
 		l.file, l.filename = file, name
 	}
-	if stripColor {
-		message = colors.ReplaceAllString(message, "")
-	}
 	_, _ = io.WriteString(l.file, message)
 	return nil
 }
 
-func (l *Logger) Only(message string) error { return l.write(message, logOnly, false) }
+func (l *Logger) Only(message string) error { return l.write(message, logOnly) }
 
 // File records a message already rendered by the UI, without echoing it again.
-func (l *Logger) File(message string) error    { return l.write(message, logFile, false) }
-func (l *Logger) Log(message string) error     { return l.write(message, logNormal, false) }
-func (l *Logger) Color(message string) error   { return l.write(message, logNormal, true) }
-func (l *Logger) Verbose(message string) error { return l.write(message, logVerbose, false) }
+func (l *Logger) File(message string) error    { return l.write(message, logFile) }
+func (l *Logger) Log(message string) error     { return l.write(message, logNormal) }
+func (l *Logger) Verbose(message string) error { return l.write(message, logVerbose) }
 
 // Start is called after profile evaluation and before root validation. Repeat
 // mode reuses this header and logs each subsequent propagation separately.
 func (l *Logger) Start(roots []string) error {
+	if l == nil {
+		return nil
+	}
 	l.mu.Lock()
 	if l.started {
 		l.mu.Unlock()

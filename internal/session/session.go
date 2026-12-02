@@ -11,7 +11,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -113,11 +112,10 @@ func load(ctx context.Context, stateDir, profile string, roots []string, ov pref
 		return nil, err
 	}
 	roots = append(slices.Clip(roots), prof.Roots...)
-	if logger := trace.FromContext(ctx); logger != nil {
-		logger.Configure(traceConfig(prof))
-		if err := logger.Start(roots); err != nil {
-			return nil, err
-		}
+	logger := trace.FromContext(ctx)
+	logger.Configure(traceConfig(prof))
+	if err := logger.Start(roots); err != nil {
+		return nil, err
 	}
 	for i, p := range prof.Path {
 		prof.Path[i], err = core.NormalizePath(p)
@@ -165,22 +163,17 @@ func load(ctx context.Context, stateDir, profile string, roots []string, ov pref
 	if prof.Backuploc != "central" && prof.Backuploc != "local" {
 		return nil, errors.New("backuploc must be central or local")
 	}
-	prefix := prof.Backupprefix
-	if !strings.Contains(filepath.Base(prefix)+prof.Backupsuffix, "$VERSION") {
+	backups := replica.BackupOptions{Location: prof.Backuploc, Directory: prof.Backupdir, Prefix: prof.Backupprefix, Suffix: prof.Backupsuffix, Max: prof.Maxbackups}
+	if !strings.Contains(filepath.Base(backups.Prefix)+backups.Suffix, "$VERSION") {
 		return nil, errors.New("either backupprefix or backupsuffix must contain '$VERSION'")
 	}
-	if strings.Count(prefix, "$VERSION") > 1 || strings.Count(prof.Backupsuffix, "$VERSION") > 1 {
+	if strings.Count(backups.Prefix, "$VERSION") > 1 || strings.Count(backups.Suffix, "$VERSION") > 1 {
 		return nil, errors.New("$VERSION should only appear once in each backup naming preference")
 	}
 	// Backup files are excluded on every run, not just after their creation.
 	prof.Ignore = append(prof.Ignore, "Name *.unison.bak")
-	if prof.Backuploc == "local" {
-		pattern := func(s string) string { return strings.ReplaceAll(regexp.QuoteMeta(s), `\$VERSION`, "[0-9]+") }
-		rx := "(.*/)?" + pattern(filepath.Base(prefix)) + ".*" + pattern(prof.Backupsuffix)
-		if dir := filepath.Dir(prefix); dir != "." {
-			rx = "(.*/)?" + regexp.QuoteMeta(filepath.ToSlash(dir))
-		}
-		prof.Ignore = append(prof.Ignore, "Regex "+rx)
+	if pattern := backups.LocalIgnore(); pattern != "" {
+		prof.Ignore = append(prof.Ignore, pattern)
 	}
 
 	s := &Settings{
@@ -196,7 +189,7 @@ func load(ctx context.Context, stateDir, profile string, roots []string, ov pref
 			Owner: prof.Owner, Group: prof.Group,
 			NumericIDs: prof.Numericids, Xattrs: prof.Xattrs,
 		},
-		BackupOptions: replica.BackupOptions{Location: prof.Backuploc, Directory: prof.Backupdir, Prefix: prefix, Suffix: prof.Backupsuffix, Max: prof.Maxbackups},
+		BackupOptions: backups,
 	}
 	s.Xattrs, err = xattr.Compile(xattr.Specs{Enabled: prof.Xattrs, Ignore: prof.Xattrignore, IgnoreNot: prof.Xattrignorenot, IgnoreCase: ic, Latin1: !unicode})
 	if err != nil {
@@ -211,6 +204,7 @@ func load(ctx context.Context, stateDir, profile string, roots []string, ov pref
 		MaxSizeThreshold: int64(prof.Maxsizethreshold),
 		Case:             mode,
 		Root:             recon.Roots{Root1: r1, Root2: r2, Raw1: R1.Raw, Raw2: R2.Raw, Host1: R1.Host, Host2: R2.Host},
+		Moves:            prof.MovesExperimental,
 	}
 	// Every pattern preference is user input: a malformed one is a load error.
 	for _, pattern := range []struct {
@@ -314,7 +308,7 @@ func (s *Settings) ScanOptions() *scan.Options {
 
 // syncRun is one run's connected replicas, archive and scan results, shared
 // by planning, the text UI and propagation. Its Settings are a per-run copy
-// whose Prop carries this run's scan options, context and output.
+// (see startRun).
 type syncRun struct {
 	*Settings
 	targets [2]replica.Target
@@ -328,32 +322,97 @@ type syncRun struct {
 func (r *syncRun) target(side int) replica.Target      { return r.targets[side-1] }
 func (r *syncRun) snap(side int) map[string]*scan.Info { return r.snaps[side-1] }
 
-// plan is the scanned and reconciled state of both replicas.
+// plan is the archived, scanned and reconciled state of both replicas.
 type plan struct {
-	errs  [2]map[string]error
-	dets  [2]*scan.Result
-	recon *recon.Out
+	archives    [2]map[string]*state.Entry
+	found       bool // the archive held history for these roots
+	rootHistory []*state.Entry
+	errs        [2]map[string]error
+	dets        [2]*scan.Result
+	recon       *recon.Out
 }
 
-// plan scans both replicas, detects their updates against the archived
+// errDeclined reports that the user chose not to continue.
+var errDeclined = errors.New("declined")
+
+// startRun opens the archive of the connected replicas and plans one run
+// with its own copy of s, carrying this run's ignore patterns, scan start,
+// context and output.
+func startRun(ctx context.Context, s *Settings, t1, t2 replica.Target, ui *terminal.Input, out io.Writer, color bool) (r *syncRun, p *plan, err error) {
+	resolved := *s
+	s = &resolved
+	if s.Matcher, err = pred.NewMatcher(s.ignoreSpecs(), s.Case); err != nil {
+		return nil, nil, err
+	}
+	arch, names, err := openArchive(s, t1, t2, out)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() {
+		if err != nil {
+			arch.Close()
+		}
+	}()
+	t1.TempCleanup()
+	t2.TempCleanup()
+	opt := s.ScanOptions()
+	opt.ScanStart, opt.AllowMissingRoot = time.Now(), true
+	propOpts := *s.Prop
+	propOpts.Scan, propOpts.Context, propOpts.Output = opt, ctx, out
+	s.Prop = &propOpts
+	r = &syncRun{Settings: s, targets: [2]replica.Target{t1, t2}, arch: arch, ui: ui, out: out, color: color}
+
+	p = &plan{}
+	entries, initialized, err := arch.Snapshot(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	p.archives = entries
+	p.found = initialized || len(entries[0])+len(entries[1]) > 0
+	if s.Prof.Ignorearchives {
+		p.archives = [2]map[string]*state.Entry{{}, {}}
+		p.found = false
+	} else if !p.found {
+		fmt.Fprintln(out, archiveWarning(s.Root1, s.Root2))
+		if !s.Batch && !ui.Ask("Press return to continue.[<ret>] ", " y", "nqx", "y") {
+			return nil, nil, errDeclined
+		}
+	}
+	if s.DumpArchives {
+		for i, target := range r.targets {
+			if err := dumpArchive(target, s.StateDir, names[i], names, p.archives[i]); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	if p.rootHistory, err = restoreDirectoryRootHistory(arch, p.found, r.targets, p.archives); err != nil {
+		return nil, nil, err
+	}
+	if err := r.scan(ctx, p); err != nil {
+		return nil, nil, err
+	}
+	return r, p, nil
+}
+
+// scan scans both replicas, detects their updates against the archived
 // state and reconciles them.
-func (r *syncRun) plan(ctx context.Context, opt *scan.Options, archives [2]map[string]*state.Entry) (*plan, error) {
+func (r *syncRun) scan(ctx context.Context, p *plan) error {
 	logger := trace.FromContext(ctx)
-	p := &plan{}
+	opt := r.Prop.Scan
 	finishScanTimer := logger.Timer("Collecting changes")
 	for i, t := range r.targets {
 		logger.Debugf("update", "findOnRoot %s\n", []string{r.Root1, r.Root2}[i])
 		var err error
 		if r.snaps[i], p.errs[i], err = t.Tree(r.Subpaths, opt); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	// Content fingerprinting goes through each side's Target (remote files
-	// hash server-side).
+	// Detection reads files through each side's Target (remote files hash
+	// server-side).
 	for i, t := range r.targets {
 		o := *opt
-		o.Fingerprint = t.Fingerprint
-		p.dets[i] = scan.Detect(t.Abs(""), r.snaps[i], p.errs[i], archives[i], &o)
+		o.Fingerprint, o.Lstat = t.Fingerprint, t.Lstat
+		p.dets[i] = scan.Detect(t.Abs(""), r.snaps[i], p.errs[i], p.archives[i], &o)
 	}
 	for i, t := range r.targets {
 		traceUpdates(logger, t, p.dets[i])
@@ -362,18 +421,18 @@ func (r *syncRun) plan(ctx context.Context, opt *scan.Options, archives [2]map[s
 
 	options := *r.Recon
 	options.Snapshot1, options.Snapshot2 = r.snaps[0], r.snaps[1]
-	options.Archive1, options.Archive2 = archives[0], archives[1]
-	options.Moves, options.Context = r.Prof.MovesExperimental, ctx
+	options.Archive1, options.Archive2 = p.archives[0], p.archives[1]
+	options.Context = ctx
 	if !r.Silent {
 		fmt.Fprintln(r.out, "Reconciling changes")
 	}
 	logger.Debugf("recon", "reconcileAll\n")
 	p.recon = recon.Reconcile(p.dets[0].Updates, p.dets[1].Updates, &options)
 	if p.recon.Err != nil {
-		return nil, fmt.Errorf("reconcile: %w", p.recon.Err)
+		return fmt.Errorf("reconcile: %w", p.recon.Err)
 	}
 	logger.Debugf("recon", "reconcile: %d results, %d equal versions\n", len(p.recon.Items), len(p.recon.Equal))
-	return p, nil
+	return nil
 }
 
 // openArchive locates, opens and binds the archive of the connected replicas.
@@ -417,15 +476,6 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		return core.ExitFailed
 	}
 	logger := trace.FromContext(ctx)
-	if logger == nil {
-		logger = trace.New(s.StateDir, errw)
-		defer logger.Close()
-		logger.Configure(traceConfig(s.Prof))
-		ctx = trace.WithLogger(ctx, logger)
-		if err := logger.Start([]string{s.R1.Raw, s.R2.Raw}); err != nil {
-			return fatal(err)
-		}
-	}
 	// Resolve automatic color before wrapping stderr for fatal diagnostics;
 	// terminal detection needs the original file descriptor.
 	color := colors(s.Prof, s.DumbTTY, out, errw)
@@ -446,12 +496,6 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 			}
 		}
 	}()
-	resolved := *s
-	s = &resolved
-	var err error
-	if s.Matcher, err = pred.NewMatcher(s.ignoreSpecs(), s.Case); err != nil {
-		return fatal(err)
-	}
 	t1, t2, err := s.Connect(ctx, out)
 	if err != nil {
 		return fatal(err)
@@ -487,59 +531,16 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		}
 	}
 
-	arch, names, err := openArchive(s, t1, t2, out)
+	r, scanned, err := startRun(ctx, s, t1, t2, ui, out, color)
+	if errors.Is(err, errDeclined) {
+		return core.ExitFatal
+	}
 	if err != nil {
 		return fatal(err)
 	}
+	s, arch := r.Settings, r.arch
 	defer arch.Close()
-
-	t1.TempCleanup()
-	t2.TempCleanup()
-
-	opt := s.ScanOptions()
-	opt.ScanStart = time.Now()
-	propOpts := *s.Prop
-	propOpts.Scan = opt
-	propOpts.Context, propOpts.Output = ctx, out
-	propOpts.DebugCopy = logger.DebugEnabled("copy")
-	runSettings := *s
-	runSettings.Prop = &propOpts
-	r := &syncRun{Settings: &runSettings, targets: [2]replica.Target{t1, t2}, arch: arch, ui: ui, out: out, color: color}
-
-	entries, initialized, err := arch.Snapshot(ctx)
-	if err != nil {
-		return fatal(err)
-	}
-	archives := entries
-	foundArchives := initialized || len(archives[0])+len(archives[1]) > 0
-	if s.Prof.Ignorearchives {
-		archives = [2]map[string]*state.Entry{{}, {}}
-		foundArchives = false
-	} else if !foundArchives {
-		fmt.Fprintln(out, archiveWarning(s.Root1, s.Root2))
-		if !s.Batch && !ui.Ask("Press return to continue.[<ret>] ", " y", "nqx", "y") {
-			return core.ExitFatal
-		}
-	}
-
-	if s.DumpArchives {
-		for i, target := range r.targets {
-			if err := dumpArchive(target, s.StateDir, names[i], names, archives[i]); err != nil {
-				return fatal(err)
-			}
-		}
-	}
-	rootHistory, err := restoreDirectoryRootHistory(arch, foundArchives, r.targets, archives)
-	if err != nil {
-		return fatal(err)
-	}
-	opt.TrackRoot = true
-	opt.AllowMissingRoot = true
-
-	scanned, err := r.plan(ctx, opt, archives)
-	if err != nil {
-		return fatal(err)
-	}
+	archives, foundArchives := scanned.archives, scanned.found
 	reconciled := scanned.recon
 	items := reconciled.Items
 	ordering := newSortOrder(s, scanned.dets[0], scanned.dets[1], archives[0], archives[1])
@@ -560,7 +561,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 
 	// Reconciliation checkpoints first-sync history before any item prompt.
 	saveFixes := func(tx *sql.Tx) error {
-		for _, entry := range rootHistory {
+		for _, entry := range scanned.rootHistory {
 			if err := arch.PutEntry(tx, entry); err != nil {
 				return err
 			}
@@ -718,7 +719,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	var totalBytes int64
 	updates := 0
 	for _, it := range items {
-		if it.Problem == "" && it.Direction != core.Conflict {
+		if !it.Skipped() {
 			updates++
 		}
 	}
@@ -804,7 +805,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 				return fatal(err)
 			}
 			for _, it := range items {
-				if it.Problem != "" || it.Direction == core.Conflict {
+				if it.Skipped() {
 					reason := it.Reason
 					if it.Problem != "" {
 						reason = it.Problem

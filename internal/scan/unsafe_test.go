@@ -34,7 +34,7 @@ func TestUnsafeNewFilesAndArchivedPseudoLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sk, sv := StampFor(snap["old"], opt)
+	sk, sv := StampFor(snap["old"], opt.IgnoreInodeNumbers)
 	arch := map[string]*state.Entry{"old": {Typ: core.File, Desc: snap["old"].Desc, Fp: realFp, StampKind: sk, StampVal: sv}}
 	var hashed []string
 	opt.Fingerprint = func(abs string) (core.Fingerprint, error) {
@@ -52,7 +52,7 @@ func TestUnsafeNewFilesAndArchivedPseudoLifecycle(t *testing.T) {
 	if snap["new"].Fp != key || key == core.PseudoFingerprint("different", 4) || key == core.PseudoFingerprint("new", 5) {
 		t.Fatal("pseudo identity must use exact relative path and length")
 	}
-	sk, sv = StampFor(snap["new"], opt)
+	sk, sv = StampFor(snap["new"], opt.IgnoreInodeNumbers)
 	arch = map[string]*state.Entry{"new": {Typ: core.File, Desc: snap["new"].Desc, Fp: key, Pseudo: true, StampKind: sk, StampVal: sv}}
 	opt.UnsafeNewFiles, opt.Subpaths, opt.FastCheck, opt.ScanStart = false, []string{"new"}, true, time.Now()
 	hashed = nil

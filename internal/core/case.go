@@ -269,12 +269,5 @@ func composeFilename(s string) string {
 }
 
 func validUnicodeFilename(s string) bool {
-	for len(s) > 0 {
-		r, n, ok := unicodeScalar(s)
-		if !ok || r == 0 || r >= 0xd800 && r <= 0xdfff || r == 0xfffe || r == 0xffff {
-			return false
-		}
-		s = s[n:]
-	}
-	return true
+	return utf8.ValidString(s) && !strings.ContainsAny(s, "\x00\ufffe\uffff")
 }

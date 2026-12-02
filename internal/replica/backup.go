@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -157,6 +158,19 @@ func backupName(dir, path string, version int, o BackupOptions) string {
 	}
 	replace := func(s string) string { return strings.ReplaceAll(s, "$VERSION", strconv.Itoa(version)) }
 	return filepath.Join(dir, filepath.Dir(path), replace(o.Prefix)+filepath.Base(path)+replace(o.Suffix))
+}
+
+// LocalIgnore is the ignore pattern matching every backup name backupName
+// produces beside the replica's files; "" unless backups are local.
+func (o BackupOptions) LocalIgnore() string {
+	if o.Location != "local" {
+		return ""
+	}
+	if dir := filepath.Dir(o.Prefix); dir != "." {
+		return "Regex (.*/)?" + regexp.QuoteMeta(filepath.ToSlash(dir))
+	}
+	pattern := func(s string) string { return strings.ReplaceAll(regexp.QuoteMeta(s), `\$VERSION`, "[0-9]+") }
+	return "Regex (.*/)?" + pattern(filepath.Base(o.Prefix)) + ".*" + pattern(o.Suffix)
 }
 
 // BackupPath resolves a retained version on this host, including environment overrides.

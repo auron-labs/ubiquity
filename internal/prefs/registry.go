@@ -112,6 +112,22 @@ func ParseBool(s string) (bool, error) {
 	return false, fmt.Errorf("%q is not a boolean", s)
 }
 
+// Expected names the literal a preference of kind needs when value is not
+// one ("a boolean" or "an integer", as uarg.ml words it); "" when it is.
+func Expected(kind Kind, value string) string {
+	switch kind {
+	case KindBool:
+		if _, err := ParseBool(value); err != nil {
+			return "a boolean"
+		}
+	case KindInt:
+		if _, err := ParseInteger(value); err != nil {
+			return "an integer"
+		}
+	}
+	return ""
+}
+
 // normalizeTriState maps a value like Prefs.createBoolWithDefault (prefs.ml):
 // anything other than yes/true/default/auto is false.
 func normalizeTriState(s string) string {

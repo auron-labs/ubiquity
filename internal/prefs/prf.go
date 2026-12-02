@@ -36,15 +36,8 @@ func ReadPRF(stateDir, path string) (CliOverrides, error) {
 		if !ok {
 			return nil, fmt.Errorf("%s, line %d: %q is not a profile preference", line.path, line.line, line.name)
 		}
-		switch pref.Kind {
-		case KindBool:
-			if _, err := ParseBool(line.value); err != nil {
-				return nil, fmt.Errorf("%s, line %d: %s expects a boolean value", line.path, line.line, name)
-			}
-		case KindInt:
-			if _, err := ParseInteger(line.value); err != nil {
-				return nil, fmt.Errorf("%s, line %d: %s expects an integer value: %w", line.path, line.line, name, err)
-			}
+		if want := Expected(pref.Kind, line.value); want != "" {
+			return nil, fmt.Errorf("%s, line %d: %s expects %s value", line.path, line.line, name, want)
 		}
 		values[name] = append(values[name], line.value)
 	}
