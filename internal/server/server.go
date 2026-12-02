@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 )
@@ -111,7 +112,7 @@ func (s *srv) handle(req *replica.WireRequest) {
 			s.replyErr(req.ID, err)
 			return
 		}
-		s.replyOK(req.ID, &replica.WireResult{Version: version, ArchiveRoot: replica.ArchiveRootName(replica.CanonicalHostName(), root), RootPath: root})
+		s.replyOK(req.ID, &replica.WireResult{Version: version, ArchiveRoot: replica.ArchiveRootName(core.CanonicalHostName(), root), RootPath: root})
 
 	case "scan":
 		opts, err := replica.ScanOptsFromWire(req.Opts)
@@ -170,7 +171,7 @@ func (s *srv) handle(req *replica.WireRequest) {
 		}
 		s.serveWriteTemp(req)
 	case "dumpArchive":
-		dir := replica.StateDirectory()
+		dir := core.StateDir()
 		path, err := replica.ArchiveDumpPath(dir, req.Dst)
 		if err == nil && (req.Resume || req.Offset != 0) {
 			err = errors.New("archive dumps cannot resume partial writes")

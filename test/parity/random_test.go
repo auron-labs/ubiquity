@@ -113,7 +113,7 @@ func TestRandomHistories(t *testing.T) {
 	}
 	// Build once, including for shrinking subprocesses.
 	t.Setenv("UNISON_GO_BIN", goBin(t))
-	for _, value := range strings.Split(seeds, ",") {
+	for value := range strings.SplitSeq(seeds, ",") {
 		seed, err := strconv.ParseInt(value, 10, 64)
 		must(t, err)
 		h := generateHistory(seed, rounds)

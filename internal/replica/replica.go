@@ -193,14 +193,6 @@ type Target interface {
 	Close() error
 }
 
-func CanonicalHostName() string {
-	if host, ok := os.LookupEnv("UNISONLOCALHOSTNAME"); ok {
-		return host
-	}
-	host, _ := os.Hostname()
-	return host
-}
-
 func ArchiveRootName(host, path string) string { return "//" + host + "/" + path }
 
 func ArchiveRoot(t Target, clientHost string) string {

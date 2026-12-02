@@ -388,8 +388,8 @@ func Parse(argv []string) (*Parsed, error) {
 				return nil, &ArgError{fmt.Sprintf("unknown option `%s'", name)}
 			}
 		}
-		if strings.HasPrefix(msg, "unknown flag:") {
-			name := strings.TrimSpace(strings.TrimPrefix(msg, "unknown flag:"))
+		if after, ok := strings.CutPrefix(msg, "unknown flag:"); ok {
+			name := strings.TrimSpace(after)
 			name = strings.TrimPrefix(name, "--")
 			if r, ok := removed[name]; ok {
 				return nil, &ArgError{r}
@@ -433,7 +433,7 @@ func flagNameFromErr(msg string) string {
 }
 
 // Fatalf prints a fatal error and returns the exit code suggestion.
-func Fatalf(w io.Writer, format string, args ...interface{}) int {
+func Fatalf(w io.Writer, format string, args ...any) int {
 	fmt.Fprintf(w, "Error: "+format+"\n", args...)
 	return core_ExitFatal
 }

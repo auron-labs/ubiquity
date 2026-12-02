@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,11 +90,8 @@ func runOneSSH(t *testing.T, bin, ra, remoteURI, st, serverCmd string, flags []s
 	}
 	must(t, os.WriteFile(wrapper, []byte("#!/bin/sh\nexport UNISON="+quote(remoteState)+"\n"+backupEnv+"\nprintf '%s\\n' \"$0\" > \"$UNISON/server-command\"\nexec "+quote(serverCmd)+" \"$@\"\n"), 0o700))
 	sshClient := filepath.Join(st, "ssh-client")
-	for _, flag := range flags {
-		if flag == "@SSH" {
-			must(t, os.WriteFile(sshClient, []byte("#!/bin/sh\nprintf started > \"$0.started\"\nprintf '%s\\n' \"$@\" > \"$0.args\"\nexec ssh \"$@\"\n"), 0o700))
-			break
-		}
+	if slices.Contains(flags, "@SSH") {
+		must(t, os.WriteFile(sshClient, []byte("#!/bin/sh\nprintf started > \"$0.started\"\nprintf '%s\\n' \"$@\" > \"$0.args\"\nexec ssh \"$@\"\n"), 0o700))
 	}
 	for _, flag := range flags {
 		if flag == "-addversionno" || flag == "-addversionno=true" {

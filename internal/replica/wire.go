@@ -42,7 +42,7 @@ const ProtocolVersion = "unison-rs/0.13.0"
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated.
 type WireRequest struct {
-	XattrOpts xattr.Specs    `json:"xattrOpts,omitempty"`
+	XattrOpts xattr.Specs    `json:"xattrOpts"`
 	Version   string         `json:"version,omitempty"`
 	Backup    *BackupOptions `json:"backup,omitempty"`
 	ID        int            `json:"id"`
@@ -71,7 +71,7 @@ type WireResponse struct {
 	OK     bool       `json:"ok"`
 	Err    string     `json:"err,omitempty"`
 	Code   string     `json:"code,omitempty"` // ENOENT/EACCES when detectable
-	Result WireResult `json:"result,omitempty"`
+	Result WireResult `json:"result"`
 }
 
 // WireResult carries any op's result fields (sparse union — keeps
@@ -102,7 +102,7 @@ type WireResult struct {
 // are raw PATHSPEC strings recompiled server-side (matchers are not
 // serializable).
 type WireScanOpts struct {
-	Xattrs             xattr.Specs `json:"xattrs,omitempty"`
+	Xattrs             xattr.Specs `json:"xattrs"`
 	AllowMissingRoot   bool        `json:"allowMissingRoot,omitempty"`
 	IgnoreInodeNumbers bool        `json:"ignoreInodeNumbers,omitempty"`
 	Perms              uint32      `json:"perms,omitempty"`
@@ -121,7 +121,7 @@ type WireScanOpts struct {
 
 // WirePropOpts serializes PropOpts for the setprops op.
 type WirePropOpts struct {
-	Xattrs     xattr.Specs `json:"xattrs,omitempty"`
+	Xattrs     xattr.Specs `json:"xattrs"`
 	PermMask   uint32      `json:"permask,omitempty"`
 	Times      bool        `json:"times,omitempty"`
 	Owner      bool        `json:"owner,omitempty"`

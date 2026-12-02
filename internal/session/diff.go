@@ -9,12 +9,12 @@ import (
 	"os/exec"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/prop"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/shell"
 )
 
 func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.ReconItem, snap1, snap2 map[string]*scan.Info) error {
@@ -63,16 +63,13 @@ func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.T
 		if infos[0].Desc.Mtime > infos[1].Desc.Mtime {
 			newer, older = paths[0], paths[1]
 		}
-		command = strings.NewReplacer("OLDER", mergeQuote(older), "NEWER", mergeQuote(newer)).Replace(command)
+		command = strings.NewReplacer("OLDER", shell.Quote(older), "NEWER", shell.Quote(newer)).Replace(command)
 	case strings.Contains(command, "CURRENT1"):
-		command = strings.NewReplacer("CURRENT1", mergeQuote(paths[0]), "CURRENT2", mergeQuote(paths[1])).Replace(command)
+		command = strings.NewReplacer("CURRENT1", shell.Quote(paths[0]), "CURRENT2", shell.Quote(paths[1])).Replace(command)
 	default:
-		command += " " + mergeQuote(paths[0]) + " " + mergeQuote(paths[1])
+		command += " " + shell.Quote(paths[0]) + " " + shell.Quote(paths[1])
 	}
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = time.Second
+	cmd := shell.Command(ctx, "/bin/sh", "-c", command)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -130,11 +127,8 @@ func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.T
 			in.restoreTerm()
 			defer in.resumeTerm()
 		}
-		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", pager)
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		cmd := shell.Command(ctx, "/bin/sh", "-c", pager)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(display), in.out, in.out
-		cmd.WaitDelay = time.Second
 		_ = cmd.Run()
 		return ctx.Err()
 	}

@@ -84,8 +84,6 @@ type ProfileFixture struct {
 	Port      string
 }
 
-func count(n int) *int { return &n }
-
 func All(remote bool) []Scenario {
 	scenarios := append(Upstream(remote), Backups(remote)...)
 	scenarios = append(scenarios, UnsafeFastcheck())

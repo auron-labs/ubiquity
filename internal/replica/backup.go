@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 	"golang.org/x/sys/unix"
 )
@@ -145,16 +146,7 @@ func backupLocation(root, path string, o BackupOptions) (string, string, error) 
 		}
 		dir = o.Directory
 		if dir == "" {
-			var exists bool
-			dir, exists = os.LookupEnv("UNISON")
-			if !exists {
-				home, e := os.UserHomeDir()
-				if e != nil {
-					return "", "", e
-				}
-				dir = filepath.Join(home, ".unison")
-			}
-			dir = filepath.Join(dir, "backup")
+			dir = filepath.Join(core.StateDir(), "backup")
 		}
 	}
 	return dir, path, nil
@@ -264,7 +256,7 @@ func copyBackupXattrs(src, dst string) error {
 	if err != nil {
 		return errWithPath("listxattr", src, err)
 	}
-	for _, name := range strings.Split(string(names[:n]), "\x00") {
+	for name := range strings.SplitSeq(string(names[:n]), "\x00") {
 		if name == "" {
 			continue
 		}

@@ -10,7 +10,7 @@ func profileScenarios() []Scenario {
 			{Op: "write", Path: "from-profile.tmp", Data: "profile", Side: 1},
 			{Op: "write", Path: "from-cli.log", Data: "cli", Side: 1},
 			{Op: "write", Path: "keep.txt", Data: "kept", Side: 1},
-		}, Expect: Expect{Code: 0, Items: decisionCount(1)}, Checks: []FileCheck{{Side: 2, Path: "from-profile.tmp", Kind: "absent"}, {Side: 2, Path: "from-cli.log", Kind: "absent"}, {Side: 2, Path: "keep.txt", Kind: "file", Data: "kept"}}}}},
+		}, Expect: Expect{Code: 0, Items: new(1)}, Checks: []FileCheck{{Side: 2, Path: "from-profile.tmp", Kind: "absent"}, {Side: 2, Path: "from-cli.log", Kind: "absent"}, {Side: 2, Path: "keep.txt", Kind: "file", Data: "kept"}}}}},
 		{Name: "profile-direction-override", Profiles: &ProfileFixture{
 			Reference: "prefer = @A\n", Port: "prefer = \"@A\"\n",
 		}, Steps: []Step{

@@ -46,7 +46,7 @@ func timesToggleScenarios() []Scenario {
 		}},
 		{Name: "directory-move-with-times-off-strips-synced", Steps: []Step{
 			{Name: "copy with times", Flags: timedMoves, Ops: []FileOp{{Op: "write", Path: "d/f", Data: "x\n", Side: 2, Mtime: 1700000052}}, Expect: Expect{Code: 0}},
-			{Name: "move with times off", Flags: moves, Ops: []FileOp{{Op: "rename", Path: "d", Data: "e", Side: 1}}, Expect: Expect{Code: 0, Moves: decisionCount(1)}},
+			{Name: "move with times off", Flags: moves, Ops: []FileOp{{Op: "rename", Path: "d", Data: "e", Side: 1}}, Expect: Expect{Code: 0, Moves: new(1)}},
 			{Name: "change time with times on", Flags: timedMoves, Ops: []FileOp{{Op: "touch", Path: "e/f", Side: 2, Mtime: 1700000652}}, Expect: Expect{Code: -1}},
 		}},
 		{Name: "file-move-with-times-on", Steps: []Step{

@@ -1,6 +1,7 @@
 package parity
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -102,9 +103,7 @@ func matchingFixture(t *testing.T, bin, engine string, remote bool) (a, b, state
 func checkMatchingResult(t *testing.T, tc matchingCase, a, b, state string, left, right map[string]string) {
 	t.Helper()
 	directions := map[string]string{"00-current": "S", "01-conflict": "S", "02-merge": "M", "03-mixed": "S", "10-left": "L", "20-right": "R", "30-props": "L"}
-	for name, direction := range tc.overrides {
-		directions[name] = direction
-	}
+	maps.Copy(directions, tc.overrides)
 	var checks []FileCheck
 	for name, direction := range directions {
 		l, r := left[name], right[name]
@@ -171,7 +170,7 @@ func TestMatchingCommands(t *testing.T) {
 						}
 					}
 					if tc.filteredList {
-						before := strings.SplitN(output, "[] d", 2)[0]
+						before, _, _ := strings.Cut(output, "[] d")
 						for _, name := range []string{"02-merge", "10-left", "20-right", "30-props"} {
 							if strings.Contains(before, name) {
 								t.Errorf("nonmatching item %s in filtered listing\n%s", name, before)

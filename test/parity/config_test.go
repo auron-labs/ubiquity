@@ -85,7 +85,7 @@ var configInputs = map[string][][]string{
 }
 
 func init() {
-	for _, name := range strings.Fields(`confirmbigdel ignoreinodenumbers ignorearchives ignorelocks showarchive watch times owner group numericids xattrs acl fat rsync xferbycopying copyonconflict backups addversionno stream halfduplex killserver auto batch silent terse contactquietly sortbysize sortnewfirst confirmmerge log debugtimes timers fastercheckUNSAFE`) {
+	for name := range strings.FieldsSeq(`confirmbigdel ignoreinodenumbers ignorearchives ignorelocks showarchive watch times owner group numericids xattrs acl fat rsync xferbycopying copyonconflict backups addversionno stream halfduplex killserver auto batch silent terse contactquietly sortbysize sortnewfirst confirmmerge log debugtimes timers fastercheckUNSAFE`) {
 		configInputs[name] = [][]string{{"-" + name + "=true"}, {"-" + name + "=false"}}
 	}
 }
@@ -105,10 +105,10 @@ var profileConfigInputs = map[string]ProfileFixture{
 }
 
 func TestConfigInventory(t *testing.T) {
-	typ := reflect.TypeOf(prefs.Profile{})
+	typ := reflect.TypeFor[prefs.Profile]()
 	want := map[string]bool{}
-	for i := range typ.NumField() {
-		name := typ.Field(i).Tag.Get("pkl")
+	for field := range typ.Fields() {
+		name := field.Tag.Get("pkl")
 		want[name] = true
 		if len(configInputs[name]) == 0 && len(portConfigInputs[name]) == 0 && profileConfigInputs[name].Port == "" {
 			t.Errorf("config option %s has no parity inputs", name)
@@ -305,7 +305,7 @@ func TestConfigSSHParity(t *testing.T) {
 		"copyprog":     {{"-copythreshold", "0", "-copyprog", "rsync --partial --inplace"}},
 		"copyprogrest": {{"-copythreshold", "0", "-copyprogrest", "rsync --partial --append-verify"}},
 	}
-	for _, name := range strings.Fields("addversionno stream halfduplex killserver contactquietly rsync xferbycopying maxthreads copymax copythreshold clientHostName") {
+	for name := range strings.FieldsSeq("addversionno stream halfduplex killserver contactquietly rsync xferbycopying maxthreads copymax copythreshold clientHostName") {
 		inputs[name] = configInputs[name]
 	}
 	names := make([]string, 0, len(inputs))

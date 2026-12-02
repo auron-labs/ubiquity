@@ -9,19 +9,6 @@ import (
 	"syscall"
 )
 
-// StateDirectory is shared by the native client and its diagnostic endpoint.
-// An explicitly empty UNISON remains empty rather than selecting a default.
-func StateDirectory() string {
-	if dir, ok := os.LookupEnv("UNISON"); ok {
-		return dir
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ".unison"
-	}
-	return filepath.Join(home, ".unison")
-}
-
 // ArchiveDumpPath only permits diagnostic filenames, never caller-chosen paths.
 func ArchiveDumpPath(dir, name string) (string, error) {
 	const suffix = ".unison.dump"

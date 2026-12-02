@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -329,8 +330,8 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 // Run resolves remote identities and preference overrides after connecting.
 func ArchivePath(stateDir, r1, r2 string) string {
 	p1, p2 := r1, r2
-	r1 = replica.ArchiveRootName(replica.CanonicalHostName(), r1)
-	r2 = replica.ArchiveRootName(replica.CanonicalHostName(), r2)
+	r1 = replica.ArchiveRootName(core.CanonicalHostName(), r1)
+	r2 = replica.ArchiveRootName(core.CanonicalHostName(), r2)
 	if r2 < r1 {
 		r1, r2 = r2, r1
 	}
@@ -863,8 +864,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 			if state.IsLocked(res.Err) {
 				return core.ExitFatal
 			}
-			var invalidErr *invalidMergeOutputsError
-			if errors.As(res.Err, &invalidErr) {
+			if _, ok := errors.AsType[*invalidMergeOutputsError](res.Err); ok {
 				return core.ExitFatal
 			}
 		}
@@ -960,10 +960,7 @@ func opBytes(it core.ReconItem) int64 {
 	if it.Move != nil {
 		return it.MoveLength()
 	}
-	b := it.Rc1.Size
-	if it.Rc2.Size > b {
-		b = it.Rc2.Size
-	}
+	b := max(it.Rc2.Size, it.Rc1.Size)
 	if b == 0 {
 		if it.Rc1.Desc.Size > b {
 			b = it.Rc1.Desc.Size
@@ -1339,8 +1336,7 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 	}
 	// Apply directory properties deepest-first after all data is present.
 	// A read-only source directory must not prevent staging its children.
-	for i := len(paths) - 1; i >= 0; i-- {
-		p := paths[i]
+	for _, p := range slices.Backward(paths) {
 		if srcSnap[p].Typ != core.Dir {
 			continue
 		}

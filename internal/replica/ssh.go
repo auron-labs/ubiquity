@@ -16,6 +16,7 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/shell"
 	"github.com/aaronflorey/unison-rs/internal/version"
 	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
@@ -61,43 +62,6 @@ func (c *capBuf) Write(p []byte) (int, error) {
 }
 func (c *capBuf) String() string { c.mu.Lock(); defer c.mu.Unlock(); return string(c.buf) }
 
-// shellQuote single-quotes s for the remote shell.
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-// splitSSHArgs matches Util.splitIntoWords s ' ': only spaces separate
-// arguments, backslash escapes any following byte, and quotes are literal.
-// A final backslash is discarded, including when it forms an empty argument.
-func splitSSHArgs(s string) []string {
-	var out []string
-	var cur strings.Builder
-	open := false
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case ' ':
-			if open {
-				out = append(out, cur.String())
-				cur.Reset()
-				open = false
-			}
-		case '\\':
-			open = true
-			i++
-			if i < len(s) {
-				cur.WriteByte(s[i])
-			}
-		default:
-			cur.WriteByte(s[i])
-			open = true
-		}
-	}
-	if open {
-		out = append(out, cur.String())
-	}
-	return out
-}
-
 // dialSSH spawns `ssh -e none [-l user] [-p port] <sshargs...> host
 // <exe> -server` and validates the server with a ping round-trip
 // (buildShellConnection analogue, remote.ml).
@@ -119,10 +83,10 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 	}
 	// The executable suffix identifies the application release; ping still
 	// validates the independently versioned wire protocol.
-	remoteArgs := []string{shellQuote(exe) + " -server"}
+	remoteArgs := []string{shell.Quote(exe) + " -server"}
 	if o.ServerCmd != "" {
 		// Source splits configured command text before handing it to SSH.
-		remoteArgs = splitSSHArgs(exe + " -server")
+		remoteArgs = shell.SplitWords(exe + " -server")
 	}
 
 	var argv []string
@@ -133,7 +97,7 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 		argv = append(argv, "-p", r.Port)
 	}
 	argv = append(argv, r.Host, "-e", "none")
-	argv = append(argv, splitSSHArgs(o.SSHArgs)...)
+	argv = append(argv, shell.SplitWords(o.SSHArgs)...)
 	argv = append(argv, remoteArgs...)
 
 	if os.Getenv("UNISON_DEBUG_SSH") != "" {

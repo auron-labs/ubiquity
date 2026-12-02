@@ -51,15 +51,15 @@ func Compile(s Specs) (Options, error) {
 // These conversions deliberately follow props_xattr.c, including its treatment
 // of a literal leading '!' inside the user namespace.
 func exposedName(name string) string {
-	if strings.HasPrefix(name, "user.") {
-		return strings.TrimPrefix(name, "user.")
+	if after, ok := strings.CutPrefix(name, "user."); ok {
+		return after
 	}
 	return "!" + name
 }
 
 func syscallName(name string) string {
-	if strings.HasPrefix(name, "!") {
-		return strings.TrimPrefix(name, "!")
+	if after, ok := strings.CutPrefix(name, "!"); ok {
+		return after
 	}
 	return "user." + name
 }
@@ -108,7 +108,7 @@ func Read(path string, o Options) (string, error) {
 		break
 	}
 	attrs := []attribute{}
-	for _, raw := range bytes.Split(names, []byte{0}) {
+	for raw := range bytes.SplitSeq(names, []byte{0}) {
 		if len(raw) == 0 {
 			continue
 		}

@@ -17,6 +17,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -279,7 +280,7 @@ var (
 
 func decisionLines(out string) []string {
 	var res []string
-	for _, ln := range strings.Split(ansiRe.ReplaceAllString(out, ""), "\n") {
+	for ln := range strings.SplitSeq(ansiRe.ReplaceAllString(out, ""), "\n") {
 		// Connection banners and bracket-prefixed trace/log records are not
 		// UI rows. Copy diagnostics contain arrows and padded file properties.
 		trimmed := strings.TrimSpace(ln)
@@ -336,11 +337,8 @@ func runOne(t *testing.T, bin, ra, rb, st string, flags []string, input ...strin
 		exp[i] = strings.NewReplacer("@A", ra, "@B", rb, "@STATE", st, "@BACKUP", filepath.Join(st, "backup")).Replace(f)
 	}
 	args := append([]string{ra, rb, "-batch", "-ui", "text", "-dumbtty"}, exp...)
-	for _, flag := range flags {
-		if flag == "-root" {
-			args = append([]string{"-batch", "-ui", "text", "-dumbtty"}, exp...)
-			break
-		}
+	if slices.Contains(flags, "-root") {
+		args = append([]string{"-batch", "-ui", "text", "-dumbtty"}, exp...)
 	}
 	return runCLI(t, bin, st, args, input...)
 }
@@ -516,8 +514,6 @@ func compareOwnership(t *testing.T, paths []string, ra1, rb1, ra2, rb2 string) {
 	}
 }
 
-func decisionCount(n int) *int { return &n }
-
 func checkDecisionCount(t *testing.T, want *int, reference, port []string) {
 	t.Helper()
 	if want == nil {
@@ -542,7 +538,7 @@ func compareXattrs(t *testing.T, paths []string, ra1, rb1, ra2, rb2 string) {
 			names := make([]byte, n)
 			n, err = unix.Listxattr(p, names)
 			must(t, err)
-			for _, name := range strings.Split(string(names[:n]), "\x00") {
+			for name := range strings.SplitSeq(string(names[:n]), "\x00") {
 				if name == "" {
 					continue
 				}

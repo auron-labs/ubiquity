@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/state"
@@ -75,7 +76,7 @@ func TestRelocatedLegacyArchiveKeepsOpenDatabase(t *testing.T) {
 					if err := os.Rename(old, *root); err != nil {
 						t.Fatal(err)
 					}
-					host := replica.CanonicalHostName()
+					host := core.CanonicalHostName()
 					aliases = append(aliases, replica.ArchiveRootName(host, *root)+" -> "+replica.ArchiveRootName(host, old))
 				}
 				if err := os.Remove(filepath.Join(a, "f")); err != nil {
@@ -113,8 +114,8 @@ func TestCrossedLegacyAliasesPreserveReplicaOrientation(t *testing.T) {
 	}
 	current := ArchivePath(st, a, b)
 	restoreLegacyArchive(t, current, orderedArchivePath(st, a, b), a, b)
-	first := replica.ArchiveRootName(replica.CanonicalHostName(), a)
-	second := replica.ArchiveRootName(replica.CanonicalHostName(), b)
+	first := replica.ArchiveRootName(core.CanonicalHostName(), a)
+	second := replica.ArchiveRootName(core.CanonicalHostName(), b)
 	if code, out := runArchiveAliases(t, a, b, st, []string{first + " -> " + second, second + " -> " + first}); code != 0 {
 		t.Fatal(code, out)
 	}
@@ -148,7 +149,7 @@ func TestRelocatedLegacyDuplicatesFailBeforeChangingHistory(t *testing.T) {
 	if err := os.Remove(filepath.Join(a, "f")); err != nil {
 		t.Fatal(err)
 	}
-	host := replica.CanonicalHostName()
+	host := core.CanonicalHostName()
 	alias := replica.ArchiveRootName(host, a) + " -> " + replica.ArchiveRootName(host, old)
 	if code, out := runArchiveAliases(t, a, b, st, []string{alias}); code != 3 || !strings.Contains(out, "two archives") {
 		t.Fatalf("ambiguous history selected: %d %s", code, out)

@@ -79,7 +79,7 @@ func TestSortPatternValidation(t *testing.T) {
 		}
 		for _, flag := range []string{"-sortfirst", "-sortlast"} {
 			t.Run(transport+"/"+flag, func(t *testing.T) {
-				s := Scenario{Name: "invalid sort pattern", Steps: []Step{{Name: "reject before synchronization", Flags: []string{flag, "Regex ["}, Expect: Expect{Code: 3, Items: decisionCount(0)}}}}
+				s := Scenario{Name: "invalid sort pattern", Steps: []Step{{Name: "reject before synchronization", Flags: []string{flag, "Regex ["}, Expect: Expect{Code: 3, Items: new(0)}}}}
 				if remote {
 					RunSSH(t, s)
 				} else {

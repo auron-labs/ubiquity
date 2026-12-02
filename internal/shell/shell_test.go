@@ -1,11 +1,11 @@
-package replica
+package shell
 
 import (
 	"reflect"
 	"testing"
 )
 
-func TestSplitSSHArgs(t *testing.T) {
+func TestSplitWords(t *testing.T) {
 	cases := []struct {
 		in   string
 		want []string
@@ -31,7 +31,7 @@ func TestSplitSSHArgs(t *testing.T) {
 		{`-v -v -v`, []string{"-v", "-v", "-v"}},
 	}
 	for _, c := range cases {
-		got := splitSSHArgs(c.in)
+		got := SplitWords(c.in)
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%q: got %q want %q", c.in, got, c.want)
 		}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/cli"
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/daemon"
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/server"
@@ -74,7 +75,7 @@ func run() int {
 	if v, ok := early["doc"]; ok {
 		return printDoc(v)
 	}
-	stateDir := prefs.StateDir()
+	stateDir := core.StateDir()
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		fmt.Fprintln(os.Stderr, "unison: creating state directory:", err)
 		if _, serverMode := early["server"]; serverMode {
@@ -150,12 +151,10 @@ func run() int {
 			_ = logger.File("Error: " + err.Error() + "\n")
 		}
 		fmt.Fprintln(os.Stderr, "unison:", err)
-		var nf *prefs.ProfileNotFoundError
-		if errors.As(err, &nf) {
+		if _, ok := errors.AsType[*prefs.ProfileNotFoundError](err); ok {
 			return 1 // uicommon.ml getProfile: missing profile exits 1
 		}
-		var roots *session.RootArgumentsError
-		if errors.As(err, &roots) {
+		if _, ok := errors.AsType[*session.RootArgumentsError](err); ok {
 			return 1
 		}
 		return 3
