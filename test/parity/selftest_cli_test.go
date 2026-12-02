@@ -65,7 +65,11 @@ func TestSelftestStartup(t *testing.T) {
 	for _, engine := range engines(t) {
 		for _, scenario := range []string{"false-skips-profile", "last-false-syncs", "named-profile-skipped", "false-no-roots", "testserver-priority", "unsafe-roots", "unsafe-backup", "missing-profile", "version-priority"} {
 			t.Run(engine.name+"/"+scenario, func(t *testing.T) {
-				base := t.TempDir()
+				// test.ml accepts any root or backup path containing "test",
+				// and t.TempDir's path is named after this test.
+				base, err := os.MkdirTemp("", "unison-selfcheck-") //nolint:usetesting // t.TempDir paths contain "test"
+				must(t, err)
+				t.Cleanup(func() { _ = os.RemoveAll(base) })
 				state := filepath.Join(base, "state")
 				a, b := filepath.Join(base, "test-a"), filepath.Join(base, "test-b")
 				if scenario == "unsafe-roots" {
@@ -111,7 +115,7 @@ func TestSelftestStartup(t *testing.T) {
 						t.Fatal("startup mode changed original data")
 					}
 				}
-				_, err := os.Stat(filepath.Join(b, "payload"))
+				_, err = os.Stat(filepath.Join(b, "payload"))
 				if (err == nil) != syncs {
 					t.Fatalf("ordinary sync = %v, want %t: %s", err, syncs, out)
 				}
