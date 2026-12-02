@@ -152,6 +152,7 @@ func TestDaemonWatchmanBackend(t *testing.T) {
 		t.Skip("watchman not installed")
 	}
 	ra, rb, st := setup(t)
+	unwatchAfter(t, ra, rb)
 	writeFile(t, filepath.Join(ra, "seed"), "v0")
 	s := settings(t, st, ra, rb)
 	stop, logs := startDaemon(t, Params{
@@ -259,4 +260,18 @@ func TestParseRepeat(t *testing.T) {
 			t.Errorf("ParseRepeat(%q) = %v, want %v", tc.in, got, tc.want)
 		}
 	}
+}
+
+// unwatchAfter removes the test's watch-project roots from the shared
+// Watchman daemon, which otherwise keeps them after the directories go.
+func unwatchAfter(t *testing.T, roots ...string) {
+	t.Cleanup(func() {
+		for _, root := range roots {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if out, err := exec.CommandContext(ctx, "watchman", "watch-del", root).CombinedOutput(); err != nil {
+				t.Logf("watchman watch-del %s: %v: %s", root, err, out)
+			}
+			cancel()
+		}
+	})
 }
