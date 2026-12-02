@@ -1,6 +1,7 @@
 package watch
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -65,6 +66,7 @@ func TestWatchmanDirectoryAndLinkEvents(t *testing.T) {
 		t.Skip("watchman not installed")
 	}
 	root := t.TempDir()
+	unwatchAfter(t, root)
 	b, err := New("watchman", root)
 	if err != nil {
 		t.Fatal(err)
@@ -82,4 +84,18 @@ func TestWatchmanDirectoryAndLinkEvents(t *testing.T) {
 	waitWatchmanPath(t, b.Events(), "link")
 	os.Remove(filepath.Join(root, "empty"))
 	waitWatchmanPath(t, b.Events(), "empty")
+}
+
+// unwatchAfter removes the test's watch-project roots from the shared
+// Watchman daemon, which otherwise keeps them after the directories go.
+func unwatchAfter(t *testing.T, roots ...string) {
+	t.Cleanup(func() {
+		for _, root := range roots {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if out, err := exec.CommandContext(ctx, "watchman", "watch-del", root).CombinedOutput(); err != nil {
+				t.Logf("watchman watch-del %s: %v: %s", root, err, out)
+			}
+			cancel()
+		}
+	})
 }
