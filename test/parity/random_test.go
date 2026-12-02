@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/testcases"
+	"github.com/aaronflorey/unison-rs/internal/selftest"
 )
 
 type historyRound struct {
@@ -82,7 +82,7 @@ func (h randomHistory) scenario() Scenario {
 	s.Steps = append(s.Steps, Step{
 		Name:  "converge and check independent invariants",
 		Flags: []string{"-force", "@A", "-confirmbigdel=false"}, Expect: Expect{Code: 0},
-		Invariants: &testcases.Invariants{Discard: discarded},
+		Invariants: &selftest.Invariants{Discard: discarded},
 	})
 	return s
 }

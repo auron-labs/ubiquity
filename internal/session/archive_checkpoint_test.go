@@ -27,12 +27,13 @@ func TestEqualCheckpointSupersedesCaseRenameRefresh(t *testing.T) {
 	if code, out := runSync(t, a, b, st, map[string]string{"ignorecase": "true"}); code != 0 {
 		t.Fatalf("sync exit=%d\n%s", code, out)
 	}
-	archive, err := state.Open(ArchivePath(st, a, b))
+	path := archivePath(t, st, a, b)
+	archive, err := state.Open(path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer archive.Close()
-	root1, root2, err := state.ReadRoots(ArchivePath(st, a, b))
+	root1, root2, err := state.ReadRoots(path)
 	if err != nil {
 		t.Fatal(err)
 	}

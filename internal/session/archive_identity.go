@@ -2,6 +2,8 @@ package session
 
 import (
 	"crypto/md5"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -13,7 +15,9 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/state"
 )
 
-func archiveIdentities(s *Settings, targets ...replica.Target) ([2]string, error) {
+// ArchiveNames are the connected roots' archive identities (host-qualified
+// roots after `rootalias` rewriting).
+func ArchiveNames(s *Settings, t1, t2 replica.Target) ([2]string, error) {
 	var names [2]string
 	aliases := map[string]string{}
 	for _, rule := range s.Prof.Rootalias {
@@ -24,7 +28,7 @@ func archiveIdentities(s *Settings, targets ...replica.Target) ([2]string, error
 		from, to := strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])
 		aliases[from] = to
 	}
-	for i, target := range targets {
+	for i, target := range []replica.Target{t1, t2} {
 		name := replica.ArchiveRoot(target, s.Prof.ClientHostName)
 		if alias, exists := aliases[name]; exists {
 			name = alias
@@ -73,7 +77,16 @@ func legacyRootCandidates(root replica.Root, name string) []string {
 	return roots
 }
 
-func identityArchivePath(s *Settings, names [2]string) (string, [2]string, error) {
+func orderedArchivePath(stateDir, r1, r2 string) string {
+	h := sha256.Sum256([]byte(r1 + "\x00" + r2))
+	return filepath.Join(stateDir, "db", "ar"+hex.EncodeToString(h[:8])+".db")
+}
+
+// LocateArchive returns the archive path for the named roots and the root
+// pair its history was recorded under. A legacy archive (named by canonical
+// roots in either order) is linked from the current name; two distinct
+// archives for the same roots are an error.
+func LocateArchive(s *Settings, names [2]string) (string, [2]string, error) {
 	current := [2]string{s.Root1, s.Root2}
 	x, y := names[0], names[1]
 	if y < x {

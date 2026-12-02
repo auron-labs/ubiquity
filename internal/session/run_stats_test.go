@@ -13,15 +13,7 @@ func TestRunRecordsStatistics(t *testing.T) {
 	if code, out := runSync(t, ra, rb, st, nil); code != 0 {
 		t.Fatalf("sync exit %d: %s", code, out)
 	}
-	r1, err := ParseRoot(ra)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r2, err := ParseRoot(rb)
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sql.Open("sqlite", ArchivePath(st, r1.Canon, r2.Canon))
+	db, err := sql.Open("sqlite", archivePath(t, st, ra, rb))
 	if err != nil {
 		t.Fatal(err)
 	}

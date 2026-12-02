@@ -11,10 +11,8 @@ import (
 	"testing"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/state"
 )
 
 func nativeInode(t *testing.T, path string) uint64 {
@@ -57,30 +55,13 @@ func TestNativeMoveFailureBoundaries(t *testing.T) {
 			if err := os.Rename(filepath.Join(a, "old"), filepath.Join(a, "new")); err != nil {
 				t.Fatal(err)
 			}
-			s, err := Load(context.Background(), st, []string{a, b}, prefs.CliOverrides{"batch": {"true"}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			s.Prop.Rsync = false
-			arch, err := state.Open(ArchivePath(st, a, b))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer arch.Close()
-			left, right := &replica.Local{RootPath: a}, &replica.Local{RootPath: b}
-			from, err := left.Lstat(filepath.Join(a, "new"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			old, err := right.Lstat(filepath.Join(b, "old"))
-			if err != nil {
-				t.Fatal(err)
+			run, items := prepareRun(t, a, b, st, map[string]string{"movesexperimental": "true"})
+			if len(items) != 1 || items[0].Move == nil {
+				t.Fatalf("expected one move: %+v", items)
 			}
 			fp := sha256.Sum256([]byte("original"))
-			from.Fp, old.Fp = fp, fp
-			it := core.ReconItem{Path: "old", Rc1: core.ReplicaContent{Typ: core.File, Status: core.MovedOut, Size: 8}, Rc2: core.ReplicaContent{Typ: core.File, Status: core.Unchanged, Desc: old.Desc}, Direction: core.Replica1ToReplica2, DefaultDirection: core.Replica1ToReplica2}
-			it.Move = &core.Move{Side: 1, Other: core.ReconItem{Path: "new", Rc1: core.ReplicaContent{Typ: core.File, Status: core.Created, Desc: from.Desc, Size: 8}, Rc2: core.ReplicaContent{Typ: core.Absent}}}
-			wrapped := &failingMoveTarget{Target: right, from: filepath.Join(b, "old"), to: filepath.Join(b, "new")}
+			wrapped := &failingMoveTarget{Target: run.targets[1], from: filepath.Join(b, "old"), to: filepath.Join(b, "new")}
+			run.targets[1] = wrapped
 			switch kind {
 			case "cross-device":
 				wrapped.renameErr = syscall.EXDEV
@@ -93,8 +74,8 @@ func TestNativeMoveFailureBoundaries(t *testing.T) {
 			case "created-new-path":
 				writeFile(t, filepath.Join(b, "new"), "concurrent creation")
 			}
-			result := propagateItem(context.Background(), s, left, wrapped, it, map[string]*scan.Info{"new": from}, map[string]*scan.Info{"old": old}, arch)
-			entries, err := arch.Load(2)
+			result := run.propagateItem(context.Background(), items[0])
+			entries, err := run.arch.Load(2)
 			if err != nil {
 				t.Fatal(err)
 			}

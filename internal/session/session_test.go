@@ -63,100 +63,16 @@ func writeFile(t *testing.T, p, data string) {
 	}
 }
 
-// Pilot: initial sync of a new file.
-func TestPilotCreate(t *testing.T) {
-	ra, rb, st := setup(t)
-	writeFile(t, filepath.Join(ra, "a.txt"), "hello")
-	code, _ := runSync(t, ra, rb, st, nil)
-	if code != core.ExitPerfect {
-		t.Fatalf("exit %d", code)
-	}
-	if got := readFile(t, filepath.Join(rb, "a.txt")); got != "hello" {
-		t.Fatalf("content %q", got)
-	}
-}
-
-// Pilot: no-op second run.
-func TestPilotNoop(t *testing.T) {
-	ra, rb, st := setup(t)
-	writeFile(t, filepath.Join(ra, "a.txt"), "hello")
-	runSync(t, ra, rb, st, nil)
-	code, out := runSync(t, ra, rb, st, nil)
-	if code != core.ExitPerfect {
-		t.Fatalf("exit %d", code)
-	}
-	if !bytes.Contains([]byte(out), []byte("0 items will be synced")) {
-		t.Fatalf("expected no-op run, got:\n%s", out)
-	}
-}
-
-// Pilot: edit on either side propagates.
-func TestPilotEditBothSides(t *testing.T) {
-	ra, rb, st := setup(t)
-	writeFile(t, filepath.Join(ra, "a.txt"), "v1")
-	runSync(t, ra, rb, st, nil)
-
-	writeFile(t, filepath.Join(rb, "a.txt"), "v2")
-	code, out := runSync(t, ra, rb, st, nil)
-	if code != core.ExitPerfect {
-		t.Fatalf("exit %d: %s", code, out)
-	}
-	if got := readFile(t, filepath.Join(ra, "a.txt")); got != "v2" {
-		t.Fatalf("a.txt=%q want v2", got)
-	}
-
-	writeFile(t, filepath.Join(ra, "a.txt"), "v3")
-	code, _ = runSync(t, ra, rb, st, nil)
-	if code != core.ExitPerfect {
-		t.Fatalf("exit %d", code)
-	}
-	if got := readFile(t, filepath.Join(rb, "a.txt")); got != "v3" {
-		t.Fatalf("a.txt=%q want v3", got)
-	}
-}
-
-// Conflict: both sides modified differently -> skipped, exit 1.
-func TestConflict(t *testing.T) {
-	ra, rb, st := setup(t)
-	writeFile(t, filepath.Join(ra, "f"), "x")
-	runSync(t, ra, rb, st, nil)
-	writeFile(t, filepath.Join(ra, "f"), "va")
-	writeFile(t, filepath.Join(rb, "f"), "vb")
-	code, out := runSync(t, ra, rb, st, nil)
-	if code != core.ExitSkippy {
-		t.Fatalf("exit %d, want %d", code, core.ExitSkippy)
-	}
-	if !bytes.Contains([]byte(out), []byte("<-?->")) {
-		t.Fatalf("expected conflict marker, got:\n%s", out)
-	}
-	if readFile(t, filepath.Join(ra, "f")) != "va" || readFile(t, filepath.Join(rb, "f")) != "vb" {
-		t.Fatal("conflict modified contents")
-	}
-}
-
-// Deletion propagates.
-func TestDeletePropagates(t *testing.T) {
-	ra, rb, st := setup(t)
-	writeFile(t, filepath.Join(ra, "d"), "x")
-	writeFile(t, filepath.Join(ra, "survivor"), "y")
-	runSync(t, ra, rb, st, nil)
-	os.Remove(filepath.Join(ra, "d"))
-	code, _ := runSync(t, ra, rb, st, nil)
-	if code != core.ExitPerfect {
-		t.Fatalf("exit %d", code)
-	}
-	if _, err := os.Stat(filepath.Join(rb, "d")); !os.IsNotExist(err) {
-		t.Fatal("d not deleted on rb")
-	}
-}
-
-// Modified vs deleted -> conflict (conflicting updates), file preserved.
 func TestDeleteVsModifyConflict(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "m"), "x")
 	writeFile(t, filepath.Join(ra, "survivor"), "y")
-	runSync(t, ra, rb, st, nil)
-	os.Remove(filepath.Join(ra, "m"))
+	if code, out := runSync(t, ra, rb, st, nil); code != core.ExitPerfect {
+		t.Fatalf("initial sync exit %d: %s", code, out)
+	}
+	if err := os.Remove(filepath.Join(ra, "m")); err != nil {
+		t.Fatal(err)
+	}
 	writeFile(t, filepath.Join(rb, "m"), "newer")
 	code, _ := runSync(t, ra, rb, st, nil)
 	if code != core.ExitSkippy {
@@ -167,26 +83,6 @@ func TestDeleteVsModifyConflict(t *testing.T) {
 	}
 }
 
-// Deleting the entire replica aborts under confirmbigdel (batch => fatal).
-func TestConfirmBigDelBatchAborts(t *testing.T) {
-	ra, rb, st := setup(t)
-	writeFile(t, filepath.Join(ra, "only"), "x")
-	runSync(t, ra, rb, st, nil)
-	os.Remove(filepath.Join(ra, "only"))
-	code, out := runSync(t, ra, rb, st, nil)
-	if code != core.ExitFatal {
-		t.Fatalf("exit %d, want %d", code, core.ExitFatal)
-	}
-	if !bytes.Contains([]byte(out), []byte("completely emptied")) {
-		t.Fatalf("expected emptied message:\n%s", out)
-	}
-	// nothing deleted on rb
-	if _, err := os.Stat(filepath.Join(rb, "only")); err != nil {
-		t.Fatal("file deleted despite abort")
-	}
-}
-
-// New directory subtree copies recursively.
 func TestDirSubtree(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "d/x/y"), "deep")
@@ -279,7 +175,6 @@ func TestDeleteStillRejectsIgnoredDestinationChildren(t *testing.T) {
 	}
 }
 
-// Symlinks sync.
 func TestSymlink(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "tgt"), "data")
@@ -296,30 +191,13 @@ func TestSymlink(t *testing.T) {
 	}
 }
 
-// ignore patterns exclude paths on both sides.
-func TestIgnore(t *testing.T) {
-	ra, rb, st := setup(t)
-	writeFile(t, filepath.Join(ra, "keep"), "k")
-	writeFile(t, filepath.Join(ra, "skip.tmp"), "s")
-	code, _ := runSync(t, ra, rb, st, map[string]string{"ignore": "Name *.tmp"})
-	if code != core.ExitPerfect {
-		t.Fatalf("exit %d", code)
-	}
-	if _, err := os.Stat(filepath.Join(rb, "skip.tmp")); !os.IsNotExist(err) {
-		t.Fatal("ignored file was synced")
-	}
-	if _, err := os.Stat(filepath.Join(rb, "keep")); err != nil {
-		t.Fatal("keep missing")
-	}
-}
-
-// -prefer newer resolves content conflicts by mtime.
 func TestPreferNewer(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "f"), "x")
-	runSync(t, ra, rb, st, nil)
+	if code, out := runSync(t, ra, rb, st, nil); code != core.ExitPerfect {
+		t.Fatalf("initial sync exit %d: %s", code, out)
+	}
 	writeFile(t, filepath.Join(ra, "f"), "old")
-	// make rb's version newer
 	writeFile(t, filepath.Join(rb, "f"), "new")
 	past := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	if err := os.Chtimes(filepath.Join(ra, "f"), past, past); err != nil {

@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
@@ -37,8 +38,9 @@ func TestMatchingConditionsTrackCurrentDirections(t *testing.T) {
 	if !stack.matches(it) {
 		t.Fatal("one-sided properties not selected")
 	}
+	out.Reset()
 	stack.command("D", &out)
-	if len(stack) != 0 {
-		t.Fatal("pop did not disable the last condition")
+	if !strings.Contains(out.String(), "Disabling matching condition") || !stack.matches(core.ReconItem{Direction: core.Conflict}) {
+		t.Fatalf("pop did not disable the last condition: %q", out.String())
 	}
 }

@@ -100,7 +100,7 @@ func TestLegacyDirectoryRootRemoval(t *testing.T) {
 	if code, out := runSync(t, a, b, dir, nil); code != 0 {
 		t.Fatal(code, out)
 	}
-	archive, err := state.Open(ArchivePath(dir, a, b))
+	archive, err := state.Open(archivePath(t, dir, a, b), false)
 	if err != nil {
 		t.Fatal(err)
 	}

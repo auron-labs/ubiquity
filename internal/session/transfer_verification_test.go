@@ -5,36 +5,80 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/prefs"
-	"github.com/aaronflorey/unison-rs/internal/recon"
 	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/state"
+	"github.com/aaronflorey/unison-rs/internal/terminal"
+	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
-func preparePropagation(t *testing.T, ra, rb, st string) (*Settings, *replica.Local, *replica.Local, map[string]*scan.Info, map[string]*scan.Info, *state.Archive, []core.ReconItem) {
+// prepareRun plans a batch run of a and b as Run does, leaving its items
+// ready to propagate; tests may substitute the run's targets.
+func prepareRun(t *testing.T, a, b, st string, extra map[string]string) (*syncRun, []core.ReconItem) {
 	t.Helper()
-	s, err := Load(context.Background(), st, []string{ra, rb}, prefs.CliOverrides{"batch": {"true"}, "rsync": {"false"}})
+	ov := prefs.CliOverrides{"batch": {"true"}, "rsync": {"false"}}
+	for k, v := range extra {
+		ov[k] = []string{v}
+	}
+	logger := trace.New(st, io.Discard)
+	t.Cleanup(logger.Close)
+	ctx := trace.WithLogger(context.Background(), logger)
+	s, err := Load(ctx, st, []string{a, b}, ov)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, b := &replica.Local{RootPath: ra}, &replica.Local{RootPath: rb}
-	opt := &scan.Options{PS: s.PS, FastCheck: s.Fastcheck, ScanStart: time.Now()}
-	sa, ea, _ := a.Tree(nil, opt)
-	sb, eb, _ := b.Tree(nil, opt)
-	arch, err := state.Open(ArchivePath(st, ra, rb))
+	t1, t2, err := s.Connect(ctx, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ar1, _ := arch.Load(1)
-	ar2, _ := arch.Load(2)
-	d1 := scan.Detect(ra, sa, ea, ar1, opt)
-	d2 := scan.Detect(rb, sb, eb, ar2, opt)
-	return s, a, b, sa, sb, arch, recon.Reconcile(d1.Updates, d2.Updates, s.Recon).Items
+	arch, _, err := openArchive(s, t1, t2, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { arch.Close() })
+	archives, _, err := arch.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opt := s.ScanOptions()
+	opt.ScanStart, opt.TrackRoot, opt.AllowMissingRoot = time.Now(), true, true
+	s.Prop.Scan = opt
+	ui := terminal.NewInput(strings.NewReader(""))
+	ui.Open(ctx, io.Discard, false)
+	r := &syncRun{Settings: s, targets: [2]replica.Target{t1, t2}, arch: arch, ui: ui, out: io.Discard}
+	planned, err := r.plan(ctx, opt, archives)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, planned.recon.Items
+}
+
+// archivePath is the archive a run of a and b uses.
+func archivePath(t *testing.T, st, a, b string) string {
+	t.Helper()
+	s, err := Load(context.Background(), st, []string{a, b}, prefs.CliOverrides{"batch": {"true"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t1, t2, err := s.Connect(context.Background(), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer t1.Close()
+	defer t2.Close()
+	names, err := ArchiveNames(s, t1, t2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, _, err := LocateArchive(s, names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 type reviewRacingLocal struct {
@@ -65,15 +109,16 @@ func (r *reviewRacingLocal) ReadFileAt(abs string, _ int64) (io.ReadCloser, erro
 func TestTransferRejectsSourceChangedDuringRead(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "f"), "base")
-	runSync(t, ra, rb, st, map[string]string{"rsync": "false"})
+	if code, out := runSync(t, ra, rb, st, map[string]string{"rsync": "false"}); code != 0 {
+		t.Fatalf("seed %d: %s", code, out)
+	}
 	writeFile(t, filepath.Join(ra, "f"), "intended source")
-	s, a, b, sa, sb, arch, items := preparePropagation(t, ra, rb, st)
+	run, items := prepareRun(t, ra, rb, st, nil)
 	if len(items) != 1 {
 		t.Fatalf("items %+v", items)
 	}
-	raced := &reviewRacingLocal{a, filepath.Join(ra, "f"), "intended source"}
-	r := propagateItem(context.Background(), s, raced, b, items[0], sa, sb, arch)
-	arch.Close()
+	run.targets[0] = &reviewRacingLocal{run.targets[0].(*replica.Local), filepath.Join(ra, "f"), "intended source"}
+	r := run.propagateItem(context.Background(), items[0])
 	if r.Err == nil {
 		t.Fatal("unverified raced contents were accepted")
 	}

@@ -17,7 +17,6 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 	"github.com/aaronflorey/unison-rs/internal/shell"
-	"github.com/aaronflorey/unison-rs/internal/state"
 	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
@@ -121,10 +120,10 @@ func mergeResults(inputs, outputs [2]mergeFile, newArchive mergeFile, before [2]
 	return fail("merge program failed or deleted both inputs without producing output")
 }
 
-func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.ReconItem, snap1, snap2 map[string]*scan.Info, arch *state.Archive) error {
-	targets := [2]replica.Target{t1, t2}
+func (r *syncRun) mergeItem(ctx context.Context, it core.ReconItem) error {
+	targets := r.targets
 	paths := [2]string{it.PathFor(1), it.PathFor(2)}
-	infos := [2]*scan.Info{snap1[paths[0]], snap2[paths[1]]}
+	infos := [2]*scan.Info{r.snaps[0][paths[0]], r.snaps[1][paths[1]]}
 	sides := [2]int{1, 2}
 	if !replica.IsLocal(targets[0]) {
 		targets[0], targets[1] = targets[1], targets[0]
@@ -135,7 +134,7 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 	if !replica.IsLocal(targets[0]) {
 		return errors.New("merging requires a local replica")
 	}
-	template, ok := s.Merge.Assoc(it.Path)
+	template, ok := r.Merge.Assoc(it.Path)
 	if !ok || template == "" {
 		return fmt.Errorf("merge preference does not provide a command for %s", it.Path)
 	}
@@ -144,11 +143,8 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 		if infos[i] == nil || infos[i].Typ != core.File {
 			return errors.New("merge inputs must both be regular files")
 		}
-		abs[i] = targets[i].Abs(paths[i])
-		if infos[i].ResolvedPath != "" {
-			abs[i] = infos[i].ResolvedPath
-		}
-		if err := prop.Verify(targets[i], abs[i], paths[i], infos[i], s.Prop.Scan); err != nil {
+		abs[i] = physicalPath(targets[i], paths[i], infos[i])
+		if err := prop.Verify(targets[i], abs[i], paths[i], infos[i], r.Prop.Scan); err != nil {
 			return err
 		}
 	}
@@ -159,7 +155,7 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 	outputs := [2]string{temp("mergenew1-"), temp("mergenew2-")}
 	workingArchive, newArchive := temp("mergearch-"), temp("mergenewarch-")
 	local := &replica.Local{}
-	cleanup := !s.Prof.Keeptempfilesaftermerge
+	cleanup := !r.Prof.Keeptempfilesaftermerge
 	temps := []string{inputs[0], inputs[1], workingArchive, outputs[0], outputs[1], newArchive}
 	defer func() {
 		if cleanup {
@@ -173,7 +169,7 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 			return err
 		}
 	}
-	options := *s.Prop
+	options := *r.Prop
 	options.Rsync = false
 	options.FullCopy = true
 	for i := range targets {
@@ -181,7 +177,7 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 			return err
 		}
 	}
-	archive, err := mergeArchive(s, targets[0], paths[0], sides[0], arch)
+	archive, err := r.mergeArchive(targets[0], paths[0], sides[0])
 	if err != nil {
 		return err
 	}
@@ -195,7 +191,7 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 			return err
 		}
 	}
-	command, err := mergeCommand(template, it.Path, inputs, outputs, archive, newArchive, s.Batch)
+	command, err := mergeCommand(template, it.Path, inputs, outputs, archive, newArchive, r.Batch)
 	if err != nil {
 		return err
 	}
@@ -224,15 +220,13 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 		if err := logger.Log(fmt.Sprintf("Merge result (%s):\n%s\n", status, log)); err != nil {
 			return err
 		}
-	} else if s.mergeOutput != nil {
-		fmt.Fprintf(s.mergeOutput, "Merge command: %s\n%s\n", command, log)
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s.confirmMerge != nil {
-		accepted, err := s.confirmMerge()
-		if err != nil {
+	if !r.Batch && r.Prof.Confirmmerge {
+		accepted := r.ui.Ask("Commit results of merge? [y/n] ", "yg", "n", "")
+		if err := r.ui.Err(); err != nil {
 			cleanup = false
 			return err
 		}
@@ -260,7 +254,7 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 		}
 		return err
 	}
-	if s.Prof.Keeptempfilesaftermerge {
+	if r.Prof.Keeptempfilesaftermerge {
 		copies := []struct {
 			from mergeFile
 			to   string
@@ -283,7 +277,7 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 	}
 	// Verify both replicas before touching either; CopyFile verifies each again.
 	for i := range targets {
-		if err := prop.Verify(targets[i], abs[i], paths[i], infos[i], s.Prop.Scan); err != nil {
+		if err := prop.Verify(targets[i], abs[i], paths[i], infos[i], r.Prop.Scan); err != nil {
 			return err
 		}
 	}
@@ -291,8 +285,8 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if pred.Ignored(s.Backup, s.BackupNot, paths[i]) {
-			if err := targets[i].Backup(paths[i], abs[i], s.BackupOptions); err != nil {
+		if pred.Ignored(r.Backup, r.BackupNot, paths[i]) {
+			if err := targets[i].Backup(paths[i], abs[i], r.BackupOptions); err != nil {
 				return err
 			}
 		}
@@ -308,11 +302,11 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 			return err
 		}
 		if common {
-			if err := stashCurrent(s, targets[i], abs[i], paths[i]); err != nil {
+			if err := r.stashCurrent(targets[i], abs[i], paths[i]); err != nil {
 				return err
 			}
-			if err := arch.Tx(ctx, func(tx *sql.Tx) error {
-				return arch.PutEntry(tx, entryFor(s, sides[i], paths[i], post, result.Fp))
+			if err := r.arch.Tx(ctx, func(tx *sql.Tx) error {
+				return r.arch.PutEntry(tx, r.entryFor(sides[i], paths[i], post, result.Fp))
 			}); err != nil {
 				return err
 			}
@@ -322,8 +316,8 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 }
 
 // Only a stash with the previous common fingerprint can supply CURRENTARCH.
-func mergeArchive(s *Settings, local replica.Target, path string, side int, arch *state.Archive) (string, error) {
-	entries, err := arch.Load(side)
+func (r *syncRun) mergeArchive(local replica.Target, path string, side int) (string, error) {
+	entries, err := r.arch.Load(side)
 	if err != nil {
 		return "", err
 	}
@@ -331,8 +325,8 @@ func mergeArchive(s *Settings, local replica.Target, path string, side int, arch
 	if previous == nil || previous.Typ != core.File {
 		return "", nil
 	}
-	for version := 0; version <= s.BackupOptions.Max; version++ {
-		candidate, err := replica.BackupPath(local.Abs(""), path, version, s.BackupOptions)
+	for version := 0; version <= r.BackupOptions.Max; version++ {
+		candidate, err := replica.BackupPath(local.Abs(""), path, version, r.BackupOptions)
 		if err != nil {
 			return "", err
 		}

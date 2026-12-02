@@ -1,7 +1,6 @@
 package session
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"os"
@@ -12,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/aaronflorey/unison-rs/internal/prefs"
+	"github.com/aaronflorey/unison-rs/internal/terminal"
 )
 
 func TestInteractiveIgnoreSurvivesReusedSettings(t *testing.T) {
@@ -32,7 +32,8 @@ func TestInteractiveIgnoreSurvivesReusedSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.input = &textInput{reader: bufio.NewReader(strings.NewReader("I\n"))}
+	defer func(stdin *terminal.Input) { terminal.Stdin = stdin }(terminal.Stdin)
+	terminal.Stdin = terminal.NewInput(strings.NewReader("I\n"))
 	before := append([]string(nil), s.Prof.Ignore...)
 	var out bytes.Buffer
 	if code := Run(context.Background(), s, &out, &out); code != 0 {

@@ -2,38 +2,38 @@ package session
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 )
 
-func TestInvalidRootPreferencesFailBeforeSynchronization(t *testing.T) {
+func TestRootPreferenceValidation(t *testing.T) {
 	a, b, st := setup(t)
+	load := func(pref, value string) error {
+		if strings.HasSuffix(pref, "partial") {
+			value = "Name f -> " + value
+		}
+		_, err := Load(context.Background(), st, []string{a, b}, prefs.CliOverrides{pref: {value}})
+		return err
+	}
 	for _, pref := range []string{"force", "prefer", "forcepartial", "preferpartial", "nodeletion", "noupdate", "nocreation", "nodeletionpartial", "noupdatepartial", "nocreationpartial"} {
-		for _, value := range []string{"typo", "ambiguous"} {
-			t.Run(pref+"/"+value, func(t *testing.T) {
-				spec := value
-				if value == "ambiguous" {
-					spec = "/"
-				}
-				if len(pref) >= 7 && pref[len(pref)-7:] == "partial" {
-					spec = "Name f -> " + spec
-				}
-				if _, err := Load(context.Background(), st, []string{a, b}, prefs.CliOverrides{pref: {spec}}); err == nil {
-					t.Fatalf("accepted invalid %s=%q", pref, spec)
-				}
-			})
+		for _, value := range []string{"typo", "/", "true"} {
+			err := load(pref, value)
+			if want := `preference "` + pref + `": "` + value + `" does not uniquely identify a root`; err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s=%s: error %v, want %q", pref, value, err, want)
+			}
 		}
 	}
 	for _, pref := range []string{"force", "prefer", "forcepartial", "preferpartial"} {
-		t.Run(pref+"/valid", func(t *testing.T) {
-			value := a
-			if len(pref) >= 7 && pref[len(pref)-7:] == "partial" {
-				value = "Name f -> " + a
+		for _, value := range []string{a, "newer"} {
+			if err := load(pref, value); err != nil {
+				t.Errorf("%s=%s: %v", pref, value, err)
 			}
-			if _, err := Load(context.Background(), st, []string{a, b}, prefs.CliOverrides{pref: {value}}); err != nil {
-				t.Fatal(err)
-			}
-		})
+		}
+		err := load(pref, "older")
+		if want := "'" + pref + "=older' preference can only be used with 'times=true'"; err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s=older: error %v, want %q", pref, err, want)
+		}
 	}
 }

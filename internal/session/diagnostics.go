@@ -1,7 +1,8 @@
 package session
 
 import (
-	"sort"
+	"maps"
+	"slices"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/replica"
@@ -15,19 +16,14 @@ func traceUpdates(logger *trace.Logger, target replica.Target, result *scan.Resu
 	if !logger.DebugEnabled("update") && !logger.DebugEnabled("update+") {
 		return
 	}
-	paths := make(map[string]bool, len(result.Snap)+len(result.Updates))
-	for path := range result.Snap {
-		paths[path] = true
-	}
+	paths := slices.Collect(maps.Keys(result.Snap))
 	for path := range result.Updates {
-		paths[path] = true
+		if _, scanned := result.Snap[path]; !scanned {
+			paths = append(paths, path)
+		}
 	}
-	ordered := make([]string, 0, len(paths))
-	for path := range paths {
-		ordered = append(ordered, path)
-	}
-	sort.Strings(ordered)
-	for _, path := range ordered {
+	slices.Sort(paths)
+	for _, path := range paths {
 		logger.Debugf("update", "scan result: %s\n", target.Abs(path))
 		if change := result.Updates[path]; change != nil {
 			if change.Kind == core.UIError {

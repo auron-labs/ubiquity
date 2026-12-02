@@ -21,10 +21,11 @@ func legacyArchiveFixture(t *testing.T, dir, first, second string) (string, os.F
 	if len(paths) != 1 {
 		t.Fatalf("expected one port archive, got %v", paths)
 	}
-	archive, err := state.Open(paths[0])
+	stored1, stored2, err := state.ReadRoots(paths[0])
 	must(t, err)
-	must(t, archive.SetMeta("root1", first))
-	must(t, archive.SetMeta("root2", second))
+	archive, err := state.Open(paths[0], false)
+	must(t, err)
+	must(t, archive.BindRoots(first, second, stored1, stored2))
 	must(t, archive.Close())
 	hash := sha256.Sum256([]byte(first + "\x00" + second))
 	legacy := filepath.Join(dir, "db", fmt.Sprintf("ar%x.db", hash[:8]))

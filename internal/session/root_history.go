@@ -10,8 +10,8 @@ import (
 
 // Older native directory histories omitted the root row, but required both roots.
 func restoreDirectoryRootHistory(archive *state.Archive, initialized bool, targets [2]replica.Target, entries [2]map[string]*state.Entry) ([]*state.Entry, error) {
-	tracked, err := archive.Meta("directoryRoots")
-	if err != nil || tracked != "" || !initialized || entries[0][""] != nil || entries[1][""] != nil {
+	tracked, err := archive.DirectoryRootsRecorded()
+	if err != nil || tracked || !initialized || entries[0][""] != nil || entries[1][""] != nil {
 		return nil, err
 	}
 	var props [2]core.Props

@@ -26,9 +26,17 @@ func TestDecisionLineReplicaColumns(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			it := core.ReconItem{Path: "example.txt", Rc1: tc.left, Rc2: tc.right, Direction: tc.direction, DefaultDirection: tc.direction, Problem: tc.problem}
-			if got := decisionLine(&Settings{}, it); got != tc.want {
+			if got := decisionLine(false, it); got != tc.want {
 				t.Fatalf("decisionLine = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDisplayPathNamesMoveTarget(t *testing.T) {
+	it := core.ReconItem{Path: "old", Rc1: core.ReplicaContent{Typ: core.File, Status: core.MovedOut}, Rc2: core.ReplicaContent{Typ: core.File, Status: core.Unchanged}}
+	it.Move = &core.Move{Side: 1, Other: core.ReconItem{Path: "new", Rc1: core.ReplicaContent{Typ: core.File, Status: core.Created}, Rc2: core.ReplicaContent{Typ: core.Absent}}}
+	if got := displayPath(it); got != "old (--> new name: new)" {
+		t.Fatalf("displayPath = %q", got)
 	}
 }

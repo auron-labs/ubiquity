@@ -5,7 +5,7 @@ successful step rejects newly introduced `.unison.*.tmp` files. Pre-existing
 user files with that name are not mistaken for artifacts. Failed transfers may
 legitimately retain resumable staging; existing fault-specific assertions apply.
 
-Set `Step.Invariants = &testcases.Invariants{}` for a successful convergent step
+Set `Step.Invariants = &selftest.Invariants{}` for a successful convergent step
 (the zero value opts into all stronger checks):
 
 * exact content/type/mode equality of replicas outside explicitly listed ignored
