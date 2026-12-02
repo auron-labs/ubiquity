@@ -3,6 +3,7 @@ package replica_test
 import (
 	"bytes"
 	"context"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,9 +61,7 @@ func TestRemoteSync(t *testing.T) {
 			run := func() string {
 				t.Helper()
 				ov := prefs.CliOverrides{"batch": {"true"}, "follow": {"Name link"}, "ignore": {"Path target"}}
-				for k, v := range transport.prefs {
-					ov[k] = v
-				}
+				maps.Copy(ov, transport.prefs)
 				s, err := session.Load(context.Background(), st, []string{a, "ssh://" + transport.host + b}, ov)
 				if err != nil {
 					t.Fatal(err)
