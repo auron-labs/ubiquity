@@ -379,9 +379,9 @@ func detectChange(root, p string, inf *Info, archE *state.Entry, opt *Options) (
 			pc = core.PropsUpdated
 		}
 		// Children handled by their own update items; the dir item is
-		// only needed when its props changed. Empty flag set by caller.
+		// only needed when its props changed.
 		if pc == core.PropsSame {
-			// still refresh ctime drift in archive
+			// still refresh ctime and mtime drift in the archive
 			if inf.Desc.Ctime != archE.Desc.Ctime {
 				fix := *archE
 				fix.Desc.Ctime = inf.Desc.Ctime

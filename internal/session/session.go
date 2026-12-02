@@ -283,7 +283,6 @@ func (s *Settings) Connect(ctx context.Context, out io.Writer) (t1, t2 replica.T
 	return t1, t2, nil
 }
 
-// ScanOptions are the options both replicas are scanned with.
 func (s *Settings) ScanOptions() *scan.Options {
 	return &scan.Options{
 		IgnoreInodeNumbers: s.Prof.Ignoreinodenumbers,
@@ -435,7 +434,6 @@ func (r *syncRun) scan(ctx context.Context, p *plan) error {
 	return nil
 }
 
-// openArchive locates, opens and binds the archive of the connected replicas.
 func openArchive(s *Settings, t1, t2 replica.Target, out io.Writer) (*state.Archive, [2]string, error) {
 	names, err := ArchiveNames(s, t1, t2)
 	if err != nil {

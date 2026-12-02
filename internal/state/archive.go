@@ -316,7 +316,6 @@ func deleteUnder(tx *sql.Tx, replica int, dir string) error {
 	return err
 }
 
-// LogOp records one propagation operation in the ops table.
 func (a *Archive) LogOp(ts int64, action, path, dir string, bytes int64, status string) error {
 	return a.Tx(context.Background(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(
@@ -326,7 +325,6 @@ func (a *Archive) LogOp(ts int64, action, path, dir string, bytes int64, status 
 	})
 }
 
-// LogRun records one completed sync run.
 func (a *Archive) LogRun(ts, durationMs, files, bytes, conflicts, errs, exitCode int64) error {
 	return a.Tx(context.Background(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(

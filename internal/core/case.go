@@ -21,7 +21,6 @@ const (
 	CaseUnicodeInsensitive
 )
 
-// NewCaseMode selects the mode from the ignorecase and unicode preferences.
 func NewCaseMode(ignoreCase, unicode bool) CaseMode {
 	switch {
 	case !ignoreCase:

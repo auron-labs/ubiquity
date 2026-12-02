@@ -14,7 +14,6 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/replica"
 )
 
-// serve runs the server over reqs and decodes every reply.
 func serve(t *testing.T, reqs ...replica.WireRequest) []replica.WireResponse {
 	t.Helper()
 	var input, output, diagnostics bytes.Buffer

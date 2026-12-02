@@ -48,7 +48,6 @@ type srv struct {
 	local *replica.Local
 }
 
-// reply sends res, or err when it is non-nil.
 func (s *srv) reply(id int, res replica.WireResult, err error) {
 	r := &replica.WireResponse{ID: id, OK: true, Result: res}
 	if err != nil {

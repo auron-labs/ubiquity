@@ -311,7 +311,6 @@ func Fingerprint(abs string) (core.Fingerprint, error) {
 	return FingerprintReader(f)
 }
 
-// FingerprintReader computes the SHA-256 digest of r's contents.
 func FingerprintReader(r io.Reader) (core.Fingerprint, error) {
 	h := sha256.New()
 	if _, err := io.Copy(h, r); err != nil {

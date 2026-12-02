@@ -43,7 +43,6 @@ const (
 // (The reference uses MD5; this port uses SHA-256 — see PARITY.md.)
 type Fingerprint [32]byte
 
-// ZeroFp is the absent fingerprint.
 var ZeroFp = Fingerprint{}
 
 // Props is the synchronized metadata descriptor for a path
