@@ -45,9 +45,9 @@ while True:
 func TestTerminalSuspendResume(t *testing.T) {
 	for _, dumb := range []string{"true", "false"} {
 		for _, chooser := range []bool{false, true} {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			for _, engine := range engines(t) {
 				t.Run(dumb+"/chooser-"+strconv.FormatBool(chooser)+"/"+engine.name, func(t *testing.T) {
-					a, b, state, _, _, _ := matchingFixture(t, engine.bin, engine.name, false)
+					a, b, state, _, _ := matchingFixture(t, localLane, engine)
 					wrapper := filepath.Join(state, "supervisor")
 					must(t, os.WriteFile(wrapper, []byte(suspendSupervisor), 0o700))
 					s := newTerminal(t)
@@ -106,7 +106,7 @@ func TestTerminalSuspendResume(t *testing.T) {
 
 func TestTerminalContinueDuringPager(t *testing.T) {
 	for _, dumb := range []string{"true", "false"} {
-		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+		for _, engine := range engines(t) {
 			t.Run(dumb+"/"+engine.name, func(t *testing.T) {
 				a, b, state := terminalFixture(t, engine.bin)
 				wrapper, pager := filepath.Join(state, "supervisor"), filepath.Join(state, "pager")

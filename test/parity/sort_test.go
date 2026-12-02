@@ -6,11 +6,7 @@ import (
 )
 
 func TestSortPreferences(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		transport := "local"
-		if remote {
-			transport = "ssh"
-		}
+	for _, l := range lanes {
 		for _, tc := range []struct {
 			name  string
 			flags []string
@@ -21,7 +17,7 @@ func TestSortPreferences(t *testing.T) {
 			{"first-last", []string{"-sortfirst", "Path z-old", "-sortlast", "Path c-reverse", "-sortlast", "Path p-conflict", "-sortbysize"}},
 			{"overlapping-patterns", []string{"-sortfirst", "Path c-reverse", "-sortlast", "Path c-reverse", "-sortbysize"}},
 		} {
-			t.Run(transport+"/"+tc.name, func(t *testing.T) {
+			t.Run(l.name+"/"+tc.name, func(t *testing.T) {
 				s := Scenario{Name: tc.name, Init: []FileOp{
 					{Op: "write", Path: "a-props", Data: strings.Repeat("a", 80)},
 					{Op: "write", Path: "b-delete", Data: strings.Repeat("b", 40)},
@@ -43,14 +39,10 @@ func TestSortPreferences(t *testing.T) {
 						{Op: "write", Side: 1, Path: "z-old", Data: "12345678"},
 					}},
 				}}
-				if remote {
-					RunSSH(t, s)
-				} else {
-					Run(t, s)
-				}
+				l.run(t, s)
 			})
 		}
-		t.Run(transport+"/archived-directory-size", func(t *testing.T) {
+		t.Run(l.name+"/archived-directory-size", func(t *testing.T) {
 			s := Scenario{Name: "directory size", Init: []FileOp{{Op: "write", Path: "m/a", Data: strings.Repeat("a", 10)}, {Op: "write", Path: "m/b", Data: strings.Repeat("b", 100)}, {Op: "write", Path: "m/deleted", Data: strings.Repeat("c", 99)}}, Steps: []Step{
 				{Name: "establish", Expect: Expect{Code: 0}},
 				{Name: "directory includes retained children", Flags: []string{"-sortbysize", "-atomic", "Path m", "-forcepartial", "Path m -> @A"}, CompareOrder: true, Expect: Expect{Code: 0}, Ops: []FileOp{
@@ -62,29 +54,17 @@ func TestSortPreferences(t *testing.T) {
 					{Op: "write", Side: 1, Path: "z-small", Data: strings.Repeat("s", 100)},
 				}},
 			}}
-			if remote {
-				RunSSH(t, s)
-			} else {
-				Run(t, s)
-			}
+			l.run(t, s)
 		})
 	}
 }
 
 func TestSortPatternValidation(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		transport := "local"
-		if remote {
-			transport = "ssh"
-		}
+	for _, l := range lanes {
 		for _, flag := range []string{"-sortfirst", "-sortlast"} {
-			t.Run(transport+"/"+flag, func(t *testing.T) {
+			t.Run(l.name+"/"+flag, func(t *testing.T) {
 				s := Scenario{Name: "invalid sort pattern", Steps: []Step{{Name: "reject before synchronization", Flags: []string{flag, "Regex ["}, Expect: Expect{Code: 3, Items: new(0)}}}}
-				if remote {
-					RunSSH(t, s)
-				} else {
-					Run(t, s)
-				}
+				l.run(t, s)
 			})
 		}
 	}

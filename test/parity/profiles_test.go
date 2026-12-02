@@ -11,7 +11,7 @@ import (
 
 func TestProfileSelection(t *testing.T) {
 	for _, mode := range []string{"explicit-key", "automatic-key", "default-key", "no-selection", "quit", "EOF", "bad-key", "duplicate-key", "skip-malformed", "too-many", "no-profiles", "buffered-directions", "explicit-roots", "explicit-profile", "duplicate-roots", "profile-first-roots", "default-without-i", "no-roots", "one-root", "reserved-next-key", "reserved-zero-key", "ignored-profile-files", "too-many-positionals", "empty-profile-name", "profile-filename", "extensionless-profile", "existing-name-precedence"} {
-		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+		for _, engine := range engines(t) {
 			t.Run(mode+"/"+engine.name, func(t *testing.T) {
 				base := t.TempDir()
 				a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")

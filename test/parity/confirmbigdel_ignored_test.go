@@ -36,12 +36,12 @@ func confirmBigDelIgnoredScenarios() []Scenario {
 
 func TestConfirmBigDelIgnoredEntries(t *testing.T) {
 	for _, s := range confirmBigDelIgnoredScenarios() {
-		t.Run(s.Name, func(t *testing.T) { Run(t, s) })
+		t.Run(s.Name, func(t *testing.T) { localLane.run(t, s) })
 	}
 }
 
 func TestSSHConfirmBigDelIgnoredEntries(t *testing.T) {
 	for _, s := range confirmBigDelIgnoredScenarios() {
-		t.Run(s.Name, func(t *testing.T) { RunSSH(t, s) })
+		t.Run(s.Name, func(t *testing.T) { sshLane.run(t, s) })
 	}
 }

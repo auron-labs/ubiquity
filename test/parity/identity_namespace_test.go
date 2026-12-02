@@ -15,6 +15,7 @@ import (
 // nss_wrapper changes server account lookup only; SSH credentials and chown
 // permissions remain those of the real unprivileged replica user.
 func TestIdentityNamespacesSSH(t *testing.T) {
+	requireSSH(t)
 	libs, err := filepath.Glob("/usr/lib/*/libnss_wrapper.so")
 	must(t, err)
 	if len(libs) != 1 {
@@ -33,7 +34,7 @@ func TestIdentityNamespacesSSH(t *testing.T) {
 	}
 	for _, property := range []string{"owner", "group", "directory-owner", "directory-group"} {
 		for _, numeric := range []string{"default", "false", "true"} {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			for _, engine := range engines(t) {
 				t.Run(property+"/"+numeric+"/"+engine.name, func(t *testing.T) {
 					base := t.TempDir()
 					must(t, os.Chmod(filepath.Dir(base), 0o755))
@@ -74,7 +75,7 @@ func TestIdentityNamespacesSSH(t *testing.T) {
 						want = 2
 					}
 					for round := range 2 {
-						out, code := runOneSSH(t, engine.bin, a, "ssh://replica@localhost//"+b, state, server, flags)
+						out, code := runOneSSH(t, engine.bin, a, engine.sshURI("replica@localhost", b), state, server, flags)
 						if code != want {
 							t.Fatalf("round %d exit %d want %d: %s", round, code, want, out)
 						}

@@ -2,8 +2,6 @@ package parity
 
 import (
 	"bytes"
-	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,7 +11,7 @@ import (
 )
 
 func TestHelpCommandOrdering(t *testing.T) {
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+	for _, engine := range engines(t) {
 		for _, tc := range []struct {
 			name string
 			args []string
@@ -38,24 +36,11 @@ func TestHelpCommandOrdering(t *testing.T) {
 			t.Run(tc.name+"/"+engine.name, func(t *testing.T) {
 				base := t.TempDir()
 				state := filepath.Join(base, "state")
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				defer cancel()
-				cmd := exec.CommandContext(ctx, engine.bin, tc.args...)
+				cmd := exec.Command(engine.bin, tc.args...)
 				cmd.Dir, cmd.Env = base, runEnvironment(state, tc.args)
 				var stdout, stderr bytes.Buffer
 				cmd.Stdout, cmd.Stderr = &stdout, &stderr
-				code := 0
-				if err := cmd.Run(); err != nil {
-					exit := &exec.ExitError{}
-					if errors.As(err, &exit) {
-						code = exit.ExitCode()
-					} else {
-						t.Fatal(err)
-					}
-				}
-				if ctx.Err() != nil {
-					t.Fatal(ctx.Err())
-				}
+				code := runCommand(t, cmd, 30*time.Second)
 				out := stdout.String() + stderr.String()
 				if code != tc.code || strings.Contains(out, "Usage:") != tc.help {
 					t.Fatalf("exit=%d want %d, help=%t: %s", code, tc.code, tc.help, out)
@@ -84,7 +69,7 @@ func TestHelpCommandOrdering(t *testing.T) {
 }
 
 func TestDocumentationTopics(t *testing.T) {
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+	for _, engine := range engines(t) {
 		for _, topic := range []string{"topics", "about", "people", "obtaining", "development", "copying", "ack", "upgrading", "tutorial", "basics", "failures", "running", "all", "not-a-topic"} {
 			t.Run(topic+"/"+engine.name, func(t *testing.T) {
 				base := t.TempDir()

@@ -9,7 +9,7 @@ import (
 )
 
 func TestPRFProfileLoading(t *testing.T) {
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+	for _, engine := range engines(t) {
 		t.Run(engine.name, func(t *testing.T) {
 			for _, tc := range []struct {
 				name, file, input string

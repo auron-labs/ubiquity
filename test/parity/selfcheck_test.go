@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -106,6 +107,10 @@ func TestDecisionExtractionIgnoresTraceMessages(t *testing.T) {
 }
 
 func TestDecisionExtraction(t *testing.T) {
+	fixture := loadNormalizationFixture(t)
+	if got := decisions(fixture.Output); !slices.Equal(got, fixture.Decisions) {
+		t.Fatalf("fixture decisions=%q want=%q", got, fixture.Decisions)
+	}
 	ref := "changed  ----> file      f  \n  a            : changed file\nnew dir  <----            d\n"
 	got := decisions(ref)
 	want := []string{"----> f", "<---- d"}

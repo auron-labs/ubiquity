@@ -10,10 +10,10 @@ import (
 )
 
 func TestPreferenceFileActions(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		for _, engine := range []struct{ name, bin, ext string }{{"reference", refBin(t), "prf"}, {"port", goBin(t), "pkl"}} {
+	for _, l := range lanes {
+		for _, engine := range engines(t) {
 			for _, scenario := range []string{"nested", "earlier-cli", "later-cli", "exact-first", "suffix-fallback", "bad-boolean", "cli-only", "missing", "version-priority"} {
-				t.Run(fmt.Sprintf("ssh=%t/%s/%s", remote, engine.name, scenario), func(t *testing.T) {
+				t.Run(fmt.Sprintf("ssh=%t/%s/%s", l.remote, engine.name, scenario), func(t *testing.T) {
 					base := t.TempDir()
 					a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 					for _, dir := range []string{a, b, state} {
@@ -22,17 +22,7 @@ func TestPreferenceFileActions(t *testing.T) {
 					run := func(want int, flags ...string) {
 						t.Helper()
 						flags = append([]string{"-times"}, flags...)
-						var out string
-						var code int
-						if remote {
-							uri := "ssh://localhost/" + b
-							if engine.name == "port" {
-								uri = "ssh://localhost" + b
-							}
-							out, code = runOneSSH(t, engine.bin, a, uri, state, engine.bin, flags)
-						} else {
-							out, code = runOne(t, engine.bin, a, b, state, flags)
-						}
+						out, code := l.runOne(t, engine, a, b, state, flags)
 						if code != want {
 							t.Fatalf("exit %d want %d: %s", code, want, out)
 						}
@@ -123,7 +113,7 @@ func TestPreferenceFileActions(t *testing.T) {
 }
 
 func TestPreferenceFileStartup(t *testing.T) {
-	for _, engine := range []struct{ name, bin, ext string }{{"reference", refBin(t), "prf"}, {"port", goBin(t), "pkl"}} {
+	for _, engine := range engines(t) {
 		for _, scenario := range []string{"missing-profile", "missing-fragment", "early-version", "fragment-roots"} {
 			t.Run(engine.name+"/"+scenario, func(t *testing.T) {
 				state := t.TempDir()

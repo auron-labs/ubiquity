@@ -18,34 +18,17 @@ import (
 )
 
 func TestArchiveDumpLifecycle(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		lane := "local"
-		if remote {
-			lane = "ssh"
-		}
-		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
-			t.Run(lane+"/"+engine.name, func(t *testing.T) {
+	for _, l := range lanes {
+		for _, engine := range engines(t) {
+			t.Run(l.name+"/"+engine.name, func(t *testing.T) {
 				base := t.TempDir()
 				a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 				for _, dir := range []string{a, b, state} {
 					must(t, os.Mkdir(dir, 0o700))
 				}
-				uri := b
-				if remote {
-					uri = "ssh://localhost/" + b
-					if engine.name == "port" {
-						uri = "ssh://localhost" + b
-					}
-				}
 				run := func(want int, flags ...string) string {
 					t.Helper()
-					var out string
-					var code int
-					if remote {
-						out, code = runOneSSH(t, engine.bin, a, uri, state, engine.bin, flags)
-					} else {
-						out, code = runOne(t, engine.bin, a, b, state, flags)
-					}
+					out, code := l.runOne(t, engine, a, b, state, flags)
 					if code != want {
 						t.Fatalf("exit %d want %d: %s", code, want, out)
 					}
@@ -56,7 +39,7 @@ func TestArchiveDumpLifecycle(t *testing.T) {
 				paths := map[string]string{}
 				for _, match := range regexp.MustCompile(`Archive name is ([^;]+);[^\n]*hashcode is ([0-9a-f]{32})`).FindAllStringSubmatch(seed, -1) {
 					dir := state
-					if remote && strings.HasSuffix(match[1], "/"+b) {
+					if l.remote && strings.HasSuffix(match[1], "/"+b) {
 						dir = filepath.Join(state, "remote-state")
 					}
 					paths[match[1]] = filepath.Join(dir, "ar"+match[2]+".unison.dump")

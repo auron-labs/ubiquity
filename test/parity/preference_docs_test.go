@@ -2,8 +2,6 @@ package parity
 
 import (
 	"bytes"
-	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,7 +11,7 @@ import (
 )
 
 func TestPreferenceDocumentationCommands(t *testing.T) {
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+	for _, engine := range engines(t) {
 		for _, tc := range []struct {
 			name, kind string
 			args       []string
@@ -37,24 +35,11 @@ func TestPreferenceDocumentationCommands(t *testing.T) {
 			t.Run(tc.name+"/"+engine.name, func(t *testing.T) {
 				base := t.TempDir()
 				state := filepath.Join(base, "state")
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				defer cancel()
-				cmd := exec.CommandContext(ctx, engine.bin, tc.args...)
+				cmd := exec.Command(engine.bin, tc.args...)
 				cmd.Dir, cmd.Env = base, runEnvironment(state, tc.args)
 				var stdout, stderr bytes.Buffer
 				cmd.Stdout, cmd.Stderr = &stdout, &stderr
-				code := 0
-				if err := cmd.Run(); err != nil {
-					exit := &exec.ExitError{}
-					if errors.As(err, &exit) {
-						code = exit.ExitCode()
-					} else {
-						t.Fatal(err)
-					}
-				}
-				if ctx.Err() != nil {
-					t.Fatal(ctx.Err())
-				}
+				code := runCommand(t, cmd, 30*time.Second)
 				out := stdout.String() + stderr.String()
 				if code != 0 {
 					t.Fatalf("early preference documentation exit %d: %s", code, out)
@@ -97,7 +82,7 @@ func TestPreferenceDocumentationCommands(t *testing.T) {
 }
 
 func TestLastUIOptionWins(t *testing.T) {
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+	for _, engine := range engines(t) {
 		t.Run(engine.name, func(t *testing.T) {
 			base := t.TempDir()
 			a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")

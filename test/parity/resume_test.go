@@ -19,19 +19,19 @@ func TestBuiltinCopyResume(t *testing.T) {
 
 func checkCopyResume(t *testing.T, builtin bool) {
 	t.Helper()
-	for _, remote := range []bool{false, true} {
-		if builtin && !remote {
+	for _, l := range lanes {
+		if builtin && !l.remote {
 			continue
 		}
-		transport := "local-bypass"
-		if remote {
-			transport = "ssh"
+		name := "local-bypass"
+		if l.remote {
+			name = "ssh"
 		}
-		t.Run(transport, func(t *testing.T) {
-			if remote && !sshAvail() {
-				t.Skip("ssh -o BatchMode=yes localhost unavailable")
+		t.Run(name, func(t *testing.T) {
+			if l.remote {
+				requireSSH(t)
 			}
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			for _, engine := range engines(t) {
 				t.Run(engine.name, func(t *testing.T) {
 					base := t.TempDir()
 					a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
@@ -47,14 +47,9 @@ func checkCopyResume(t *testing.T, builtin bool) {
 					must(t, os.WriteFile(interrupt, []byte("#!/bin/sh\nset -eu\nprintf started > \"$0.started\"\nsource=$1\ncase $source in localhost:*) source=${source#localhost:} ;; esac\nhead -c 1048577 \"$source\" > \"$2\"\nexit 1\n"), 0o700))
 					must(t, os.WriteFile(resume, []byte("#!/bin/sh\nset -eu\nprintf resumed > \"$0.started\"\nexec rsync --partial --append-verify \"$@\"\n"), 0o700))
 					flags := []string{"-copythreshold", "0", "-copyprog", interrupt, "-copyprogrest", resume}
-					run := func() (string, int) {
-						if !remote {
-							return runOne(t, engine.bin, a, b, state, flags)
-						}
-						return runOneSSH(t, engine.bin, a, "ssh://localhost//"+b, state, engine.bin, flags)
-					}
+					run := func() (string, int) { return l.runOne(t, engine, a, b, state, flags) }
 					out, code := run()
-					if !remote {
+					if !l.remote {
 						// Upstream bypasses external copy programs for local transfers.
 						if code != 0 {
 							t.Errorf("local copy exit=%d want=0\n%s", code, out)

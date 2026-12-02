@@ -30,12 +30,12 @@ func profileScenarios() []Scenario {
 
 func TestProfileParity(t *testing.T) {
 	for _, s := range profileScenarios() {
-		t.Run(s.Name, func(t *testing.T) { Run(t, s) })
+		t.Run(s.Name, func(t *testing.T) { localLane.run(t, s) })
 	}
 }
 
 func TestProfileSSHParity(t *testing.T) {
 	for _, s := range profileScenarios() {
-		t.Run(s.Name, func(t *testing.T) { RunSSH(t, s) })
+		t.Run(s.Name, func(t *testing.T) { sshLane.run(t, s) })
 	}
 }
