@@ -20,9 +20,29 @@ This Go project started as a port of Unison v2.53.8.
 preferences, scanning, reconciliation, propagation, replica transport, archive
 state, sessions, and watchers. Unit and regression tests sit beside source in
 `*_test.go`; `test/parity/` compares the port with upstream Unison. `pkl/Unison.pkl`
-defines profile configuration; `internal/prefs/*.pkl.go` contains generated types.
+defines profile configuration; `internal/prefs/*.pkl.go` contains generated types
+(`mise run gen` regenerates them).
 `docs/CONTRACTS.md` records behavior and intentional differences. `scripts/parity.py`
 runs comparisons and writes evidence under `parity-results/`.
+
+### Where shared capabilities live
+
+Use these instead of writing another copy:
+
+- Shell quoting, upstream `Util.splitIntoWords`, process-group commands → `internal/shell`
+- State directory, canonical host name → `core.StateDir`, `core.CanonicalHostName`
+- Property comparison and stripping (props.ml rules) → `core.PropsSync`
+- Case folding, composition, path order → `core.CaseMode`, `core.Compare`, `core.SortPaths`
+- Parent/subtree paths, transfer-temp names → `core.Parent`, `core.Under`, `core.IsTempName`
+- Copy/delete/setprops classification and source/destination sides → `core.ReconItem.Action`, `Sides`
+- Local vs remote replica → `replica.IsLocal`
+- Archive metadata and the ops audit → `internal/state` methods (no raw SQL elsewhere)
+- Archive location → `session.ArchiveNames`, `session.LocateArchive`
+- Preference names, kinds, aliases, booleans, tri-states → `internal/prefs` registry
+- Pkl string literals → `prefs` `pklString`
+- Extended attributes (list/get/set/copy) → `internal/xattr`
+- Terminal input, tty detection, ANSI styling → `internal/terminal`
+- Parity script glue (git/binary info, reports, docker runs) → `scripts/common.py`
 
 ## Build, Test, and Development Commands
 
