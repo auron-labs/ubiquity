@@ -44,8 +44,8 @@ func (r *syncRun) showDiff(ctx context.Context, it core.ReconItem) error {
 		if replica.IsLocal(target) {
 			continue
 		}
-		temp := replica.TempName(r.Root1+"\x00"+r.Root2, paths[local]+"-diff")
-		destination := &replica.Local{}
+		destination := targets[local]
+		temp := replica.TempName(destination, paths[local]+"-diff")
 		defer func() { _ = destination.RemoveAll(temp) }()
 		options := *r.Prop
 		options.Rsync, options.FullCopy = false, true

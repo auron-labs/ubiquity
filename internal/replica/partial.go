@@ -40,7 +40,7 @@ func (l *Local) FingerprintPrefix(abs string, length int64) (core.Fingerprint, e
 
 // OpenPartial refuses links and requires the approved prefix length at open.
 func (l *Local) OpenPartial(dstAbs string, offset int64) (*os.File, string, error) {
-	path := PartialName(l.Root().Canon, dstAbs)
+	path := PartialName(l, dstAbs)
 	if offset < 0 {
 		return nil, path, errors.New("negative partial offset")
 	}

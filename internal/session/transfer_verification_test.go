@@ -3,68 +3,41 @@ package session
 import (
 	"context"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/terminal"
-	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
 // prepareRun plans a batch run of a and b as Run does, leaving its items
 // ready to propagate; tests may substitute the run's targets.
 func prepareRun(t *testing.T, a, b, st string, extra map[string]string) (*syncRun, []core.ReconItem) {
 	t.Helper()
-	ov := prefs.CliOverrides{"batch": {"true"}, "rsync": {"false"}}
-	for k, v := range extra {
-		ov[k] = []string{v}
-	}
-	logger := trace.New(st, io.Discard)
-	t.Cleanup(logger.Close)
-	ctx := trace.WithLogger(context.Background(), logger)
-	s, err := Load(ctx, st, []string{a, b}, ov)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ov := map[string]string{"rsync": "false"}
+	maps.Copy(ov, extra)
+	ctx, s := loadBatch(t, io.Discard, a, b, st, ov)
 	t1, t2, err := s.Connect(ctx, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	arch, _, err := openArchive(s, t1, t2, io.Discard)
+	r, planned, err := startRun(ctx, s, t1, t2, terminal.NewInput(strings.NewReader("")), io.Discard, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { arch.Close() })
-	archives, _, err := arch.Snapshot(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	opt := s.ScanOptions()
-	opt.ScanStart, opt.TrackRoot, opt.AllowMissingRoot = time.Now(), true, true
-	s.Prop.Scan = opt
-	ui := terminal.NewInput(strings.NewReader(""))
-	ui.Open(ctx, io.Discard, false)
-	r := &syncRun{Settings: s, targets: [2]replica.Target{t1, t2}, arch: arch, ui: ui, out: io.Discard}
-	planned, err := r.plan(ctx, opt, archives)
-	if err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(func() { r.arch.Close() })
 	return r, planned.recon.Items
 }
 
 // archivePath is the archive a run of a and b uses.
 func archivePath(t *testing.T, st, a, b string) string {
 	t.Helper()
-	s, err := Load(context.Background(), st, []string{a, b}, prefs.CliOverrides{"batch": {"true"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t1, t2, err := s.Connect(context.Background(), io.Discard)
+	ctx, s := loadBatch(t, io.Discard, a, b, st, nil)
+	t1, t2, err := s.Connect(ctx, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}

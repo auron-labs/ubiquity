@@ -30,17 +30,14 @@ func TestChannelsAndAppend(t *testing.T) {
 	if err := l.Verbose("verbose\n"); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.Color("\x1b[31mred\x1b[0m\n"); err != nil {
-		t.Fatal(err)
-	}
-	if got := console.String(); got != "visible\n\x1b[31mred\x1b[0m\n" {
+	if got := console.String(); got != "visible\n" {
 		t.Fatalf("console %q", got)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "actions"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data) != "silent\nverbose\nred\n" {
+	if string(data) != "silent\nverbose\n" {
 		t.Fatalf("log %q", data)
 	}
 	st, err := os.Stat(filepath.Join(dir, "actions"))
@@ -58,7 +55,7 @@ func TestChannelsAndAppend(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, _ = os.ReadFile(filepath.Join(dir, "actions"))
-	if !strings.HasSuffix(string(data), "red\nappended\n") {
+	if !strings.HasSuffix(string(data), "verbose\nappended\n") {
 		t.Fatalf("append %q", data)
 	}
 }

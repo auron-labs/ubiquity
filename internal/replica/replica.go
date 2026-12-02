@@ -222,32 +222,28 @@ func Open(ctx context.Context, r Root, o SSHOptions) (Target, error) {
 // IsLocal reports whether t is a local-directory target.
 func IsLocal(t Target) bool { return t.Root().Kind == LocalKind }
 
-// TempInfix is the ".<hash>." fragment identifying temps owned by one
+// tempInfix is the ".<hash>." fragment identifying temps owned by one
 // replica pairing — upstream embeds the replica's archive hash
 // (os.ml:50, update.ml:251); this port uses FNV of the canonical root
 // (D-8). TempCleanup deletes only names carrying this infix so foreign
 // instances' temps survive.
-func TempInfix(scope string) string {
+func tempInfix(t Target) string {
 	h := fnv.New64a()
-	h.Write([]byte(scope))
+	h.Write([]byte(t.Root().Canon))
 	return fmt.Sprintf(".%x.", h.Sum64())
 }
 
-// TempName mirrors Os.tempPath: ".unison.<name><infix>unison.tmp" in
-// the same directory (name truncated).
-func TempName(scope, abs string) string {
-	dir := filepath.Dir(abs)
-	name := tempBase(abs)
-	return filepath.Join(dir, fmt.Sprintf(".unison.%s%s%s.unison.tmp",
-		name, TempInfix(scope), rand.Text()))
+// TempName mirrors Os.tempPath: a fresh temp name in abs's directory
+// (name truncated) that t's TempCleanup recognizes.
+func TempName(t Target, abs string) string {
+	return filepath.Join(filepath.Dir(abs), core.TempPrefix+tempBase(abs)+tempInfix(t)+rand.Text()+core.TempSuffix)
 }
 
 // PartialName is stable across restarts; ordinary staging names remain fresh.
-func PartialName(scope, abs string) string {
-	name := tempBase(abs)
+func PartialName(t Target, abs string) string {
 	hash := fnv.New64a()
 	hash.Write([]byte(abs))
-	return filepath.Join(filepath.Dir(abs), fmt.Sprintf(".unison.%s%s%x.unison.tmp", name, TempInfix(scope), hash.Sum64()))
+	return filepath.Join(filepath.Dir(abs), fmt.Sprintf("%s%s%s%x%s", core.TempPrefix, tempBase(abs), tempInfix(t), hash.Sum64(), core.TempSuffix))
 }
 
 func tempBase(abs string) string {

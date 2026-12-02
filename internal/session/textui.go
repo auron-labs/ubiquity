@@ -12,6 +12,7 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
+	"github.com/aaronflorey/unison-rs/internal/recon"
 	"github.com/aaronflorey/unison-rs/internal/terminal"
 )
 
@@ -114,22 +115,14 @@ func decisionLine(color bool, it core.ReconItem) string {
 	if it.Problem != "" {
 		return fmt.Sprintf("  %s: %s: %s", terminal.Style(color, "31", "error"), it.Path, it.Problem)
 	}
-	arrow, code := "<-?->", "1;35"
+	arrow, code := it.Direction.Arrow(), "1;35"
 	switch it.Direction {
 	case core.Replica1ToReplica2:
-		arrow, code = "---->", "1;32"
+		code = "1;32"
 	case core.Replica2ToReplica1:
-		arrow, code = "<----", "1;34"
+		code = "1;34"
 	case core.MergeDir:
-		arrow, code = "<-M->", "1;36"
-	}
-	if len(it.Errors1)+len(it.Errors2) > 0 {
-		if it.Direction == core.Replica1ToReplica2 {
-			arrow, code = "--?->", "1;33"
-		}
-		if it.Direction == core.Replica2ToReplica1 {
-			arrow, code = "<-?--", "1;33"
-		}
+		code = "1;36"
 	}
 	if it.Direction != it.DefaultDirection {
 		arrow = strings.ReplaceAll(arrow, "-", "=")
@@ -164,9 +157,6 @@ func displayDetails(out io.Writer, it core.ReconItem) {
 		}
 		fmt.Fprintln(out)
 	}
-	for _, message := range append(append([]string{}, it.Errors1...), it.Errors2...) {
-		fmt.Fprintln(out, "  "+message)
-	}
 }
 
 // reconcile lets the user review and override the planned items.
@@ -194,7 +184,7 @@ func (r *syncRun) reconcile(ctx context.Context, items []core.ReconItem, orderin
 		if i >= len(items) {
 			updates := false
 			for _, it := range items {
-				updates = updates || it.Problem == "" && it.Direction != core.Conflict
+				updates = updates || !it.Skipped()
 			}
 			if !updates {
 				return items, nil
@@ -361,33 +351,8 @@ func (r *syncRun) reconcile(ctx context.Context, items []core.ReconItem, orderin
 					}
 				}
 			case "]", "\"", "[", "'":
+				recon.SetDirectionByTime(it, key == "]" || key == "\"", it.Direction == core.Conflict)
 				changed = true
-				if it.Direction != core.Conflict && it.DefaultDirection != core.Conflict {
-					break
-				}
-				if it.Rc1.Status == core.Deleted {
-					if it.DefaultDirection == core.Conflict {
-						it.Direction = core.Replica2ToReplica1
-					}
-					break
-				}
-				if it.Rc2.Status == core.Deleted {
-					if it.DefaultDirection == core.Conflict {
-						it.Direction = core.Replica1ToReplica2
-					}
-					break
-				}
-				if it.Rc1.Desc.Mtime == it.Rc2.Desc.Mtime {
-					break
-				}
-				left := it.Rc1.Desc.Mtime > it.Rc2.Desc.Mtime
-				if key == "[" || key == "'" {
-					left = !left
-				}
-				it.Direction = core.Replica2ToReplica1
-				if left {
-					it.Direction = core.Replica1ToReplica2
-				}
 			case "c":
 				if it.Rc1.Status == core.Modified && it.Rc2.Status == core.PropsChanged {
 					it.Direction, changed = core.Replica1ToReplica2, true
@@ -400,7 +365,7 @@ func (r *syncRun) reconcile(ctx context.Context, items []core.ReconItem, orderin
 				}
 			case "%":
 				for j := i + 1; j < len(items); j++ {
-					if items[j].Problem == "" && items[j].Direction != core.Conflict {
+					if !items[j].Skipped() {
 						items[j].Direction, items[j].Reason = core.Conflict, "skip requested"
 						shareChoice(items[j])
 					}

@@ -86,7 +86,7 @@ func TestServerWriteTempsAreExclusive(t *testing.T) {
 func TestServerRetainsAndResumesAbortedPartial(t *testing.T) {
 	root := t.TempDir()
 	dst := filepath.Join(root, "f")
-	partial := replica.PartialName(root, dst)
+	partial := replica.PartialName(&replica.Local{RootPath: root}, dst)
 	replies := serve(t,
 		ping(1, root),
 		replica.WireRequest{ID: 2, Op: replica.OpWritePartial, Path: dst},

@@ -234,7 +234,7 @@ func ApplyCLI(prof *Profile, values CliOverrides) error {
 		}
 		f := profile.Field(pref.field.Index[0])
 		for _, val := range vals {
-			if err := setField(f, name, val); err != nil {
+			if err := setField(f, pref, val); err != nil {
 				return err
 			}
 		}
@@ -242,19 +242,16 @@ func ApplyCLI(prof *Profile, values CliOverrides) error {
 	return nil
 }
 
-func setField(f reflect.Value, name, val string) error {
+func setField(f reflect.Value, pref Preference, val string) error {
+	if want := Expected(pref.Kind, val); want != "" {
+		return fmt.Errorf("wrong argument `%s'; option `%s' expects %s", val, pref.Name, want)
+	}
 	switch f.Kind() {
 	case reflect.Bool:
-		b, err := ParseBool(val)
-		if err != nil {
-			return fmt.Errorf("wrong argument `%s'; option `%s' expects a boolean", val, name)
-		}
+		b, _ := ParseBool(val)
 		f.SetBool(b)
 	case reflect.Int:
-		n, err := ParseInteger(val)
-		if err != nil {
-			return fmt.Errorf("wrong argument `%s'; option `%s' expects an integer", val, name)
-		}
+		n, _ := ParseInteger(val)
 		f.SetInt(n)
 	case reflect.String:
 		if f.Type() == triStateType {

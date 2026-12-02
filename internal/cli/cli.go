@@ -118,15 +118,8 @@ func Parse(argv []string) (*Parsed, error) {
 		default:
 			return nil, &ArgError{fmt.Sprintf("option `%s' needs an argument", spelling)}
 		}
-		switch kind {
-		case prefs.KindBool:
-			if _, err := prefs.ParseBool(value); err != nil {
-				return nil, &ArgError{fmt.Sprintf("wrong argument `%s'; option `%s' expects a boolean", value, spelling)}
-			}
-		case prefs.KindInt:
-			if _, err := prefs.ParseInteger(value); err != nil {
-				return nil, &ArgError{fmt.Sprintf("wrong argument `%s'; option `%s' expects an integer", value, spelling)}
-			}
+		if want := prefs.Expected(kind, value); want != "" {
+			return nil, &ArgError{fmt.Sprintf("wrong argument `%s'; option `%s' expects %s", value, spelling, want)}
 		}
 		if early {
 			p.Early[name] = append(p.Early[name], value)

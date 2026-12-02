@@ -2,7 +2,6 @@ package session
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,19 +10,15 @@ import (
 	"testing"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 )
 
 func runDump(t *testing.T, a, b, dir string) (int, string) {
 	t.Helper()
-	s, err := Load(context.Background(), dir, []string{a, b}, prefs.CliOverrides{"batch": {"true"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.DumpArchives = true
 	var out bytes.Buffer
-	code := Run(context.Background(), s, &out, &out)
+	ctx, s := loadBatch(t, &out, a, b, dir, nil)
+	s.DumpArchives = true
+	code := Run(ctx, s, &out, &out)
 	return code, out.String()
 }
 

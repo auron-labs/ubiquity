@@ -25,7 +25,6 @@ import (
 
 // Pattern is one compiled PATHSPEC.
 type Pattern struct {
-	Raw    string
 	re     *regexp.Regexp
 	value  *string // nil when no associated value was supplied
 	source *regexProgram
@@ -41,7 +40,7 @@ type Matcher struct {
 // compile one PATHSPEC entry: "Kind spec" optionally "-> value".
 func compile(spec string, mode core.CaseMode) (Pattern, error) {
 	s := " " + spec + " "
-	p := Pattern{Raw: spec}
+	var p Pattern
 	if i := strings.LastIndex(s, " -> "); i >= 0 {
 		value := strings.Trim(s[i+4:], " \t\n\r")
 		p.value = &value

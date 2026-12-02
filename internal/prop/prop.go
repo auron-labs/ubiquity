@@ -34,7 +34,6 @@ type Options struct {
 	FullCopy               bool // explicit Copy (merge/diff), rather than updating an existing file
 	Context                context.Context
 	Output                 io.Writer
-	DebugCopy              bool
 	// CopyOnConflict preserves the losing side's content as
 	// "<name> (conflict_on_YYYY-MM-DD)" when a forced/preferred
 	// direction overwrites or deletes a conflicted path
@@ -44,7 +43,6 @@ type Options struct {
 
 type Result struct {
 	Moved   bool // native rename completed; distinct from a compound fallback
-	Path    string
 	OK      bool
 	Skipped bool // conflict/problem — not attempted
 	Err     error
@@ -206,9 +204,7 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 	if expected == core.ZeroFp {
 		return nil, fmt.Errorf("missing detected source fingerprint: %s", srcAbs)
 	}
-	if logger := trace.FromContext(o.Context); logger != nil {
-		logger.Debugf("copy", "Copying %s to %s (%d bytes)\n", srcAbs, dstAbs, srcInfo.Desc.Size)
-	}
+	trace.FromContext(o.Context).Debugf("copy", "Copying %s to %s (%d bytes)\n", srcAbs, dstAbs, srcInfo.Desc.Size)
 	var tmp string
 	ok := false
 	keepPartial := false
@@ -308,7 +304,7 @@ func MkDir(dst replica.Target, dstAbs string, srcInfo *scan.Info, o *Options) (*
 
 // MkSymlink creates symlink dstAbs -> target atomically.
 func MkSymlink(dst replica.Target, dstAbs, target string, dstExpected *scan.Info) (*scan.Info, error) {
-	tmp := replica.TempName(dst.Root().Canon, dstAbs)
+	tmp := replica.TempName(dst, dstAbs)
 	if err := dst.Symlink(tmp, target); err != nil {
 		return nil, fmt.Errorf("symlink %s: %w", dstAbs, err)
 	}

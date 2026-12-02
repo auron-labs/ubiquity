@@ -38,9 +38,14 @@ func TestPinnedFilenameComposition(t *testing.T) {
 			t.Errorf("compose %q = %q, want %q", tc.input, got, tc.want)
 		}
 	}
-	for _, s := range []string{"\xff", "\xed\xa0\x80", "\xef\xbf\xbe", "\xf8\x90\x80\x80"} {
+	for _, s := range []string{"\xff", "\xed\xa0\x80", "\xef\xbf\xbe", "a\uffff", "\x00", "\xc0\x80", "\xe0\x9f\xbf", "\xf4\x90\x80\x80", "\xf8\x90\x80\x80", "\xe2\x82"} {
 		if validUnicodeFilename(s) {
 			t.Errorf("invalid filename accepted: %q", s)
+		}
+	}
+	for _, s := range []string{"", "\x7f", "\u0080", "\ud7ff", "\ue000", "\ufffd", "\U00010000", "\U0010ffff"} {
+		if !validUnicodeFilename(s) {
+			t.Errorf("valid filename rejected: %q", s)
 		}
 	}
 }

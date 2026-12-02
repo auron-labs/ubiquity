@@ -3,6 +3,7 @@ package session
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,22 +11,33 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/prefs"
+	"github.com/aaronflorey/unison-rs/internal/trace"
 )
+
+// loadBatch loads batch settings for two local dirs with an isolated state
+// dir, logging to console as the command line does.
+func loadBatch(t *testing.T, console io.Writer, a, b, st string, extra map[string]string) (context.Context, *Settings) {
+	t.Helper()
+	ov := prefs.CliOverrides{"batch": {"true"}}
+	for k, v := range extra {
+		ov[k] = []string{v}
+	}
+	logger := trace.New(st, console)
+	t.Cleanup(logger.Close)
+	ctx := trace.WithLogger(context.Background(), logger)
+	s, err := Load(ctx, st, []string{a, b}, ov)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	return ctx, s
+}
 
 // runSync executes one batch sync between two local dirs with an
 // isolated state dir.
 func runSync(t *testing.T, ra, rb, st string, extraOv map[string]string) (int, string) {
 	t.Helper()
-	ov := prefs.CliOverrides{"batch": {"true"}}
-	for k, v := range extraOv {
-		ov[k] = []string{v}
-	}
-	ctx := context.Background()
-	s, err := Load(ctx, st, []string{ra, rb}, ov)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
 	var buf bytes.Buffer
+	ctx, s := loadBatch(t, &buf, ra, rb, st, extraOv)
 	code := Run(ctx, s, &buf, &buf)
 	return code, buf.String()
 }
@@ -92,6 +104,31 @@ func TestDirSubtree(t *testing.T) {
 	}
 	if got := readFile(t, filepath.Join(rb, "d/x/y")); got != "deep" {
 		t.Fatalf("content %q", got)
+	}
+}
+
+// links=false skips a symlink that replaced an archived directory; the
+// directory's archived children are not deletions (fileinfo.ml shouldIgnore).
+func TestLinksOffKeepsHistoryBeneathSkippedSymlink(t *testing.T) {
+	ra, rb, st := setup(t)
+	writeFile(t, filepath.Join(ra, "d/x"), "x")
+	writeFile(t, filepath.Join(ra, "keep"), "k")
+	if code, out := runSync(t, ra, rb, st, nil); code != core.ExitPerfect {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	elsewhere := t.TempDir()
+	writeFile(t, filepath.Join(elsewhere, "x"), "x")
+	if err := os.RemoveAll(filepath.Join(ra, "d")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(ra, "d")); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := runSync(t, ra, rb, st, map[string]string{"links": "false"}); code != core.ExitPerfect {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if got := readFile(t, filepath.Join(rb, "d/x")); got != "x" {
+		t.Fatalf("d/x=%q", got)
 	}
 }
 

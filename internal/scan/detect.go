@@ -44,24 +44,41 @@ func Detect(root string, snap map[string]*Info, scanErrs map[string]error, arch 
 	if len(subpaths) == 0 {
 		subpaths = []string{""}
 	}
-	inScope := func(p string) bool {
-		// Archive entries outside the scanned subpaths, or under
-		// ignored paths, are preserved untouched (update.ml:1947:
-		// ignored paths keep their archive entries).
+	scanned := func(p string) bool {
 		for _, sp := range subpaths {
 			if core.UnderFold(p, sp, opt.Case) {
-				if ignoredPath(opt, p) {
-					return false
-				}
-				// links=false skips symlinks without removing their
-				// archive rows (fileinfo.ml shouldIgnore).
-				if opt.LinksOff && isSymlinkNow(root, p) {
-					return false
-				}
 				return true
 			}
 		}
 		return false
+	}
+	// links=false skips symlinks, and so everything beneath them, without
+	// removing their archive rows (fileinfo.ml shouldIgnore). Only an
+	// unscanned path can be one; a path whose scanned parent is missing too
+	// shares the parent's answer.
+	linkSkipped := map[string]bool{}
+	var skippedLink func(string) bool
+	skippedLink = func(p string) bool {
+		if !opt.LinksOff || snap[p] != nil {
+			return false
+		}
+		skipped, known := linkSkipped[p]
+		if !known {
+			if parent := core.Parent(p); p != "" && snap[parent] == nil && scanned(parent) {
+				skipped = skippedLink(parent)
+			} else {
+				inf, err := lstatFor(opt, filepath.Join(root, filepath.FromSlash(p)))
+				skipped = err == nil && inf.Typ == core.Symlink
+			}
+			linkSkipped[p] = skipped
+		}
+		return skipped
+	}
+	// Archive entries outside the scanned subpaths, or under ignored paths,
+	// are preserved untouched (update.ml:1947: ignored paths keep their
+	// archive entries).
+	inScope := func(p string) bool {
+		return scanned(p) && !ignoredPath(opt, p) && !skippedLink(p)
 	}
 	// Case-only renames retain identity under ignorecase. Migrate the
 	// replica's archive spelling without losing its common content version.
@@ -219,12 +236,6 @@ func Detect(root string, snap map[string]*Info, scanErrs map[string]error, arch 
 	core.SortPaths(sorted, opt.Case)
 
 	for _, p := range sorted {
-		if p == "" && !opt.TrackRoot && scanErrs[p] == nil {
-			// The root itself: props changes at the root are not
-			// propagated (it exists on both sides by definition);
-			// its archive entry is still maintained.
-			continue
-		}
 		if archiveCollisions[opt.Case.Fold(p)] {
 			r.Updates[p] = &core.UpdateItem{Kind: core.UIError, Err: "case-insensitive archive path collision"}
 			continue
@@ -305,14 +316,6 @@ func Detect(root string, snap map[string]*Info, scanErrs map[string]error, arch 
 			}
 		}
 	}
-	// Mark "now empty" dirs (update.ml:1964-1966): no entries at all on
-	// disk, ignored ones included.
-	for p, ui := range r.Updates {
-		if ui.New.Typ != core.Dir {
-			continue
-		}
-		ui.New.Empty = snap[p] != nil && !snap[p].HasEntries
-	}
 	return r
 }
 
@@ -344,7 +347,7 @@ func newContent(root, rel string, inf *Info, opt *Options) (core.Content, error)
 			c.Fp = fp
 		}
 		c.Change = core.ContentsUpdated
-		c.Stamp, c.StampVal = StampFor(inf, opt)
+		c.Stamp, c.StampVal = StampFor(inf, opt.IgnoreInodeNumbers)
 	case core.Dir:
 		c.PermChg = core.PropsUpdated
 	}
@@ -430,7 +433,7 @@ func detectFile(root, p string, inf *Info, archE *state.Entry, opt *Options) (*c
 	if err != nil {
 		return &core.UpdateItem{Kind: core.UIError, Err: err.Error()}, nil
 	}
-	newStamp, newStampVal := StampFor(inf, opt)
+	newStamp, newStampVal := StampFor(inf, opt.IgnoreInodeNumbers)
 	if !archE.Pseudo && fp == archE.Fp {
 		// Contents match: props check; archive gets refreshed
 		// time/stamp (update.ml "Contents match" branch).

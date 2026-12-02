@@ -27,7 +27,7 @@ func TestDetectReportsPropertiesForEntryArchivedWithoutTimes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stamp, stampVal := StampFor(snap["f"], opt)
+	stamp, stampVal := StampFor(snap["f"], opt.IgnoreInodeNumbers)
 	for _, archivedSynced := range []bool{false, true} {
 		entry := &state.Entry{Replica: 1, Path: "f", Typ: core.File, Desc: snap["f"].Desc, Fp: fp, StampKind: stamp, StampVal: stampVal}
 		entry.Desc.TimeSynced = archivedSynced

@@ -34,10 +34,14 @@ func readFile(t *testing.T, p string) string {
 	return string(b)
 }
 
-// Both transports run the real binary as the server; the stdio one stands in
-// for ssh with a script, the OpenSSH one needs passwordless `ssh localhost`.
+// Both transports run this test binary as the server (see TestMain); the
+// stdio one stands in for ssh with a script, the OpenSSH one needs
+// passwordless `ssh localhost`.
 func TestRemoteSync(t *testing.T) {
-	bin := buildUnison(t)
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	stdio := filepath.Join(t.TempDir(), "stdio-transport")
 	if err := os.WriteFile(stdio, []byte("#!/bin/sh\nshift 3\nexec \"$@\"\n"), 0o700); err != nil {
 		t.Fatal(err)
@@ -118,22 +122,6 @@ func TestRemoteSync(t *testing.T) {
 			}
 		})
 	}
-}
-
-// buildUnison compiles cmd/unison, whose -server mode the transports start.
-func buildUnison(t *testing.T) string {
-	t.Helper()
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := filepath.Join(t.TempDir(), "unison")
-	cmd := exec.Command("go", "build", "-o", out, "./cmd/unison")
-	cmd.Dir = filepath.Join(wd, "..", "..")
-	if o, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build unison binary: %v\n%s", err, o)
-	}
-	return out
 }
 
 func TestParseRoot(t *testing.T) {

@@ -22,7 +22,7 @@ func (r *interruptedPartialReader) Read(b []byte) (int, error) {
 func TestPartialRetainsInterruptedPrefix(t *testing.T) {
 	local := &Local{RootPath: t.TempDir()}
 	dst := local.Abs("f")
-	path := PartialName(local.Root().Canon, dst)
+	path := PartialName(local, dst)
 	err := local.WritePartial(dst, 0, &interruptedPartialReader{})
 	if err == nil {
 		t.Fatal("interruption was ignored")
@@ -54,7 +54,7 @@ func TestPartialRefusesSymlinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst := local.Abs("f")
-	if err := os.Symlink(victim, PartialName(local.Root().Canon, dst)); err != nil {
+	if err := os.Symlink(victim, PartialName(local, dst)); err != nil {
 		t.Fatal(err)
 	}
 	for _, offset := range []int64{-1, 0, 8} {
@@ -71,9 +71,10 @@ func TestPartialRefusesSymlinks(t *testing.T) {
 func TestPartialNamesSeparateLongBasenames(t *testing.T) {
 	root := t.TempDir()
 	prefix := strings.Repeat("x", 120)
-	first := PartialName(root, filepath.Join(root, prefix+"first"))
-	second := PartialName(root, filepath.Join(root, prefix+"second"))
-	if first == second || len(filepath.Base(first)) > 255 || !strings.Contains(first, TempInfix(root)) {
+	local := &Local{RootPath: root}
+	first := PartialName(local, filepath.Join(root, prefix+"first"))
+	second := PartialName(local, filepath.Join(root, prefix+"second"))
+	if first == second || len(filepath.Base(first)) > 255 || !strings.Contains(first, tempInfix(local)) {
 		t.Fatalf("partial names collide or exceed filesystem limits: %q %q", first, second)
 	}
 }

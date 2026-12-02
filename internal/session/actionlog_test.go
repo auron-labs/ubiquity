@@ -1,10 +1,15 @@
 package session
 
 import (
+	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/prefs"
+	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
 func TestActionLogLifecycle(t *testing.T) {
@@ -59,8 +64,11 @@ func TestActionLogLifecycle(t *testing.T) {
 func TestLogOpenFailurePrecedesPropagation(t *testing.T) {
 	a, b, state := setup(t)
 	writeFile(t, filepath.Join(a, "f"), "original")
-	if code, out := runSync(t, a, b, state, map[string]string{"logfile": "missing/actions.log"}); code != 3 {
-		t.Fatal(code, out)
+	logger := trace.New(state, io.Discard)
+	defer logger.Close()
+	ctx := trace.WithLogger(context.Background(), logger)
+	if _, err := Load(ctx, state, []string{a, b}, prefs.CliOverrides{"batch": {"true"}, "logfile": {"missing/actions.log"}}); err == nil || !strings.Contains(err.Error(), "getLogch") {
+		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(b, "f")); !os.IsNotExist(err) {
 		t.Fatalf("destination modified: %v", err)

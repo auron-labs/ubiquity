@@ -26,15 +26,15 @@ type nativeMove struct {
 	reverting bool
 }
 
+// movePropagates reports a move row that propagation executes as a move,
+// natively or by transport.ml moveFallback.
+func movePropagates(it core.ReconItem) bool {
+	return it.Move != nil && it.Problem == "" && it.Propagates()
+}
+
 // The four doMove cases in transport.ml. Modified move sources require the
 // compound fallback; a reverted move must not resurrect an overwritten target.
 func nativeMovePlan(it core.ReconItem) *nativeMove {
-	if it.Move == nil {
-		return nil
-	}
-	if !it.Propagates() {
-		return nil
-	}
 	side, dstSide := it.Sides()
 	src, dst := it.Content(side), it.Content(dstSide)
 	otherSrc, otherDst := it.Move.Other.Content(side), it.Move.Other.Content(dstSide)
@@ -61,7 +61,7 @@ func (r *syncRun) propagateMove(ctx context.Context, it core.ReconItem) prop.Res
 	if plan == nil {
 		return r.propagateMoveFallback(ctx, it)
 	}
-	result := prop.Result{Path: it.Path}
+	var result prop.Result
 	targets, snaps := r.targets, r.snaps
 	src, dst := plan.source-1, 2-plan.source
 	from, to, live, absent := plan.old[dst], plan.new[dst], plan.new[src], plan.old[src]
@@ -110,26 +110,24 @@ func (r *syncRun) propagateMove(ctx context.Context, it core.ReconItem) prop.Res
 			return result
 		}
 	}
-	if r.Prop.CopyOnConflict && it.Direction != it.DefaultDirection {
-		if err := preserveConflict(targets[dst], toAbs, toInfo); err != nil {
+	installAbs := toAbs
+	if r.keepsConflictCopy(it) {
+		var err error
+		if installAbs, err = preserveConflict(targets[dst], toAbs, toInfo); err != nil {
 			result.Err = err
 			return result
 		}
 	}
 	logger := trace.FromContext(ctx)
-	if logger != nil {
-		if err := logger.Log(fmt.Sprintf("[BGN] Moving/renaming file %s --> %s on %s\n", from, to, rootLabel(targets[dst]))); err != nil {
-			result.Err = err
-			return result
-		}
+	if err := logger.Log(fmt.Sprintf("[BGN] Moving/renaming file %s --> %s on %s\n", from, to, rootLabel(targets[dst]))); err != nil {
+		result.Err = err
+		return result
 	}
-	if err := prop.CommitReplacement(targets[dst], fromAbs, toAbs, toInfo); err != nil {
+	if err := prop.CommitReplacement(targets[dst], fromAbs, installAbs, toInfo); err != nil {
 		if errors.Is(err, syscall.EXDEV) {
-			if logger != nil {
-				logger.Debugf("transport", "Attempt to rename across filesystems failed. Falling back to copy + delete.\n")
-			}
+			logger.Debugf("transport", "Attempt to rename across filesystems failed. Falling back to copy + delete.\n")
 			result = r.propagateMoveFallback(ctx, it)
-			if result.OK && logger != nil {
+			if result.OK {
 				result.Err = logger.Log("[END] Moving/renaming file " + from + "\n")
 				result.OK = result.Err == nil
 			}
@@ -206,19 +204,17 @@ func (r *syncRun) propagateMove(ctx context.Context, it core.ReconItem) prop.Res
 		result.Err = err
 		return result
 	}
-	if logger != nil {
-		if err := logger.Log("[END] Moving/renaming file " + from + "\n"); err != nil {
-			result.Err = err
-			return result
-		}
+	if err := logger.Log("[END] Moving/renaming file " + from + "\n"); err != nil {
+		result.Err = err
+		return result
 	}
 	result.OK = true
 	return result
 }
 
 func (r *syncRun) ensureMoveParents(source, destination replica.Target, live, to string) error {
-	parent := path.Dir(to)
-	if parent == "." || parent == "" {
+	parent := core.Parent(to)
+	if parent == "" {
 		return nil
 	}
 	if _, err := destination.Lstat(destination.Abs(parent)); err == nil {
@@ -226,10 +222,10 @@ func (r *syncRun) ensureMoveParents(source, destination replica.Target, live, to
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	if err := r.ensureMoveParents(source, destination, path.Dir(live), parent); err != nil {
+	if err := r.ensureMoveParents(source, destination, core.Parent(live), parent); err != nil {
 		return err
 	}
-	sourceParent := source.Abs(path.Dir(live))
+	sourceParent := source.Abs(core.Parent(live))
 	info, err := source.Lstat(sourceParent)
 	if err != nil {
 		return err
@@ -254,7 +250,7 @@ func (r *syncRun) ensureMoveParents(source, destination replica.Target, live, to
 // moveFallback in transport.ml executes two ordinary actions, retaining one
 // UI decision/audit row. Each successful subaction checkpoints its own history.
 func (r *syncRun) propagateMoveFallback(ctx context.Context, it core.ReconItem) prop.Result {
-	result := prop.Result{Path: it.Path}
+	var result prop.Result
 	src, dst := it.Sides()
 	primary, other := it.WithoutMove(), it.Move.Other
 	rows := []core.ReconItem{primary, other}
@@ -266,7 +262,7 @@ func (r *syncRun) propagateMoveFallback(ctx context.Context, it core.ReconItem) 
 		row.Direction = it.Direction
 		row.DefaultDirection = it.DefaultDirection
 		begin, end := actionMessages(row, r.targets[0], r.targets[1])
-		if logger != nil && begin != "" {
+		if begin != "" {
 			if err := logger.Log(begin); err != nil {
 				result.Err = err
 				return result
@@ -277,7 +273,7 @@ func (r *syncRun) propagateMoveFallback(ctx context.Context, it core.ReconItem) 
 			result.Err, result.Skipped = res.Err, res.Skipped
 			return result
 		}
-		if logger != nil && end != "" {
+		if end != "" {
 			if err := logger.Log(end); err != nil {
 				result.Err = err
 				return result

@@ -12,6 +12,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/server"
+	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
 func TestMain(m *testing.M) {
@@ -82,12 +83,15 @@ func TestBuiltinResumeVerifiesPrefix(t *testing.T) {
 			case "corrupt-complete":
 				prefix = "x" + contents[1:]
 			}
-			partial := replica.PartialName(dst.Root().Canon, final)
+			partial := replica.PartialName(dst, final)
 			if err := os.WriteFile(partial, []byte(prefix), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			var output bytes.Buffer
-			options := &Options{CopyThreshold: -1, DebugCopy: true, Output: &output, PS: core.PropsSync{PermMask: 0o1777}}
+			logger := trace.New(t.TempDir(), &output)
+			defer logger.Close()
+			logger.Configure(trace.Config{Debug: []string{"copy"}})
+			options := &Options{CopyThreshold: -1, Context: trace.WithLogger(context.Background(), logger), PS: core.PropsSync{PermMask: 0o1777}}
 			if _, err := CopyFile(src, dst, source, final, info, options, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -104,7 +108,7 @@ func TestBuiltinResumeVerifiesPrefix(t *testing.T) {
 				if src.reads != 0 || src.offset != 0 {
 					t.Fatal("complete verified transfer retransferred")
 				}
-			case src.reads != 1 || src.offset != 0 || output.Len() != 0:
+			case src.reads != 1 || src.offset != 0 || strings.Contains(output.String(), "bytes previously transferred"):
 				t.Fatalf("invalid prefix reused: reads=%d offset=%d log=%s", src.reads, src.offset, &output)
 			}
 			entries, err := os.ReadDir(filepath.Dir(final))
@@ -148,7 +152,7 @@ func TestExternalCopyRetainsPartialAndSelectsResumeProgram(t *testing.T) {
 	if _, err := os.Stat(final); !os.IsNotExist(err) {
 		t.Fatalf("failed transfer replaced final path: %v", err)
 	}
-	partial := replica.PartialName(dst.Root().Canon, final)
+	partial := replica.PartialName(dst, final)
 	if got, err := os.ReadFile(partial); err != nil || string(got) != contents[:1048577] {
 		t.Fatalf("external partial lost: length=%d %v", len(got), err)
 	}

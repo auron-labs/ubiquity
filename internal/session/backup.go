@@ -9,7 +9,6 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
 	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/scan"
 )
 
 // files.ml stashes current versions only once their synchronization succeeds.
@@ -17,11 +16,8 @@ func (s *Settings) stashCurrent(target replica.Target, abs, path string) error {
 	if !pred.Ignored(s.BackupCurrent, s.BackupCurrentNot, path) {
 		return nil
 	}
-	opt := scan.Options{}
-	if s.Prop.Scan != nil {
-		opt = *s.Prop.Scan
-	}
-	opt.TrackRoot, opt.AllowMissingRoot, opt.PathPrefix = true, true, path
+	opt := *s.Prop.Scan
+	opt.PathPrefix = path
 	infos, errs, err := target.TreeAt(abs, &opt)
 	if os.IsNotExist(err) {
 		return nil

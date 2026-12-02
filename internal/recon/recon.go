@@ -1,4 +1,4 @@
-// Package reconciles pairs of per-replica update items into recon items
+// Package recon reconciles pairs of per-replica update items into recon items
 // with directions and conflicts — a flat-path port of src/recon.ml.
 //
 // The reference works on a recursive updateItem tree and, at each node,
@@ -336,7 +336,7 @@ func applyOverrides(items []core.ReconItem, opt *Options) error {
 		}
 		// Cancellation runs after direction resolution and demotes
 		// the item back to a conflict (recon.ml:348-378).
-		if ri.Direction == core.Replica1ToReplica2 || ri.Direction == core.Replica2ToReplica1 {
+		if ri.Propagates() {
 			if reason := shouldCancel(ri, opt); reason != "" {
 				ri.Direction = core.Conflict
 				ri.Reason = reason
@@ -402,6 +402,16 @@ func setDirection(ri *core.ReconItem, dir rootChoice, force bool) {
 			}
 		}
 	}
+}
+
+// SetDirectionByTime is setDirection with `Newer or `Older, as the text UI
+// applies it (uitext.ml setDirectionIfConflict).
+func SetDirectionByTime(ri *core.ReconItem, newer, force bool) {
+	dir := chooseOlder
+	if newer {
+		dir = chooseNewer
+	}
+	setDirection(ri, dir, force)
 }
 
 // root2direction maps a root spec to a rootChoice

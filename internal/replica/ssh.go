@@ -98,9 +98,7 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 	argv = append(argv, shell.SplitWords(o.SSHArgs)...)
 	argv = append(argv, remoteArgs...)
 
-	if logger := trace.FromContext(ctx); logger != nil {
-		logger.Debugf("remote", "Shell connection: %s (%s)\n", sshcmd, strings.Join(argv, ", "))
-	}
+	trace.FromContext(ctx).Debugf("remote", "Shell connection: %s (%s)\n", sshcmd, strings.Join(argv, ", "))
 	cmd := exec.CommandContext(ctx, sshcmd, argv...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
