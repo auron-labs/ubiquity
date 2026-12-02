@@ -78,7 +78,6 @@ type WireRequest struct {
 	Abort    bool
 }
 
-// WireResponse is a reply frame.
 type WireResponse struct {
 	ID     int
 	OK     bool
@@ -87,7 +86,6 @@ type WireResponse struct {
 	Result WireResult
 }
 
-// WireResult carries any op's result fields.
 type WireResult struct {
 	Version     string
 	ArchiveRoot string

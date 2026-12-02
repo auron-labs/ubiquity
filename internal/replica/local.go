@@ -47,7 +47,6 @@ func (l *Local) WriteTestFile(abs string, data io.Reader) error {
 	return closeErr
 }
 
-// Abs joins a root-relative path to the absolute local path.
 func (l *Local) Abs(rel string) string {
 	if rel == "" {
 		return l.RootPath
@@ -55,7 +54,6 @@ func (l *Local) Abs(rel string) string {
 	return filepath.Join(l.RootPath, filepath.FromSlash(rel))
 }
 
-// Tree scans the local root (scan.Tree).
 func (l *Local) Tree(subpaths []string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
 	return scan.Tree(l.RootPath, subpaths, opt)
 }
@@ -73,12 +71,10 @@ func (l *Local) ReadXattrs(abs string, policy xattr.Specs) (string, error) {
 	return xattr.Read(abs, o)
 }
 
-// Fingerprint computes the SHA-256 content digest.
 func (l *Local) Fingerprint(abs string) (core.Fingerprint, error) {
 	return scan.Fingerprint(abs)
 }
 
-// WriteTemp streams data into a fresh temp file in dstAbs's directory.
 func (l *Local) WriteTemp(dstAbs string, data io.Reader) (string, error) {
 	tmp := TempName(l.Root().Canon, dstAbs)
 	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
@@ -98,7 +94,6 @@ func (l *Local) WriteTemp(dstAbs string, data io.Reader) (string, error) {
 	return tmp, nil
 }
 
-// Rename atomically replaces dst with tmp.
 func (l *Local) Rename(tmp, dst string) error {
 	if err := os.Rename(tmp, dst); err != nil {
 		return &os.PathError{Op: "rename", Path: tmp, Err: err}
@@ -106,7 +101,6 @@ func (l *Local) Rename(tmp, dst string) error {
 	return nil
 }
 
-// RemoveTmp removes a temp file; missing is not an error.
 func (l *Local) RemoveTmp(tmp string) error {
 	if err := os.Remove(tmp); err != nil && !os.IsNotExist(err) {
 		return err
@@ -114,7 +108,6 @@ func (l *Local) RemoveTmp(tmp string) error {
 	return nil
 }
 
-// Mkdir creates abs recursively and returns its post-create Info.
 func (l *Local) Mkdir(abs string, mode os.FileMode) (*scan.Info, error) {
 	if err := os.MkdirAll(abs, mode); err != nil {
 		return nil, err
@@ -122,7 +115,6 @@ func (l *Local) Mkdir(abs string, mode os.FileMode) (*scan.Info, error) {
 	return l.Lstat(abs)
 }
 
-// Symlink creates a symlink at abs pointing to target.
 func (l *Local) Symlink(abs, target string) error {
 	if err := os.Symlink(target, abs); err != nil {
 		return &os.PathError{Op: "symlink", Path: abs, Err: err}
@@ -244,8 +236,6 @@ func errWithPath(op, p string, err error) error {
 	return &os.PathError{Op: op, Path: p, Err: err}
 }
 
-// SetProps applies the synced subset of src's props to abs and returns
-// the post-change Info.
 func (l *Local) SetProps(abs string, src core.Props, o *PropOpts) (*scan.Info, error) {
 	cur, err := l.Lstat(abs)
 	if err != nil {
@@ -292,7 +282,6 @@ func (l *Local) TempCleanup() {
 	})
 }
 
-// Close is a no-op for local targets.
 func (l *Local) Close() error { return nil }
 
 func (l *Local) TreeAt(abs string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
