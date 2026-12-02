@@ -64,10 +64,8 @@ func NormalizePath(p string) (string, error) {
 	if path.IsAbs(p) || strings.ContainsRune(p, 0) {
 		return "", fmt.Errorf("invalid root-relative path %q", p)
 	}
-	for _, part := range strings.Split(p, "/") {
-		if part == ".." {
-			return "", fmt.Errorf("reference to parent directory '..' not allowed in path %q", p)
-		}
+	if slices.Contains(strings.Split(p, "/"), "..") {
+		return "", fmt.Errorf("reference to parent directory '..' not allowed in path %q", p)
 	}
 	p = path.Clean(p)
 	if p == "." {
