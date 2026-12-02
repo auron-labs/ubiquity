@@ -13,7 +13,7 @@ func TestConvertPRFRoundTrip(t *testing.T) {
 	requirePkl(t)
 	ctx := context.Background()
 	dir := t.TempDir()
-	label := "hash # = \"quote\" \\(literal) \t café"
+	label := "hash # = \"quote\" \\(literal) \t café\u00a0\u2028end"
 	source := filepath.Join(dir, "source.prf")
 	output := filepath.Join(dir, "native.pkl")
 	data := "root = one\ninclude shared\nlabel = " + label + "\nmaxthreads = 0xA\n" +

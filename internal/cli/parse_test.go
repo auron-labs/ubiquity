@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Values that look like flags must survive preprocess verbatim:
+// Values that look like options are consumed verbatim:
 // "-sshargs -C", "-sshargs -o BatchMode=yes", negative numbers, and
 // "spec -> value" list entries all keep their bytes (C-CLI-2: non-bool
 // prefs take `-name v`).
