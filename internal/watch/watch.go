@@ -63,8 +63,6 @@ func New(kind, root string) (Backend, error) {
 // events for our own temps are dropped to avoid self-trigger loops.
 func isTmp(name string) bool { return core.IsTempName(filepath.ToSlash(name)) }
 
-// ---------------- fsnotify ----------------
-
 type fsBackend struct {
 	w    *fsnotify.Watcher
 	root string
@@ -153,7 +151,6 @@ func (b *fsBackend) loop() {
 			if ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
 				b.forget(ev.Name)
 			}
-			// Watch newly created directories recursively.
 			if ev.Op&fsnotify.Create != 0 {
 				if info, err := os.Lstat(ev.Name); err == nil && info.IsDir() {
 					if err := b.addRecursive(ev.Name); err != nil {
@@ -195,8 +192,6 @@ func (b *fsBackend) Close() error {
 	b.wg.Wait()
 	return err
 }
-
-// ---------------- watchman ----------------
 
 // watchmanBackend drives the installed `watchman` binary:
 //

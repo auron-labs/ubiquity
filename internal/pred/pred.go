@@ -54,8 +54,7 @@ func compile(spec string, mode core.CaseMode) (Pattern, error) {
 	sp := strings.IndexByte(s, ' ')
 	var kind, body string
 	if sp < 0 {
-		// Unison requires a keyword; treat bare words as Name for
-		// friendlier UX?  No — mirror the reference: error out.
+		// Source requires a keyword.
 		return p, fmt.Errorf("invalid pattern %q (expected 'Name|Path|BelowPath|Regex <spec>')", spec)
 	}
 	kind, body = s[:sp], strings.Trim(s[sp+1:], " \t\n\r")
@@ -74,7 +73,6 @@ func compile(spec string, mode core.CaseMode) (Pattern, error) {
 		if e != nil {
 			return p, e
 		}
-		// basename at any depth
 		reSrc = "^((?s:.*)/)?" + strings.TrimPrefix(g, "^")
 	case "Path":
 		if strings.HasPrefix(body, "/") {

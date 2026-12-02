@@ -217,8 +217,6 @@ func schedule(ctx context.Context, p Params, events <-chan watch.Event, watching
 				armTimers()
 				continue
 			}
-			// Coalesce: (re)start the debounce window; the burst
-			// collapses into a single run.
 			debC = startTimer(&debT, debounce)
 		case <-debC:
 			debC = nil

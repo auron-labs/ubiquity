@@ -155,7 +155,6 @@ func oneSided(path string, ui *core.UpdateItem, dir core.Direction) core.ReconIt
 
 // Reconcile pairs the two update maps into recon items.
 // updates1/updates2: path -> UpdateItem for each replica.
-// snap1/snap2: the scans (for Empty flags on dirs).
 func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Out {
 	out := &Out{}
 	if opt.Case != core.CaseSensitive {
@@ -220,7 +219,6 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 			}
 			continue
 		}
-		// Both sides have update items.
 		c1, c2 := ui1.New, ui2.New
 		if c1.Typ == core.Absent && c2.Typ == core.Absent {
 			out.Equal = append(out.Equal, p) // markEqual: drop both archives

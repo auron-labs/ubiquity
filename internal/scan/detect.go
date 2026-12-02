@@ -240,9 +240,7 @@ func Detect(root string, snap map[string]*Info, scanErrs map[string]error, arch 
 		}
 		switch {
 		case !ok && !inArch:
-			// nothing either side
 		case !ok && inArch:
-			// deleted
 			r.Updates[p] = &core.UpdateItem{
 				Kind:         core.Updated,
 				New:          core.Content{Typ: core.Absent},
@@ -253,7 +251,6 @@ func Detect(root string, snap map[string]*Info, scanErrs map[string]error, arch 
 				PrevStampVal: archE.StampVal,
 			}
 		case ok && !inArch:
-			// created
 			uc, err := newContent(root, p, inf, opt)
 			if err != nil {
 				r.Updates[p] = &core.UpdateItem{Kind: core.UIError, Err: err.Error()}
@@ -261,7 +258,6 @@ func Detect(root string, snap map[string]*Info, scanErrs map[string]error, arch 
 			}
 			r.Updates[p] = &core.UpdateItem{Kind: core.Updated, New: uc, Prev: core.PrevNew}
 		default:
-			// present in both
 			ui, fix := detectChange(root, p, inf, archE, opt)
 			if ui != nil {
 				r.Updates[p] = ui
@@ -430,7 +426,6 @@ func detectFile(root, p string, inf *Info, archE *state.Entry, opt *Options) (*c
 			Prev: core.PrevFile, PrevDesc: archE.Desc, PrevFp: archE.Fp,
 		}, nil
 	}
-	// Double-check: fingerprint the contents.
 	fp, err := fingerprintFor(opt, filepath.Join(root, filepath.FromSlash(p)))
 	if err != nil {
 		return &core.UpdateItem{Kind: core.UIError, Err: err.Error()}, nil

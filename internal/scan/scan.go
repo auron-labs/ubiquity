@@ -38,8 +38,8 @@ type Options struct {
 	Subpaths     []string
 	FastCheck    bool
 	ScanStart    time.Time
-	Ignore       *pred.Matcher // ignore set (compiled)
-	IgnoreNot    *pred.Matcher // ignorenot set (compiled)
+	Ignore       *pred.Matcher
+	IgnoreNot    *pred.Matcher
 	Immutable    *pred.Matcher // directories whose existing children retain their archive versions
 	ImmutableNot *pred.Matcher
 	// IgnoreSpecs/IgnoreNotSpecs carry the raw PATHSPEC strings so a
@@ -59,7 +59,6 @@ type Options struct {
 	Fingerprint func(abs string) (core.Fingerprint, error)
 }
 
-// fingerprintFor hashes abs via the override or locally.
 func fingerprintFor(opt *Options, abs string) (core.Fingerprint, error) {
 	if opt.Fingerprint != nil {
 		return opt.Fingerprint(abs)
