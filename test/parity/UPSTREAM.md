@@ -42,7 +42,7 @@ combinations. Its compiler matrix belongs to the OCaml implementation.
 | RPC transfer append | `rpc-transfer-append`, `TestBuiltinCopyResume` | Large transfer and reuse of a verified 1 MiB + 1 prefix after a failed copy program |
 | Copy program options | `TestExternalCopyResume` | Injected partial-copy failure, `copyprogrest` invocation and correct final content; local transfers bypass external programs |
 | Local/remote execution | Local and SSH versions of the adapted cases | Each executable speaks its own protocol with its own server |
-| Loaded archive diagnostics (`update.ml:842-865,2740-2758`) | `TestArchiveDumpLifecycle`, `TestNativeRemoteArchiveDumpStream` | Per-root local/SSH state, pre-scan history, continued sync, overrides, failures/recovery and native streamed export safety; diagnostic formats differ |
+| Loaded archive diagnostics (`update.ml:842-865,2740-2758`) | `TestArchiveDumpLifecycle` | Per-root local/SSH state, pre-scan history, continued sync, overrides, failures/recovery; diagnostic formats differ |
 | Physical roots (`fspath.ml:263-304`) and root updates | `TestDirectoryRootLifecycle` | Empty/content root creation, permission masks, absent/lost roots, guarded deletion, physical symlink parents, invalid/inaccessible ancestors and property conflicts, locally and over SSH |
 | File preference actions (`ubase/prefs.ml:369-524`) | `TestPreferenceFileActions`, `TestPreferenceFileStartup` | Source-style fragment syntax and nesting, ordering, Pkl setting preservation, validation, startup priority, roots and actual local/SSH synchronization |
 | Unison profile loading | `TestPRFProfileLoading` | Default, named and exact-file selection, the interactive chooser, nested preference files and malformed-profile rejection |
@@ -168,8 +168,8 @@ real filesystem. Read-only fixture directories are unlocked only after all
 assertions, before disposable-replica cleanup. Unit regressions cover raw name
 bytes, schema-1 migration and concurrent source/destination attribute changes.
 
-`TestUnsafeFastcheck` adds 20 local/SSH checks for the explicit unsafe option:
-enabled/disabled behavior, unchanged pseudo-versions after disabling it,
+`TestUnsafeFastcheck` adds 18 local/SSH checks for the explicit unsafe option:
+disabled behavior, unchanged pseudo-versions after disabling it,
 conservative updates after touches, copied subtree history, real rehashes of
 archived files, differing sizes and physical spellings, type changes, native
 profile precedence and synchronized metadata comparisons. Unit regressions
@@ -201,7 +201,7 @@ The reference-health selftest also sets an unwanted backup environment value
 and checks that its sentinel survives, protecting the harness's temporary-directory
 boundary against upstream's environment-over-preference precedence.
 
-`TestTerminalColors`, `TestTerminalDiff`, `TestTerminalProfileKeyAndLabel` and
+`TestTerminalColors`, `TestTerminalDiff`, `TestTerminalProfileChooser` and
 `TestTerminalMergeConfirmation` drive real PTYs with pinned tui-test 0.1.0.
 They assert rendered colors, default color suppression in dumb-TTY mode,
 single-key versus line input, custom diff invocation and file arguments,

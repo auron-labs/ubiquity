@@ -4,16 +4,11 @@ import "testing"
 
 func TestUnsafeFastcheck(t *testing.T) {
 	for _, l := range lanes {
-		for _, enabled := range []bool{false, true} {
-			flag, name, code := "-fastercheckUNSAFE=false", "disabled", 1
-			if enabled {
-				flag, name, code = "-fastercheckUNSAFE=true", "enabled", 0
-			}
-			t.Run(l.name+"/"+name, func(t *testing.T) {
-				s := Scenario{Name: name, Steps: []Step{{Name: "new equal-length differing files", Flags: []string{flag}, Ops: []FileOp{{Op: "write", Side: 1, Path: "f", Data: "one", Mtime: 1000}, {Op: "write", Side: 2, Path: "f", Data: "two", Mtime: 1000}}, Expect: Expect{Code: code}, Checks: []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: "one"}, {Side: 2, Path: "f", Kind: "file", Data: "two"}}}}}
-				l.run(t, s)
-			})
-		}
+		// selftest.UnsafeFastcheck covers the enabled case.
+		t.Run(l.name+"/disabled", func(t *testing.T) {
+			s := Scenario{Name: "disabled", Steps: []Step{{Name: "new equal-length differing files", Flags: []string{"-fastercheckUNSAFE=false"}, Ops: []FileOp{{Op: "write", Side: 1, Path: "f", Data: "one", Mtime: 1000}, {Op: "write", Side: 2, Path: "f", Data: "two", Mtime: 1000}}, Expect: Expect{Code: 1}, Checks: []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: "one"}, {Side: 2, Path: "f", Kind: "file", Data: "two"}}}}}
+			l.run(t, s)
+		})
 		t.Run(l.name+"/disable-and-touch", func(t *testing.T) {
 			s := Scenario{Name: "disable-and-touch", Steps: []Step{
 				{Name: "establish pseudo-versions", Flags: []string{"-fastercheckUNSAFE"}, Ops: []FileOp{{Op: "write", Side: 1, Path: "f", Data: "one", Mtime: 1000}, {Op: "write", Side: 2, Path: "f", Data: "two", Mtime: 1000}}, Expect: Expect{Code: 0, Items: new(0)}},
