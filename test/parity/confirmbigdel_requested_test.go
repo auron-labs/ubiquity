@@ -26,12 +26,12 @@ func confirmBigDelRequestedScenarios() []Scenario {
 
 func TestConfirmBigDelRequestedPaths(t *testing.T) {
 	for _, s := range confirmBigDelRequestedScenarios() {
-		t.Run(s.Name, func(t *testing.T) { Run(t, s) })
+		t.Run(s.Name, func(t *testing.T) { localLane.run(t, s) })
 	}
 }
 
 func TestSSHConfirmBigDelRequestedPaths(t *testing.T) {
 	for _, s := range confirmBigDelRequestedScenarios() {
-		t.Run(s.Name, func(t *testing.T) { RunSSH(t, s) })
+		t.Run(s.Name, func(t *testing.T) { sshLane.run(t, s) })
 	}
 }

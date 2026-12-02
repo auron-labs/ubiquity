@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,7 +63,7 @@ func TestBackupEnvironmentDoesNotMaskDirectoryOption(t *testing.T) {
 	}
 }
 
-// §7 sensitivity: the comparator must catch a single changed byte in
+// The comparator must catch a single changed byte in
 // synced content and a single changed decision arrow. These exercise
 // snapshot() and decisions() directly — if they ever degenerate (e.g.
 // hashing by length), these fail.
@@ -79,12 +80,10 @@ func TestComparatorSensitivity(t *testing.T) {
 			t.Fatalf("identical trees differ at %s", k)
 		}
 	}
-	// one byte changed
 	must(t, os.WriteFile(filepath.Join(b, "f"), []byte("abd\n"), 0o644))
 	if snapshot(t, a, nil)["f"] == snapshot(t, b, nil)["f"] {
 		t.Fatal("comparator missed a one-byte content change")
 	}
-	// one mode bit changed
 	must(t, os.WriteFile(filepath.Join(b, "f"), []byte("abc\n"), 0o644))
 	must(t, os.Chmod(filepath.Join(b, "f"), 0o640))
 	if snapshot(t, a, nil)["f"] == snapshot(t, b, nil)["f"] {
@@ -106,6 +105,10 @@ func TestDecisionExtractionIgnoresTraceMessages(t *testing.T) {
 }
 
 func TestDecisionExtraction(t *testing.T) {
+	fixture := loadNormalizationFixture(t)
+	if got := decisions(fixture.Output); !slices.Equal(got, fixture.Decisions) {
+		t.Fatalf("fixture decisions=%q want=%q", got, fixture.Decisions)
+	}
 	ref := "changed  ----> file      f  \n  a            : changed file\nnew dir  <----            d\n"
 	got := decisions(ref)
 	want := []string{"----> f", "<---- d"}

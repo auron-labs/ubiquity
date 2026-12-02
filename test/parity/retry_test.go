@@ -20,7 +20,7 @@ func TestFailedPathRetry(t *testing.T) {
 		{"negative", "-1", 2, 4, 0},
 		{"scoped", "1", 1, 2, 0},
 	} {
-		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+		for _, engine := range engines(t) {
 			t.Run(tc.name+"/"+engine.name, func(t *testing.T) {
 				base := t.TempDir()
 				a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
@@ -46,15 +46,11 @@ case $source in localhost:*) source=${source#localhost:} ;; esac
 exec cp "$source" "$2"
 `, q(counter), tc.failures, q(filepath.Join(b, "late")))
 				must(t, os.WriteFile(script, []byte(program), 0o700))
-				uri := "ssh://localhost/" + b
-				if engine.name == "port" {
-					uri = "ssh://localhost" + b
-				}
 				flags := []string{"-copyprog", script, "-copyprogrest", script, "-copythreshold", "0", "-retry", tc.retry}
 				if tc.name == "scoped" {
 					flags = append(flags, "-path", "payload")
 				}
-				out, code := runOneSSH(t, engine.bin, a, uri, state, engine.bin, flags)
+				out, code := sshLane.runOne(t, engine, a, b, state, flags)
 				if code != tc.code {
 					t.Errorf("exit %d want %d: %s", code, tc.code, out)
 				}

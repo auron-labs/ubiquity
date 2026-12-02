@@ -1,0 +1,14 @@
+{
+  "output": "Connected [//parity//a -> //localhost//b]\n\u001b[32mchanged\u001b[0m \u001b[1;32m====>\u001b[0m            f\nnew file  ====>            café\nchanged  <-?-> changed    g\nnew dir  <----            d\n         <---- new file   example.txt\nchanged <==== changed    nested/two  spaces\nprops    <-M-> props      merged\n[copy] copyRegFile(/a,f) -> (/b,f,modified on 2026-10-27 at  1:47:37  size 8         rw-r--r--)\nfile ---->            [copy] payload\nPropagating updates\n----> not-a-decision\n  a            : changed file\n",
+  "decisions": ["----> [copy] payload", "----> café", "----> f", "<---- d", "<---- example.txt", "<---- nested/two  spaces", "<-?-> g", "<-M-> merged"],
+  "invariants": [
+    {"name": "lost bytes on both sides", "before": [{"f": ["644", "old"]}, {"f": ["644", "old"]}], "after": [{"f": ["644", "new"]}, {"f": ["644", "new"]}], "errors": 2},
+    {"name": "backup keeps old bytes under another mode", "before": [{"f": ["644", "old"]}, {"f": ["644", "old"]}], "after": [{"f": ["644", "new"]}, {"f": ["644", "new"]}], "backups": {"saved": ["600", "old"]}, "errors": 0},
+    {"name": "deliberate discard", "before": [{"f": ["644", "old"]}, {"f": ["644", "old"]}], "after": [{"f": ["644", "new"]}, {"f": ["644", "new"]}], "discard": ["f"], "errors": 0},
+    {"name": "permission-only change keeps bytes", "before": [{"f": ["644", "old"]}, {"f": ["644", "old"]}], "after": [{"f": ["600", "old"]}, {"f": ["600", "old"]}], "errors": 0},
+    {"name": "divergence", "before": [{}, {}], "after": [{"f": ["644", "same"]}, {"f": ["644", "same"], "ignored/file": ["644", "different"]}], "errors": 1},
+    {"name": "divergence under ignored path", "before": [{}, {}], "after": [{"f": ["644", "same"]}, {"f": ["644", "same"], "ignored/file": ["644", "different"]}], "ignored": ["ignored"], "errors": 0},
+    {"name": "leftover transfer temp", "before": [{}, {}], "after": [{".unison.f.abc.unison.tmp": ["600", "partial"]}, {}], "ignored": [".unison.f.abc.unison.tmp"], "errors": 1},
+    {"name": "user file named like a temp", "before": [{".unison.f.abc.unison.tmp": ["600", "user file"]}, {}], "after": [{".unison.f.abc.unison.tmp": ["600", "partial"]}, {}], "ignored": [".unison.f.abc.unison.tmp"], "errors": 0}
+  ]
+}

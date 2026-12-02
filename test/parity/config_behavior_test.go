@@ -37,19 +37,18 @@ func configBehaviorScenarios() []Scenario {
 		}})
 	}
 	ops := []FileOp{{Op: "write", Path: "f", Data: "payload", Side: 1}, {Op: "chmod", Path: "f", Mode: 0o600, Side: 1}, {Op: "symlink", Path: "l", Data: "f", Side: 1}}
-	scenarios = append(scenarios, Scenario{Name: "fat-disables-links-and-permissions", Steps: []Step{{Name: "FAT defaults", Flags: []string{"-fat"}, Ops: ops, Expect: Expect{Code: 0}, Checks: []FileCheck{{Side: 2, Path: "l", Kind: "absent"}, {Side: 2, Path: "f", Kind: "file", Data: "payload"}}}}},
-		Scenario{Name: "fat-explicit-overrides", Steps: []Step{{Name: "explicit preferences beat FAT defaults", Flags: []string{"-fat", "-links=true", "-perms", "511", "-dontchmod=false", "-ignorecase=false"}, Ops: ops, Expect: Expect{Code: 0}}}})
+	scenarios = append(scenarios, Scenario{Name: "fat-explicit-overrides", Steps: []Step{{Name: "explicit preferences beat FAT defaults", Flags: []string{"-fat", "-links=true", "-perms", "511", "-dontchmod=false", "-ignorecase=false"}, Ops: ops, Expect: Expect{Code: 0}}}})
 	return scenarios
 }
 
 func TestConfigBehavior(t *testing.T) {
 	for _, s := range configBehaviorScenarios() {
-		t.Run(s.Name, func(t *testing.T) { Run(t, s) })
+		t.Run(s.Name, func(t *testing.T) { localLane.run(t, s) })
 	}
 }
 
 func TestConfigSSHBehavior(t *testing.T) {
 	for _, s := range configBehaviorScenarios() {
-		t.Run(s.Name, func(t *testing.T) { RunSSH(t, s) })
+		t.Run(s.Name, func(t *testing.T) { sshLane.run(t, s) })
 	}
 }

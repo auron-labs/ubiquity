@@ -96,7 +96,7 @@ func TestRandomHistories(t *testing.T) {
 		if len(h.Rounds) == 0 {
 			t.Fatal("empty replay")
 		}
-		Run(t, h.scenario())
+		localLane.run(t, h.scenario())
 		return
 	}
 	seeds := os.Getenv("UNISON_RANDOM_SEEDS")
@@ -117,7 +117,7 @@ func TestRandomHistories(t *testing.T) {
 		seed, err := strconv.ParseInt(value, 10, 64)
 		must(t, err)
 		h := generateHistory(seed, rounds)
-		if !t.Run(fmt.Sprintf("seed-%d", seed), func(t *testing.T) { Run(t, h.scenario()) }) {
+		if !t.Run(fmt.Sprintf("seed-%d", seed), func(t *testing.T) { localLane.run(t, h.scenario()) }) {
 			replay := t.TempDir() + "/history.json"
 			exe, err := os.Executable()
 			must(t, err)

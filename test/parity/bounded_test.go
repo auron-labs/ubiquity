@@ -29,7 +29,7 @@ func TestBoundedStates(t *testing.T) {
 					}
 					ops = append(ops, op)
 				}
-				Run(t, Scenario{
+				localLane.run(t, Scenario{
 					Name: left + "_" + right,
 					Init: []FileOp{{Op: "write", Path: "name with spaces", Data: "base", Mtime: 1700000000}, {Op: "write", Path: "keep", Data: "keep"}},
 					Steps: []Step{

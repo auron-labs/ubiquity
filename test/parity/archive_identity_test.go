@@ -47,17 +47,10 @@ func archiveNames(output string) []string {
 }
 
 func TestArchiveIdentityPreferences(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		transport := "local"
-		if remote {
-			transport = "ssh"
-			if !sshAvail() {
-				t.Fatal("archive identity parity requires SSH")
-			}
-		}
+	for _, l := range lanes {
 		for _, mode := range []string{"new-host", "empty-host", "profile-empty-host", "profile-default-host", "aliased-host", "last-alias-wins", "relocated-root", "reversed-relocated-root", "legacy-relocated-root", "legacy-reversed-relocated-root", "legacy-relocated-remote-root", "legacy-reversed-relocated-remote-root", "legacy-relocated-both-roots", "legacy-reversed-relocated-both-roots"} {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
-				t.Run(transport+"/"+mode+"/"+engine.name, func(t *testing.T) {
+			for _, engine := range engines(t) {
+				t.Run(l.name+"/"+mode+"/"+engine.name, func(t *testing.T) {
 					base := t.TempDir()
 					a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 					for _, dir := range []string{a, b, state} {
@@ -65,18 +58,12 @@ func TestArchiveIdentityPreferences(t *testing.T) {
 					}
 					applyOp(t, a, FileOp{Op: "write", Path: "f", Data: "base"})
 					applyOp(t, a, FileOp{Op: "write", Path: "keep", Data: "keep"})
-					uri := b
-					if remote {
-						uri = "ssh://localhost" + b
-						if engine.name == "reference" {
-							uri = "ssh://localhost//" + b
-						}
-					}
+					uri := l.root(engine, b)
 					run := func(first, second string, flags []string) string {
 						t.Helper()
 						var out string
 						var code int
-						if remote {
+						if l.remote {
 							out, code = runOneSSH(t, engine.bin, first, second, state, engine.bin, flags)
 						} else {
 							out, code = runOne(t, engine.bin, first, second, state, flags)
@@ -179,19 +166,11 @@ func TestArchiveIdentityPreferences(t *testing.T) {
 }
 
 func TestArchiveAliasValidation(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		transport := "local"
-		if remote {
-			transport = "ssh"
-		}
+	for _, l := range lanes {
 		for _, value := range []string{"broken", "//x/a->//y/a", "//x/a -> //y/a -> //z/a"} {
-			t.Run(transport+"/"+value, func(t *testing.T) {
+			t.Run(l.name+"/"+value, func(t *testing.T) {
 				s := Scenario{Name: "invalid archive alias", Init: []FileOp{{Op: "write", Path: "f", Data: "base"}}, Steps: []Step{{Name: "reject invalid alias", Flags: []string{"-rootalias", value}, Expect: Expect{Code: 3, Items: new(0)}}}}
-				if remote {
-					RunSSH(t, s)
-				} else {
-					Run(t, s)
-				}
+				l.run(t, s)
 			})
 		}
 	}

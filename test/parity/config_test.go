@@ -165,21 +165,13 @@ func TestConfigInventory(t *testing.T) {
 
 func TestNativeProfileConfigParity(t *testing.T) {
 	for name, fixture := range profileConfigInputs {
-		for _, remote := range []bool{false, true} {
-			transport := "local"
-			if remote {
-				transport = "ssh"
-			}
-			t.Run(name+"/"+transport, func(t *testing.T) {
+		for _, l := range lanes {
+			t.Run(name+"/"+l.name, func(t *testing.T) {
 				s := Scenario{Name: name, Profiles: &fixture, Init: []FileOp{{Op: "write", Path: "f", Data: "base"}, {Op: "write", Path: "keep", Data: "base"}}, Steps: []Step{
 					{Name: "establish", Expect: Expect{Code: 0}},
 					{Name: "configured ignore", Ops: []FileOp{{Op: "write", Side: 1, Path: "f", Data: "left change"}, {Op: "write", Side: 2, Path: "f", Data: "right change"}, {Op: "write", Side: 1, Path: "keep", Data: "copied"}}, Expect: Expect{Code: 0}, Checks: []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: "left change"}, {Side: 2, Path: "f", Kind: "file", Data: "right change"}, {Side: 2, Path: "keep", Kind: "file", Data: "copied"}}},
 				}}
-				if remote {
-					RunSSH(t, s)
-				} else {
-					Run(t, s)
-				}
+				l.run(t, s)
 			})
 		}
 	}
@@ -291,7 +283,7 @@ func TestConfigParity(t *testing.T) {
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			for _, flags := range configInputs[name] {
-				t.Run(strings.Join(flags, " "), func(t *testing.T) { Run(t, configScenario(name, flags)) })
+				t.Run(strings.Join(flags, " "), func(t *testing.T) { localLane.run(t, configScenario(name, flags)) })
 			}
 		})
 	}
@@ -332,7 +324,7 @@ func TestConfigSSHParity(t *testing.T) {
 							s.Steps[i].Checks = []FileCheck{{Side: 4, Path: "remote-state/server-command", Kind: "match", Data: pattern}}
 						}
 					}
-					RunSSH(t, s)
+					sshLane.run(t, s)
 				})
 			}
 		})

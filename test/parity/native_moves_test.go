@@ -47,12 +47,12 @@ func nativeMoveMetadataScenarios() []Scenario {
 
 func TestNativeMoveMetadata(t *testing.T) {
 	for _, s := range nativeMoveMetadataScenarios() {
-		t.Run(s.Name, func(t *testing.T) { Run(t, s) })
+		t.Run(s.Name, func(t *testing.T) { localLane.run(t, s) })
 	}
 }
 
 func TestSSHNativeMoveMetadata(t *testing.T) {
 	for _, s := range nativeMoveMetadataScenarios() {
-		t.Run(s.Name, func(t *testing.T) { RunSSH(t, s) })
+		t.Run(s.Name, func(t *testing.T) { sshLane.run(t, s) })
 	}
 }

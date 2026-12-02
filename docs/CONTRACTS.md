@@ -479,8 +479,8 @@ the next recovery run. Checks: `TestArchiveLockLifecycle`, native contention,
 override, rollback, invalid-database and replacement-lock regressions.
 Legacy canonical-name symlinks resolve to the same physical database lock;
 opening or writing through an alias cannot bypass its held/stale marker.
-`TestNativeArchiveLockLegacyAlias` exercises local/SSH refusal and recovery;
-native units hold a checkpoint through one handle and refuse another alias.
+`TestArchiveLockSharedByLegacySymlink` holds a checkpoint through one handle
+and refuses another alias.
 
 ## 2. Update detection (scan)
 

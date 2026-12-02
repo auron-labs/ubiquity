@@ -127,12 +127,12 @@ func patternLanguageScenarios() []Scenario {
 
 func TestPatternLanguage(t *testing.T) {
 	for _, s := range patternLanguageScenarios() {
-		t.Run(s.Name, func(t *testing.T) { Run(t, s) })
+		t.Run(s.Name, func(t *testing.T) { localLane.run(t, s) })
 	}
 }
 
 func TestSSHPatternLanguage(t *testing.T) {
 	for _, s := range patternLanguageScenarios() {
-		t.Run(s.Name, func(t *testing.T) { RunSSH(t, s) })
+		t.Run(s.Name, func(t *testing.T) { sshLane.run(t, s) })
 	}
 }

@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// Starter corpus for plan §3 parity checks. Rules referenced from
-// CONTRACTS.md.
+// C-* rule names refer to docs/CONTRACTS.md.
 var corpus = []Scenario{
 	{
 		Name: "create-one-file",
@@ -519,6 +518,12 @@ var corpus = []Scenario{
 
 func TestCorpus(t *testing.T) {
 	for _, s := range corpus {
-		t.Run(s.Name, func(t *testing.T) { Run(t, s) })
+		t.Run(s.Name, func(t *testing.T) { localLane.run(t, s) })
+	}
+}
+
+func TestSSHCorpus(t *testing.T) {
+	for _, s := range corpus {
+		t.Run(s.Name, func(t *testing.T) { sshLane.run(t, s) })
 	}
 }

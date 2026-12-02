@@ -1,9 +1,10 @@
 # Independent sync invariants
 
-Both `Run` and `RunSSH` check each engine independently of the other. Every
-successful step rejects newly introduced `.unison.*.tmp` files. Pre-existing
-user files with that name are not mistaken for artifacts. Failed transfers may
-legitimately retain resumable staging; existing fault-specific assertions apply.
+The scenario runner checks each engine independently of the other, on both the
+local and the SSH lane. Every successful step rejects newly introduced
+`.unison.*.tmp` files. Pre-existing user files with that name are not mistaken
+for artifacts. Failed transfers may legitimately retain resumable staging;
+existing fault-specific assertions apply.
 
 Set `Step.Invariants = &selftest.Invariants{}` for a successful convergent step
 (the zero value opts into all stronger checks):

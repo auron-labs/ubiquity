@@ -4,7 +4,6 @@
 package parity
 
 import (
-	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,35 +17,23 @@ import (
 // Behavioral adaptations of bcpierce00/unison v2.53.8 src/test.ml,
 // commit 36bdb88f96477d121d5d7b49a93fc5e316b6534c (GPL-3.0-or-later).
 // Each run restarts the executable, also checking archive persistence.
-func upstreamScenarios(remote bool) []Scenario {
-	return selftest.Upstream(remote)
-}
-
-func upstreamRPCScenarios() []Scenario {
-	return selftest.RPC()
-}
-
 func TestUpstreamScenarios(t *testing.T) {
-	for _, scenario := range append(upstreamScenarios(false), upstreamBackupScenarios(false)...) {
-		t.Run(scenario.Name, func(t *testing.T) { Run(t, scenario) })
+	for _, scenario := range append(selftest.Upstream(false), selftest.Backups(false)...) {
+		t.Run(scenario.Name, func(t *testing.T) { localLane.run(t, scenario) })
 	}
 }
 
 func TestUpstreamUnsafeFastcheck(t *testing.T) {
-	Run(t, upstreamUnsafeFastcheckScenario())
+	localLane.run(t, selftest.UnsafeFastcheck())
 }
 
 func TestUpstreamSSHUnsafeFastcheck(t *testing.T) {
-	RunSSH(t, upstreamUnsafeFastcheckScenario())
-}
-
-func upstreamUnsafeFastcheckScenario() Scenario {
-	return selftest.UnsafeFastcheck()
+	sshLane.run(t, selftest.UnsafeFastcheck())
 }
 
 func TestUpstreamSSHScenarios(t *testing.T) {
-	for _, scenario := range append(append(upstreamScenarios(true), upstreamBackupScenarios(true)...), upstreamRPCScenarios()...) {
-		t.Run(scenario.Name, func(t *testing.T) { RunSSH(t, scenario) })
+	for _, scenario := range append(append(selftest.Upstream(true), selftest.Backups(true)...), selftest.RPC()...) {
+		t.Run(scenario.Name, func(t *testing.T) { sshLane.run(t, scenario) })
 	}
 }
 
@@ -60,30 +47,25 @@ func TestReferenceSelftest(t *testing.T) {
 	must(t, os.MkdirAll(poison, 0o700))
 	must(t, os.WriteFile(filepath.Join(poison, "sentinel"), []byte("preserved"), 0o600))
 	t.Setenv("UNISONBACKUPDIR", poison)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, refBin(t), "-ui", "text", "-selftest",
+	cmd := exec.Command(refBin(t), "-ui", "text", "-selftest",
 		filepath.Join(base, "test-a"), filepath.Join(base, "test-b"), "-backupdir", filepath.Join(base, "test-backup"))
 	cmd.Dir = base
 	cmd.Env = runEnvironment(state, cmd.Args[1:])
-	cmd.WaitDelay = time.Second
-	out, err := cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "Success :-)") {
-		t.Fatalf("upstream selftest: %v\n%s", err, out)
+	var out strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if code := runCommand(t, cmd, 3*time.Minute); code != 0 || !strings.Contains(out.String(), "Success :-)") {
+		t.Fatalf("upstream selftest exit=%d\n%s", code, &out)
 	}
 	checkFiles(t, []FileCheck{{Side: 4, Path: "test-do-not-touch/sentinel", Kind: "file", Data: "preserved"}}, "", "", base)
-	t.Logf("upstream internal suite completed: %s", strings.TrimSpace(string(out)))
+	t.Logf("upstream internal suite completed: %s", strings.TrimSpace(out.String()))
 }
 
 func TestReferenceSSHSelftest(t *testing.T) {
-	if !sshAvail() {
-		t.Skip("ssh -o BatchMode=yes localhost unavailable")
-	}
 	base := t.TempDir()
 	state := filepath.Join(base, "test-state")
 	must(t, os.MkdirAll(state, 0o700))
-	bin := refBin(t)
-	out, code := runOneSSH(t, bin, filepath.Join(base, "test-a"), "ssh://localhost//"+filepath.Join(base, "test-b"), state, bin, []string{"-selftest", "-killserver"})
+	ref := engine{name: "reference", bin: refBin(t)}
+	out, code := runOneSSH(t, ref.bin, filepath.Join(base, "test-a"), ref.sshURI("localhost", filepath.Join(base, "test-b")), state, ref.bin, []string{"-selftest", "-killserver"})
 	if code != 0 || !strings.Contains(out, "Success :-)") {
 		t.Fatalf("upstream remote selftest exit=%d\n%s", code, out)
 	}
