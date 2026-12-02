@@ -506,6 +506,10 @@ func replicaTempDir(t *testing.T) string {
 // run executes s against both engines over l and compares their outcomes.
 func (l lane) run(t *testing.T, s Scenario) {
 	t.Helper()
+	if l.remote {
+		// Skip before fixture setup, so a host without SSH reports a skip rather than a fixture failure.
+		requireSSH(t)
+	}
 	all := engines(t)
 	ref, port := all[0], all[1]
 
