@@ -48,7 +48,7 @@ func runArchiveAliases(t *testing.T, a, b, st string, aliases []string) (int, st
 }
 
 func TestRelocatedLegacyArchiveKeepsOpenDatabase(t *testing.T) {
-	for moved := 1; moved <= 3; moved++ {
+	for moved := range 4 {
 		for _, reversed := range []bool{false, true} {
 			t.Run(fmt.Sprintf("moved-%d/reversed-%t", moved, reversed), func(t *testing.T) {
 				a, b, st := setup(t)

@@ -109,7 +109,9 @@ func (r *reviewRacingLocal) ReadFile(abs string) (io.ReadCloser, error) {
 func TestTransferRejectsSourceChangedDuringRead(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "f"), "base")
-	runSync(t, ra, rb, st, map[string]string{"rsync": "false"})
+	if code, out := runSync(t, ra, rb, st, map[string]string{"rsync": "false"}); code != 0 {
+		t.Fatalf("seed %d: %s", code, out)
+	}
 	writeFile(t, filepath.Join(ra, "f"), "intended source")
 	run, items := prepareRun(t, ra, rb, st, nil)
 	if len(items) != 1 {

@@ -149,7 +149,9 @@ func TestMergeRejectsConcurrentEditsAndCancellation(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			a, b, st := setup(t)
 			writeFile(t, filepath.Join(a, "f"), "base")
-			runSync(t, a, b, st, nil)
+			if code, out := runSync(t, a, b, st, nil); code != 0 {
+				t.Fatalf("seed %d: %s", code, out)
+			}
 			writeFile(t, filepath.Join(a, "f"), "left changed")
 			writeFile(t, filepath.Join(b, "f"), "right changed differently")
 			command := "printf merged > NEW"
@@ -207,7 +209,9 @@ func (*mergeFailBackup) Backup(string, string, string, replica.BackupOptions) er
 func TestMergeArchivesOnlySuccessfulReplacement(t *testing.T) {
 	a, b, st := setup(t)
 	writeFile(t, filepath.Join(a, "f"), "base")
-	runSync(t, a, b, st, nil)
+	if code, out := runSync(t, a, b, st, nil); code != 0 {
+		t.Fatalf("seed %d: %s", code, out)
+	}
 	writeFile(t, filepath.Join(a, "f"), "left changed")
 	writeFile(t, filepath.Join(b, "f"), "right changed differently")
 	run, items := prepareRun(t, a, b, st, map[string]string{"merge": "Name f -> printf merged > NEW", "backup": "Name f"})

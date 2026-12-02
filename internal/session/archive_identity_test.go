@@ -9,7 +9,6 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/state"
 )
 
 func TestArchiveHostIdentityAndAliases(t *testing.T) {
@@ -48,41 +47,5 @@ func TestArchiveHostIdentityAndAliases(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestLegacyArchiveUpgradeKeepsOpenDatabase(t *testing.T) {
-	a, b, st := setup(t)
-	writeFile(t, filepath.Join(a, "f"), "base")
-	writeFile(t, filepath.Join(a, "keep"), "keep")
-	if code, out := runSync(t, a, b, st, nil); code != 0 {
-		t.Fatal(code, out)
-	}
-	current, legacy := archivePath(t, st, a, b), orderedArchivePath(st, a, b)
-	restoreLegacyArchive(t, current, legacy, a, b)
-	observer, err := state.Open(legacy, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer observer.Close()
-	before, err := os.Stat(legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(filepath.Join(a, "f")); err != nil {
-		t.Fatal(err)
-	}
-	if code, out := runSync(t, b, a, st, nil); code != 0 {
-		t.Fatal(code, out)
-	}
-	after, err := os.Stat(current)
-	if err != nil || !os.SameFile(before, after) {
-		t.Fatalf("legacy archive replaced: %v", err)
-	}
-	if entries, err := observer.Load(1); err != nil || entries["f"] != nil {
-		t.Fatalf("open legacy database did not observe deletion: %v %v", entries["f"], err)
-	}
-	if _, err := os.Stat(filepath.Join(b, "f")); !os.IsNotExist(err) {
-		t.Fatalf("deletion history lost: %v", err)
 	}
 }
