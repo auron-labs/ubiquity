@@ -44,7 +44,7 @@ var cliOptions = []option{
 	{"showprev", prefs.KindBool, ""},
 }
 
-// removed prefs error out (Prefs.markRemoved).
+// Removed preferences get a specific refusal rather than "unknown option" (C-CLI-8).
 var removed = map[string]string{
 	"rshcmd":       "the rshcmd preference is no longer supported (use sshcmd)",
 	"rshargs":      "the rshargs preference is no longer supported (use sshargs)",

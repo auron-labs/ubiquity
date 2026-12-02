@@ -200,7 +200,7 @@ func applyFATDefaults(prof *Profile, overrides ...CliOverrides) {
 }
 
 // DefaultProfile returns schema defaults without an evaluator spin-up;
-// keep in sync with pkl/Unison.pkl.
+// TestBuiltinDefaultsMatchSchema checks it against pkl/Unison.pkl.
 func DefaultProfile() Profile {
 	return Profile{
 		ClientHostName: core.CanonicalHostName(),
@@ -267,7 +267,7 @@ func setField(f reflect.Value, name, val string) error {
 	return nil
 }
 
-// Tristate resolves a TriState to bool via the default function.
+// Tristate resolves a TriState, using def for "default".
 func Tristate(ts tristate.TriState, def bool) bool {
 	switch ts {
 	case "true":
