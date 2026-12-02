@@ -1,10 +1,13 @@
 FROM golang:1.26.0-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ocaml-nox make gcc libc6-dev git openssh-server rsync gosu acl \
+    ocaml-nox make gcc libc6-dev git openssh-server rsync gosu acl libnss-wrapper \
     && rm -rf /var/lib/apt/lists/*
+ARG UNISON_COMMIT=36bdb88f96477d121d5d7b49a93fc5e316b6534c
+# scripts/parity.py records this label as the tested reference.
+LABEL unison.reference="Unison 2.53.8 ($UNISON_COMMIT)"
 RUN git clone --depth 1 --branch v2.53.8 https://github.com/bcpierce00/unison.git /opt/unison-src \
-    && test "$(git -C /opt/unison-src rev-parse HEAD)" = 36bdb88f96477d121d5d7b49a93fc5e316b6534c \
+    && test "$(git -C /opt/unison-src rev-parse HEAD)" = "$UNISON_COMMIT" \
     && make -C /opt/unison-src tui \
     && cp /opt/unison-src/src/unison /usr/local/bin/unison-ref \
     && /usr/local/bin/unison-ref -version
@@ -37,8 +40,6 @@ COPY internal ./internal
 COPY pkl ./pkl
 RUN go build -o /usr/local/bin/unison-go ./cmd/unison
 COPY test/parity ./test/parity
-RUN apt-get update && apt-get install -y --no-install-recommends libnss-wrapper \
-    && rm -rf /var/lib/apt/lists/*
 ARG PARITY_TAGS=""
 RUN go test -tags "$PARITY_TAGS" -c -o /usr/local/bin/parity.test ./test/parity
 

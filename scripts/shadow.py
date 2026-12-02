@@ -1,95 +1,10 @@
 #!/usr/bin/env python3
 """Compare engines on separate reflink copies of quiescent replica snapshots."""
 import argparse
-import hashlib
-import json
-import os
 from pathlib import Path
-import re
-import stat
 import subprocess
-import time
 
-# Keep the corpus comparator's UI normalization (test/parity/harness.go).
-DECISION = re.compile(r"^[ \t]*(?:\S+[ \t]+)*?(<[-=M?]+>?|[-=M?]+>)[ \t]+?(?:\S+(?: \S+)*?)?[ \t]{2,}(.+?)\s*$")
-ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
-
-
-def decisions(output):
-    result = []
-    for line in ANSI.sub("", output).splitlines():
-        if line.strip().startswith(("Connected", "[")):
-            continue
-        match = DECISION.match(line)
-        if match:
-            result.append(match[1].replace("=", "-") + " " + match[2].strip())
-    return sorted(result)
-
-
-def manifest(root, times=False):
-    """Never follow symlinks or read devices/FIFOs; hash bytes in bounded memory."""
-    result = {}
-    def walk(directory):
-        for path in sorted(directory.iterdir()):
-            info = path.lstat()
-            mode = stat.S_IMODE(info.st_mode)
-            rel = str(path.relative_to(root))
-            if stat.S_ISLNK(info.st_mode):
-                value = ["link", mode, os.readlink(path)]
-            elif stat.S_ISDIR(info.st_mode):
-                value = ["dir", mode]
-                walk(path)
-            elif stat.S_ISREG(info.st_mode):
-                with path.open("rb") as source:
-                    digest = hashlib.file_digest(source, "sha256").hexdigest()
-                value = ["file", mode, info.st_size, digest]
-            else:
-                raise ValueError(f"Unsupported special file: {path}")
-            if times and stat.S_ISREG(info.st_mode):
-                value.append(info.st_mtime_ns)
-            result[rel] = value
-    walk(root)
-    return result
-
-
-def checksum_errors(before, after, backups, discard=(), ignored=()):
-    errors = []
-    def ignored_path(path):
-        return any(path == prefix or path.startswith(prefix + "/") for prefix in ignored)
-    filtered = [{p: v for p, v in tree.items() if not ignored_path(p)} for tree in after]
-    if filtered[0] != filtered[1]:
-        errors.append("replicas differ outside ignored paths")
-    saved = {tuple(value[2:4]) for value in backups.values() if value[0] == "file"}
-    for side, tree in enumerate(after):
-        for path in tree:
-            if Path(path).name.startswith(".unison.") and path.endswith(".tmp") and path not in before[side]:
-                errors.append(f"side {side+1}: leftover temp {path}")
-        for path, old in before[side].items():
-            new = tree.get(path)
-            if (old[0] == "file" and not ignored_path(path) and path not in discard
-                    and (new is None or new[0] != "file" or new[2:4] != old[2:4])
-                    and tuple(old[2:4]) not in saved):
-                errors.append(f"side {side+1}: old bytes lost without backup or deliberate discard: {path}")
-    return errors
-
-
-
-def isolated_env(state):
-    env = {key: value for key, value in os.environ.items() if not key.startswith("UNISON")}
-    env.update(UNISON=str(state), UNISONBACKUPDIR=str(state / "backup"),
-               UNISONLOCALHOSTNAME="qualification", HOME=str(state))
-    return env
-
-
-def run_engine(binary, a, b, state, flags, output, timeout):
-    state.mkdir(exist_ok=True)
-    start = time.monotonic()
-    with output.open("w") as log:
-        process = subprocess.run([str(binary), str(a), str(b), "-batch", "-ui", "text", "-dumbtty", *flags],
-                                 cwd=state, env=isolated_env(state), stdin=subprocess.DEVNULL,
-                                 stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
-    return {"exit_code": process.returncode, "seconds": time.monotonic() - start,
-            "decisions": decisions(output.read_text(errors="replace"))}
+from common import binary_info, manifest, run_engine, write_json
 
 
 def validate_roots(a, b, output):
@@ -120,11 +35,9 @@ def shadow(a, b, output, reference, port, flags=(), times=False, timeout=3600):
                 subprocess.run(["cp", "-a", "--reflink=always", "--", str(source) + "/.", str(target)], check=True)
                 if manifest(target, times) != before[0 if label == "a" else 1]:
                     raise ValueError("Snapshot copy metadata/content changed")
-            version = subprocess.check_output([str(binary), "-version"], text=True, timeout=10).strip()
+            info = binary_info(binary)
             result = run_engine(binary, work / "a", work / "b", work / "state", flags, work / "sync.log", timeout)
-            result["version"] = version
-            with binary.open("rb") as executable:
-                result["binary_sha256"] = hashlib.file_digest(executable,"sha256").hexdigest()
+            result.update(info)
             result["trees"] = [manifest(work / side, times) for side in ("a", "b")]
             result["invariant_errors"] = []
             if result["exit_code"] == 0:
@@ -142,7 +55,7 @@ def shadow(a, b, output, reference, port, flags=(), times=False, timeout=3600):
             raise ValueError("Input snapshots changed during qualification; evidence invalid")
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         report["error"] = str(error)
-    (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    write_json(output / "report.json", report)
     return report
 
 

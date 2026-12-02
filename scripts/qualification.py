@@ -7,11 +7,12 @@ import math
 import os
 from pathlib import Path
 import random
+import shlex
 import signal
 import subprocess
 import time
 
-from shadow import checksum_errors, isolated_env, manifest, run_engine
+from common import binary_info, checksum_errors, git_info, isolated_env, manifest, run_engine, write_json
 
 
 def scale(output, engines, files, large_bytes, timeout):
@@ -32,16 +33,13 @@ def scale(output, engines, files, large_bytes, timeout):
         # GNU time records the individual process's high-water mark, not the
         # cumulative RUSAGE_CHILDREN maximum from an earlier engine.
         wrapper = work / "engine"
-        import shlex
         wrapper.write_text("#!/bin/sh\nexec /usr/bin/time -q -f %M -o \"$UNISON/peak-rss-kib\" "
                            + shlex.quote(str(binary)) + ' "$@"\n')
         wrapper.chmod(0o700)
         result = run_engine(wrapper,a,b,state,[],work/"sync.log",timeout)
         result["peak_rss_kib"] = int((state/"peak-rss-kib").read_text())
         result["binary"] = str(binary)
-        with binary.open("rb") as executable:
-            result["binary_sha256"] = hashlib.file_digest(executable,"sha256").hexdigest()
-        result["version"] = subprocess.check_output([str(binary),"-version"],text=True,timeout=10).strip()
+        result.update(binary_info(binary))
         after = [manifest(root) for root in (a,b)]
         errors = checksum_errors(before,after,{})
         idle = run_engine(binary,a,b,state,[],work/"idle.log",timeout)
@@ -55,8 +53,7 @@ def scale(output, engines, files, large_bytes, timeout):
 
 
 def soak(output, binary, hours, seed, interval, convergence_timeout):
-    with binary.open("rb") as executable:
-        digest = hashlib.file_digest(executable,"sha256").hexdigest()
+    info = binary_info(binary)
     a,b,state = [output / child for child in ("a","b","state")]
     for path in (a,b,state): path.mkdir()
     randomizer = random.Random(seed)
@@ -93,7 +90,7 @@ def soak(output, binary, hours, seed, interval, convergence_timeout):
             rss = next(int(line.split()[1]) for line in status.splitlines() if line.startswith("VmRSS:"))
             samples.append({"seconds":time.monotonic()-started,"rss_kib":rss,
                             "fds":len(list(Path(f"/proc/{process.pid}/fd").iterdir()))})
-            (output/"samples.json").write_text(json.dumps(samples,indent=2)+"\n")
+            write_json(output/"samples.json",samples)
             time.sleep(interval)
     finally:
         if process.poll() is None:
@@ -105,7 +102,7 @@ def soak(output, binary, hours, seed, interval, convergence_timeout):
     before = [manifest(root) for root in (a,b)]
     idle = run_engine(binary,a,b,state,[],output/"idle.log",convergence_timeout)
     passed = idle["exit_code"]==0 and not idle["decisions"] and before==[manifest(root) for root in (a,b)]
-    return {"passed":passed,"binary":str(binary),"binary_sha256":digest,"version":subprocess.check_output([str(binary),"-version"],text=True,timeout=10).strip(),"seed":seed,"requested_hours":hours,"elapsed_seconds":time.monotonic()-started,
+    return {"passed":passed,"binary":str(binary),**info,"seed":seed,"requested_hours":hours,"elapsed_seconds":time.monotonic()-started,
             "samples":samples,"idle":idle}
 
 
@@ -157,10 +154,8 @@ def main():
             report=soak(args.output,args.port_bin.resolve(),args.hours,args.seed,args.interval,args.convergence_timeout)
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
         report={"passed":False,"error":str(error)}
-    report["environment"] = {"kernel":os.uname().release,
-                             "revision":subprocess.check_output(["git","rev-parse","HEAD"],cwd=Path(__file__).resolve().parents[1],text=True).strip(),
-                             "working_tree":subprocess.check_output(["git","status","--short"],cwd=Path(__file__).resolve().parents[1],text=True)}
-    (args.output/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+    report["environment"] = {"kernel":os.uname().release,**git_info()}
+    write_json(args.output/"report.json",report)
     print(("PASS" if report["passed"] else "FAIL")+": "+str(args.output/"report.json"))
     return int(not report["passed"])
 

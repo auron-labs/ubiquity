@@ -20,14 +20,16 @@ import sys
 import tempfile
 import time
 
-from shadow import ANSI, DECISION
+from common import ANSI, DECISION, ROOT
 
-ROOT = Path(__file__).resolve().parent.parent
 FINAL_PROMPT = re.compile(r"Proceed with propagating updates\? \[[a-z<>]*\] $")
 CONTINUE_PROMPT = re.compile(r"Press return to continue\.?\[[a-z<>]*\] $")
 ITEM_PROMPT = re.compile(r"\[[a-z<>]*\] $")
 PROMPT_TAIL = re.compile(r"\s*\[[a-z<>]*\]\s*$")
-INCLUDE = re.compile(r"^\s*(?:include|source)\s+(\S+)", re.MULTILINE)
+# prefs.ml: a directive starts the line; its argument is split like Util.splitIntoWords,
+# where only spaces separate words and a backslash escapes the next character.
+INCLUDE = re.compile(r"^(?:include|source)\??( .*)$", re.MULTILINE)
+WORD = re.compile(r"(?:\\.|[^ \\])+")
 # These make an engine run without asking (repeat and daemon imply batch), so they are
 # removed from the copied profile. Without them the only way to propagate is answering y.
 UNATTENDED = re.compile(r"^\s*(?:repeat|daemon|batch|silent|auto)\s*=.*$", re.MULTILINE)
@@ -48,16 +50,23 @@ def install_profile(profile, state):
         if name in seen:
             continue
         seen.add(name)
-        source = next((profile.parent / candidate for candidate in (name, name + ".prf")
-                       if (profile.parent / candidate).is_file()), None)
-        if source is None:
+        # Both engines join the name to their state directory, even when it is absolute.
+        relative = name.lstrip("/")
+        found = next((candidate for candidate in (relative, relative + ".prf")
+                      if (profile.parent / candidate).is_file()), None)
+        if found is None:
             continue  # the engine reports the missing file itself
-        target = state / source.relative_to(profile.parent)
+        target = Path(os.path.abspath(state / found))
+        if not target.is_relative_to(state.parent.absolute()):
+            raise ValueError(f"include {name!r} resolves outside {state.parent}")
         target.parent.mkdir(parents=True, exist_ok=True)
-        text = source.read_text(errors="replace")
+        text = (profile.parent / found).read_text(errors="replace")
         removed += [line.strip() for line in UNATTENDED.findall(text)]
         target.write_text(UNATTENDED.sub("", text))
-        pending += INCLUDE.findall(text)
+        for argument in INCLUDE.findall(text):
+            words = [re.sub(r"\\(.)", r"\1", word) for word in WORD.findall(argument.removesuffix("\r"))]
+            if len(words) == 1:
+                pending.append(words[0])
     return removed
 
 
@@ -113,6 +122,8 @@ def preview(binary, name, state, extra, timeout):
         if process.poll() is None:
             process.kill()
             process.wait()
+        process.stdin.close()
+        process.stdout.close()
 
 
 def plan_lines(text, sort):
@@ -133,9 +144,9 @@ def main():
     parser.add_argument("--output", type=Path, help="new directory for state and plans (default: temporary directory)")
     parser.add_argument("--sort", action="store_true", help="sort plan lines before diffing")
     parser.add_argument("--timeout", type=int, default=3600, help="seconds allowed per engine")
-    argv = sys.argv[1:]
-    split = argv.index("--") if "--" in argv else len(argv)
-    args, extra = parser.parse_args(argv[:split]), argv[split + 1:]  # after --: extra arguments for both engines
+    parser.add_argument("engine_args", nargs="*", help="after --: extra arguments for both engines")
+    args = parser.parse_args()
+    extra = args.engine_args
 
     profile = args.profile.resolve()
     if profile.suffix != ".prf" or not profile.is_file():
@@ -144,14 +155,18 @@ def main():
         parser.error("upstream unison not found on PATH; pass --ref-bin")
     if any(UNATTENDED_FLAG.match(item) for item in extra):
         parser.error("engine arguments must not make the run unattended (repeat, daemon, batch, silent, auto)")
-    output = args.output or Path(tempfile.mkdtemp(prefix="dry-run-compare-"))
+    # The engines run with their state directory as the working directory.
+    output = (args.output or Path(tempfile.mkdtemp(prefix="dry-run-compare-"))).absolute()
     output.mkdir(mode=0o700, parents=True, exist_ok=args.output is None)
 
     plans = {}
     for label, binary in (("ref", args.ref_bin), ("port", args.port_bin)):
         state = output / (label + "-state")
         state.mkdir(mode=0o700)
-        removed = install_profile(profile, state)
+        try:
+            removed = install_profile(profile, state)
+        except ValueError as error:
+            parser.error(str(error))
         if removed:
             print(f"{label}: removed from profile copy: {'; '.join(removed)}")
         version = subprocess.run([str(binary), "-version"], capture_output=True, text=True, timeout=10).stdout.strip()

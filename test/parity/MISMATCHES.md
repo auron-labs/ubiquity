@@ -2,8 +2,8 @@
 
 [MISMATCHES.json](MISMATCHES.json) is the machine-readable ledger used by
 `scripts/parity.py`. `expected_failures` lists exact package/test names and
-contract IDs; `resolved` preserves the five historical findings below.
-Resolved entries are not allowed failures. Raw failing tests stay FAIL in reports;
+contract IDs. The five historical findings below are resolved and are not allowed
+failures. Raw failing tests stay FAIL in reports;
 the runner gate passes only when the observed failures exactly match the active list.
 
 Recorded verbatim on 2026-10-16 during corpus extension work. Each entry:
@@ -145,8 +145,7 @@ All five divergences were fixed in implementation (not weakened):
 
 ## Fresh baseline (2026-11-04)
 
-The [retained clean-main evidence](baselines/2026-11-04/README.md) covers all
-1,670 leaf tests successfully across two shards. The initial 25-minute runner
-invocation timed out; its raw failure is retained, not allow-listed. The JSON
-ledger distinguishes that incomplete invocation from complete corpus coverage.
+The [retained clean-main evidence](baselines/2026-11-04/README.md) and its
+`summary.json` record the counts, the timed-out initial runner invocation (retained,
+not allow-listed) and the sharded rerun that completed the corpus.
 New random/fault probes are outside this baseline and their failures remain red.

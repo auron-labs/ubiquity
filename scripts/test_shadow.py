@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from shadow import decisions, manifest, shadow, validate_roots
+from common import decisions, manifest
+from shadow import shadow, validate_roots
 
 
 class ShadowTest(unittest.TestCase):
