@@ -1,4 +1,4 @@
-// Package daemon implements the foreground daemon mode (plan §6):
+// Package daemon implements the foreground daemon mode:
 // systemd/launchd-style — no forking, no PID files. One profile's
 // synchronization runs are strictly serialized on a single goroutine:
 // an immediate full sync at startup, then a run whenever
@@ -10,11 +10,11 @@
 //   - the `watchScanInterval` periodic safety rescan elapses (armed
 //     only while at least one watcher is active).
 //
-// Events only ever SCHEDULE scans (plan requirement): reconciliation
+// Events only ever SCHEDULE scans: reconciliation
 // inside session.Run still decides what propagates — a spurious or
 // self-triggered run is a no-op scan, never an unauthorized copy.
 // Both local roots are watched; ssh:// roots are skipped (poll only).
-// Watcher startup failures are fatal (an actionable error per plan §6);
+// Watcher startup failures are fatal;
 // mid-stream watcher errors surface as Stale events and keep the
 // daemon alive — the periodic rescan remains the safety net.
 package daemon
