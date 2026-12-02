@@ -146,7 +146,7 @@ func TestNativeMovePreservesIdentityAndHistory(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			a, b, state := setup(t)
 			writeFile(t, filepath.Join(a, "old"), "original")
-			flags := map[string]string{"movesExperimental": "true", "confirmbigdel": "false"}
+			flags := map[string]string{"movesexperimental": "true", "confirmbigdel": "false"}
 			if code, out := runSync(t, a, b, state, flags); code != 0 {
 				t.Fatal(code, out)
 			}
@@ -182,7 +182,7 @@ func TestNativeMovePreservesIdentityAndHistory(t *testing.T) {
 func TestNativeDirectoryMoveRetainsChildPropertyHistory(t *testing.T) {
 	a, b, state := setup(t)
 	writeFile(t, filepath.Join(a, "old/f"), "original")
-	flags := map[string]string{"movesExperimental": "true", "confirmbigdel": "false"}
+	flags := map[string]string{"movesexperimental": "true", "confirmbigdel": "false"}
 	if code, out := runSync(t, a, b, state, flags); code != 0 {
 		t.Fatal(code, out)
 	}

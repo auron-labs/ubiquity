@@ -2,11 +2,11 @@ package prefs
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -28,37 +28,25 @@ func ConvertPRF(ctx context.Context, input, output string) error {
 
 	// Emit only assigned preferences so the native schema still supplies defaults.
 	// Use the effective listing for assigned lists that already have default entries.
-	names := make([]string, 0, len(values))
-	for name := range values {
-		names = append(names, name)
-	}
-	sort.Strings(names)
 	var properties strings.Builder
-	for _, name := range names {
-		if name == "root" {
-			name = "roots"
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		if slices.ContainsFunc(values[name], func(v string) bool { return !utf8.ValidString(v) }) {
+			return fmt.Errorf("%s: Pkl strings require valid UTF-8", name)
 		}
-		field, _ := profileField(name)
-		value := reflect.ValueOf(profile).Field(field.Index[0])
-		name = field.Tag.Get("pkl")
-		fmt.Fprintf(&properties, "%s = ", name)
+		pref, _ := Lookup(name)
+		value := reflect.ValueOf(profile).Field(pref.field.Index[0])
+		fmt.Fprintf(&properties, "%s = ", pref.field.Tag.Get("pkl"))
 		switch value.Kind() {
 		case reflect.Bool:
 			properties.WriteString(strconv.FormatBool(value.Bool()))
 		case reflect.Int:
 			properties.WriteString(strconv.FormatInt(value.Int(), 10))
 		case reflect.String:
-			if err := writePklString(&properties, value.String()); err != nil {
-				return fmt.Errorf("%s: %w", name, err)
-			}
+			properties.WriteString(pklString(value.String()))
 		case reflect.Slice:
 			properties.WriteString("new Listing {\n")
 			for i := range value.Len() {
-				properties.WriteString("  ")
-				if err := writePklString(&properties, value.Index(i).String()); err != nil {
-					return fmt.Errorf("%s: %w", name, err)
-				}
-				properties.WriteByte('\n')
+				properties.WriteString("  " + pklString(value.Index(i).String()) + "\n")
 			}
 			properties.WriteByte('}')
 		}
@@ -69,7 +57,7 @@ func ConvertPRF(ctx context.Context, input, output string) error {
 	if err != nil {
 		return fmt.Errorf("preparing output schema: %w", err)
 	}
-	content := "amends " + strconv.Quote(schema) + "\n\n" + properties.String()
+	content := "amends " + pklString(schema) + "\n\n" + properties.String()
 	evaluator, err := pkl.NewEvaluator(ctx, pkl.PreconfiguredOptions, profileEvaluatorOptions)
 	if err != nil {
 		return fmt.Errorf("pkl evaluator: %w", err)
@@ -86,22 +74,21 @@ func ConvertPRF(ctx context.Context, input, output string) error {
 	return nil
 }
 
-func writePklString(out *strings.Builder, value string) error {
-	if !utf8.ValidString(value) {
-		return errors.New("Pkl strings require valid UTF-8")
-	}
+// pklString returns s, which must be valid UTF-8, as a Pkl string literal.
+func pklString(s string) string {
+	var out strings.Builder
 	out.WriteByte('"')
-	for _, r := range value {
+	for _, r := range s {
 		switch {
 		case r == '"' || r == '\\':
 			out.WriteByte('\\')
 			out.WriteRune(r)
-		case r < 0x20 || r >= 0x7f && r <= 0x9f:
-			fmt.Fprintf(out, "\\u{%x}", r)
+		case !strconv.IsPrint(r):
+			fmt.Fprintf(&out, "\\u{%x}", r)
 		default:
 			out.WriteRune(r)
 		}
 	}
 	out.WriteByte('"')
-	return nil
+	return out.String()
 }

@@ -21,12 +21,13 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/prefs/tristate"
 )
 
-// CliOverrides holds raw values collected from the command line:
-// canonical pref name -> list of string values.
+// CliOverrides maps canonical preference names to their values in order.
 type CliOverrides map[string][]string
 
 type LoadOptions struct {
-	PrepareOverrides func() error
+	// PrepareOverrides runs after the profile file is read and returns the
+	// command-line values to apply on top of it.
+	PrepareOverrides func() (CliOverrides, error)
 	IgnoreProfile    bool
 }
 
@@ -69,7 +70,7 @@ func isPRF(path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	header := strings.TrimSpace(strings.TrimPrefix(string(data), "\xef\xbb\xbf"))
+	header := strings.TrimSpace(strings.TrimPrefix(string(data), utf8BOM))
 	for _, prefix := range []string{"//", "/*", "@", "amends ", "extends ", "module ", "import "} {
 		if strings.HasPrefix(header, prefix) {
 			return false, nil
@@ -93,9 +94,10 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 	if len(options) > 0 {
 		option = options[0]
 	}
+	var err error
 	if option.IgnoreProfile {
 		if option.PrepareOverrides != nil {
-			if err := option.PrepareOverrides(); err != nil {
+			if cli, err = option.PrepareOverrides(); err != nil {
 				return nil, err
 			}
 		}
@@ -106,7 +108,6 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 		}
 		return &prof, nil
 	}
-	var prof *Profile
 	path := ProfilePath(stateDir, profile)
 	if _, err := os.Stat(path); os.IsNotExist(err) && profile == "default" {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -116,68 +117,57 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 		if err != nil {
 			return nil, fmt.Errorf("creating default profile: %w", err)
 		}
-		if err := createProfileFile(path, []byte("amends "+strconv.Quote(schema)+"\n")); err != nil && !os.IsExist(err) {
+		if err := createProfileFile(path, []byte("amends "+pklString(schema)+"\n")); err != nil && !os.IsExist(err) {
 			return nil, fmt.Errorf("creating default profile: %w", err)
 		}
 	}
-	if _, err := os.Stat(path); err == nil {
-		legacy, err := isPRF(path)
-		if err != nil {
-			return nil, err
-		}
-		var profileValues CliOverrides
-		if legacy {
-			profileValues, err = ReadPRF(stateDir, path)
-			if err != nil {
-				return nil, err
-			}
-		}
-		if option.PrepareOverrides != nil {
-			if err := option.PrepareOverrides(); err != nil {
-				return nil, err
-			}
-		}
-		if legacy {
-			prof := DefaultProfile()
-			applyFATDefaults(&prof, profileValues, cli)
-			if err := ApplyCLI(&prof, profileValues); err != nil {
-				return nil, err
-			}
-			if err := ApplyCLI(&prof, cli); err != nil {
-				return nil, err
-			}
-			return &prof, nil
-		}
-		var fat *bool
-		if values := cli["fat"]; len(values) > 0 {
-			value, err := strconv.ParseBool(values[len(values)-1])
-			if err != nil {
-				return nil, fmt.Errorf("fat: %w", err)
-			}
-			fat = &value
-		}
-		evaluator, err := pkl.NewEvaluator(ctx, pkl.PreconfiguredOptions, profileEvaluatorOptions)
-		if err != nil {
-			return nil, fmt.Errorf("pkl evaluator: %w", err)
-		}
-		defer evaluator.Close()
-		source := ModuleSource(path)
-		if fat != nil {
-			// Evaluate derived defaults with the final FAT value; explicit profile values still win.
-			source = pkl.TextSource("amends " + strconv.Quote(pkl.FileSource(path).Uri.String()) + "\nfat = " + strconv.FormatBool(*fat) + "\n")
-		}
-		p, err := Load(ctx, evaluator, source)
-		if err != nil {
-			return nil, fmt.Errorf("loading profile %s: %w", path, err)
-		}
-		prof = &p
-	} else {
+	if _, err := os.Stat(path); err != nil {
 		if profile != "default" {
 			return nil, &ProfileNotFoundError{Profile: profile, Path: path}
 		}
 		return nil, fmt.Errorf("loading profile %s: %w", path, err)
 	}
-	if err := ApplyCLI(prof, cli); err != nil {
+	legacy, err := isPRF(path)
+	if err != nil {
+		return nil, err
+	}
+	var profileValues CliOverrides
+	if legacy {
+		if profileValues, err = ReadPRF(stateDir, path); err != nil {
+			return nil, err
+		}
+	}
+	if option.PrepareOverrides != nil {
+		if cli, err = option.PrepareOverrides(); err != nil {
+			return nil, err
+		}
+	}
+	if legacy {
+		prof := DefaultProfile()
+		applyFATDefaults(&prof, profileValues, cli)
+		if err := ApplyCLI(&prof, profileValues); err != nil {
+			return nil, err
+		}
+		if err := ApplyCLI(&prof, cli); err != nil {
+			return nil, err
+		}
+		return &prof, nil
+	}
+	evaluator, err := pkl.NewEvaluator(ctx, pkl.PreconfiguredOptions, profileEvaluatorOptions)
+	if err != nil {
+		return nil, fmt.Errorf("pkl evaluator: %w", err)
+	}
+	defer evaluator.Close()
+	source := pkl.FileSource(path)
+	if fat, ok := lastFAT(cli); ok {
+		// Evaluate derived defaults with the final FAT value; explicit profile values still win.
+		source = pkl.TextSource("amends " + pklString(source.Uri.String()) + "\nfat = " + strconv.FormatBool(fat) + "\n")
+	}
+	prof, err := Load(ctx, evaluator, source)
+	if err != nil {
+		return nil, fmt.Errorf("loading profile %s: %w", path, err)
+	}
+	if err := ApplyCLI(&prof, cli); err != nil {
 		return nil, err
 	}
 	for _, pattern := range prof.InteractiveIgnore {
@@ -187,18 +177,25 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 		}
 		prof.Ignore = append(prof.Ignore, decoded)
 	}
-	return prof, nil
+	return &prof, nil
 }
 
-func applyFATDefaults(prof *Profile, overrides ...CliOverrides) {
+// lastFAT returns the final fat assignment; later override sets win.
+func lastFAT(overrides ...CliOverrides) (fat, ok bool) {
 	for _, override := range slices.Backward(overrides) {
 		if values := override["fat"]; len(values) > 0 {
-			if values[len(values)-1] == "true" {
-				prof.Perms, prof.Dontchmod, prof.Ignoreinodenumbers = 0, true, true
-				prof.Ignorecase, prof.Links = "true", "false"
-			}
-			return
+			return values[len(values)-1] == "true", true
 		}
+	}
+	return false, false
+}
+
+// applyFATDefaults mirrors the fat-derived defaults in pkl/Unison.pkl for
+// profiles that are not evaluated by Pkl.
+func applyFATDefaults(prof *Profile, overrides ...CliOverrides) {
+	if fat, _ := lastFAT(overrides...); fat {
+		prof.Perms, prof.Dontchmod, prof.Ignoreinodenumbers = 0, true, true
+		prof.Ignorecase, prof.Links = tristate.True, tristate.False
 	}
 }
 
@@ -226,34 +223,16 @@ func DefaultProfile() Profile {
 	}
 }
 
-// profileField returns the struct field whose Pkl tag matches
-// name. CLI canonical names are lowercase while new-preference schema
-// names are camelCase (watchBackend, watchScanInterval, clientHostName,
-// movesExperimental), so tags match case-insensitively — no two schema
-// tags collide under case folding.
-func profileField(name string) (reflect.StructField, bool) {
-	t := reflect.TypeFor[Profile]()
-	for field := range t.Fields() {
-		if strings.EqualFold(field.Tag.Get("pkl"), name) {
-			return field, true
-		}
-	}
-	return reflect.StructField{}, false
-}
-
-// ApplyCLI applies command-line overrides to a profile.
-func ApplyCLI(prof *Profile, cli CliOverrides) error {
+// ApplyCLI applies preference values (from the command line or a .prf file)
+// to a profile: scalars take the last value, lists append.
+func ApplyCLI(prof *Profile, values CliOverrides) error {
 	profile := reflect.ValueOf(prof).Elem()
-	for name, vals := range cli {
-		if name == "root" {
-			prof.Roots = append(prof.Roots, vals...)
-			continue
-		}
-		field, ok := profileField(name)
+	for name, vals := range values {
+		pref, ok := Lookup(name)
 		if !ok {
 			return fmt.Errorf("unknown preference %q", name)
 		}
-		f := profile.Field(field.Index[0])
+		f := profile.Field(pref.field.Index[0])
 		for _, val := range vals {
 			if err := setField(f, name, val); err != nil {
 				return err
@@ -266,40 +245,26 @@ func ApplyCLI(prof *Profile, cli CliOverrides) error {
 func setField(f reflect.Value, name, val string) error {
 	switch f.Kind() {
 	case reflect.Bool:
-		b, err := parseBool(val)
+		b, err := ParseBool(val)
 		if err != nil {
 			return fmt.Errorf("wrong argument `%s'; option `%s' expects a boolean", val, name)
 		}
 		f.SetBool(b)
-	case reflect.Int, reflect.Int64:
+	case reflect.Int:
 		n, err := ParseInteger(val)
 		if err != nil {
 			return fmt.Errorf("wrong argument `%s'; option `%s' expects an integer", val, name)
 		}
 		f.SetInt(n)
 	case reflect.String:
+		if f.Type() == triStateType {
+			val = normalizeTriState(val)
+		}
 		f.SetString(val)
 	case reflect.Slice:
-		if f.Type().Elem().Kind() == reflect.String {
-			f.Set(reflect.Append(f, reflect.ValueOf(val)))
-			return nil
-		}
-		return fmt.Errorf("preference %q has unsupported slice type", name)
-	default:
-		return fmt.Errorf("preference %q cannot be set from the command line", name)
+		f.Set(reflect.Append(f, reflect.ValueOf(val)))
 	}
 	return nil
-}
-
-// parseBool parses a CLI bool value (Prefs string2bool).
-func parseBool(s string) (bool, error) {
-	switch strings.ToLower(s) {
-	case "true", "yes", "y", "on":
-		return true, nil
-	case "false", "no", "n", "off":
-		return false, nil
-	}
-	return strconv.ParseBool(s)
 }
 
 // Tristate resolves a TriState to bool via the default function.
@@ -312,9 +277,4 @@ func Tristate(ts tristate.TriState, def bool) bool {
 	default:
 		return def
 	}
-}
-
-// ModuleSource references a .pkl profile file.
-func ModuleSource(path string) *pkl.ModuleSource {
-	return pkl.FileSource(path)
 }

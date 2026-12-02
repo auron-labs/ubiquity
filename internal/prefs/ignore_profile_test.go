@@ -21,10 +21,9 @@ func TestIgnoreProfileSkipsFilesAndEvaluator(t *testing.T) {
 		prepared := false
 		profile, err := LoadProfile(context.Background(), dir, "default", overrides, LoadOptions{
 			IgnoreProfile: true,
-			PrepareOverrides: func() error {
+			PrepareOverrides: func() (CliOverrides, error) {
 				prepared = true
-				overrides["fat"] = []string{"true"}
-				return nil
+				return CliOverrides{"perms": {"0o700"}, "links": {"true"}, "fat": {"true"}}, nil
 			},
 		})
 		if err != nil {

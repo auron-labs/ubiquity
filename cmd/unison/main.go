@@ -20,10 +20,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/server"
 	"github.com/aaronflorey/unison-rs/internal/session"
 	"github.com/aaronflorey/unison-rs/internal/trace"
-	versioninfo "github.com/aaronflorey/unison-rs/internal/version"
 )
-
-const version = versioninfo.Full
 
 func main() {
 	os.Exit(run())
@@ -35,67 +32,39 @@ func run() int {
 	if _, stateSet := os.LookupEnv("UNISON"); !stateSet && runtime.GOOS != "windows" {
 		if _, homeSet := os.LookupEnv("HOME"); !homeSet {
 			fmt.Fprintln(os.Stderr, "unison: Environment variable HOME not found")
-			return 2
+			return core.ExitFailed
 		}
 	}
 	parsed, err := cli.Parse(os.Args[1:])
 	if err != nil {
-		if errors.Is(err, cli.ErrHelpRequested) {
-			cli.Help(os.Stdout)
-			return 2
-		}
-		ae := &cli.ArgError{}
-		if errors.As(err, &ae) {
+		if ae, ok := errors.AsType[*cli.ArgError](err); ok {
 			fmt.Fprintf(os.Stderr, "unison: %s.\n", ae.Msg)
-			cli.Help(os.Stdout)
-			return 2
 		}
-		fmt.Fprintln(os.Stderr, err)
-		return 2
+		cli.Help(os.Stdout)
+		return core.ExitFailed
+	}
+	if parsed.PrintEarly(os.Stdout, os.Stderr) {
+		return core.ExitPerfect
 	}
 	early := parsed.Early
-
-	if _, ok := early["version"]; ok {
-		fmt.Printf("unison version %s\n", version)
-		return 0
-	}
-	if _, ok := early["prefsdocs"]; ok {
-		cli.PreferenceDocumentation(os.Stderr, "tex")
-		return 0
-	}
-	if values, ok := early["prefsman"]; ok {
-		if len(values) > 0 {
-			format := values[len(values)-1]
-			if format == "short" || format == "full" {
-				cli.PreferenceDocumentation(os.Stdout, format)
-			}
-		}
-		return 0
-	}
-	if v, ok := early["doc"]; ok {
-		return printDoc(v)
-	}
 	stateDir := core.StateDir()
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		fmt.Fprintln(os.Stderr, "unison: creating state directory:", err)
 		if _, serverMode := early["server"]; serverMode {
-			return 1 // main.ml server startup uses catch_all, unlike normal UI startup
+			return core.ExitSkippy // main.ml server startup uses catch_all, unlike normal UI startup
 		}
-		return 3
+		return core.ExitFatal
 	}
 	if _, ok := early["server"]; ok {
 		return server.Run(os.Stdin, os.Stdout, os.Stderr)
 	}
-	if v, ok := early["socket"]; ok {
-		_ = v
+	if _, ok := early["socket"]; ok {
 		fmt.Fprintln(os.Stderr, "unison: socket server mode is not supported (use ssh:// roots)")
-		return 1
+		return core.ExitSkippy
 	}
-	if ui, ok := early["ui"]; ok {
-		if len(ui) > 0 && ui[len(ui)-1] != "text" {
-			fmt.Fprintln(os.Stderr, "unison: this build supports only '-ui text'")
-			return 1
-		}
+	if ui := early["ui"]; len(ui) > 0 && ui[len(ui)-1] != "text" {
+		fmt.Fprintln(os.Stderr, "unison: this build supports only '-ui text'")
+		return core.ExitSkippy
 	}
 
 	// SIGINT/SIGTERM cancel the (daemon or single-shot) context —
@@ -114,16 +83,18 @@ func run() int {
 			os.RemoveAll(dir)
 		}
 	}()
-	loadOptions := prefs.LoadOptions{IgnoreProfile: testPresent, PrepareOverrides: func() error {
-		if err := parsed.ExpandFiles(stateDir); err != nil {
-			return err
+	loadOptions := prefs.LoadOptions{IgnoreProfile: testPresent, PrepareOverrides: func() (prefs.CliOverrides, error) {
+		overrides, err := parsed.ExpandFiles(stateDir)
+		if err != nil {
+			return nil, err
 		}
+		parsed.Overrides = overrides
 		if !runTests {
-			return nil
+			return overrides, nil
 		}
 		dir, err := os.MkdirTemp("", "unisontest-")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		testDirectories = append(testDirectories, dir)
 		if len(parsed.Positionals) < 2 && len(parsed.Overrides["root"]) == 0 {
@@ -134,12 +105,12 @@ func run() int {
 		if len(backups) == 0 || backups[len(backups)-1] == "" {
 			backup := dir + "-backup"
 			if err := os.Mkdir(backup, 0o700); err != nil {
-				return err
+				return nil, err
 			}
 			testDirectories = append(testDirectories, backup)
 			parsed.Overrides["backupdir"] = []string{backup}
 		}
-		return nil
+		return parsed.Overrides, nil
 	}}
 	if _, interactive := early["i"]; interactive && len(parsed.Positionals) == 0 {
 		s, err = session.LoadInteractive(ctx, stateDir, parsed.Overrides, os.Stdout, loadOptions)
@@ -152,15 +123,15 @@ func run() int {
 		}
 		fmt.Fprintln(os.Stderr, "unison:", err)
 		if _, ok := errors.AsType[*prefs.ProfileNotFoundError](err); ok {
-			return 1 // uicommon.ml getProfile: missing profile exits 1
+			return core.ExitSkippy // uicommon.ml getProfile: missing profile exits 1
 		}
 		if _, ok := errors.AsType[*session.RootArgumentsError](err); ok {
-			return 1
+			return core.ExitSkippy
 		}
-		return 3
+		return core.ExitFatal
 	}
 	if s == nil {
-		return 0
+		return core.ExitPerfect
 	}
 	if values := early["dumparchives"]; len(values) > 0 {
 		s.DumpArchives = values[len(values)-1] == "true"
@@ -176,7 +147,7 @@ func run() int {
 		poll, err := daemon.ParseRepeat(s.Prof.Repeat)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "unison:", err)
-			return 3
+			return core.ExitFatal
 		}
 		p := daemon.Params{
 			Poll:    poll,
@@ -189,13 +160,4 @@ func run() int {
 		return daemon.Loop(ctx, p, mk, os.Stdout, os.Stderr)
 	}
 	return session.Run(ctx, s, os.Stdout, os.Stderr)
-}
-
-func printDoc(args []string) int {
-	topic := "topics"
-	if len(args) > 0 {
-		topic = args[len(args)-1]
-	}
-	cli.Documentation(os.Stdout, topic)
-	return 0
 }

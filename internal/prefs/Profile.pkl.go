@@ -17,10 +17,8 @@ import (
 // lines in a `.prf` map nearly 1:1 to `key = value` here. New preferences
 // (no Unison equivalent) use camelCase and are intentional differences.
 //
-// CLI-only Unison preferences (-server, -socket, -doc, -ui, -version,
-// -selftest, -testserver, -i, -dumparchives, -prefsman, -prefsdocs, -listen,
-// -source/-include) are handled by the flag layer and are not
-// part of this schema. Internal pseudo-preferences are likewise omitted.
+// Command-line-only options (listed by `unison -help`) and internal
+// pseudo-preferences are not part of this schema.
 type Profile struct {
 	// Roots to synchronize: at most two (local paths or ssh:// URIs),
 	// mirroring `root =` lines and positional CLI arguments.

@@ -9,13 +9,10 @@ import (
 	profileschema "github.com/aaronflorey/unison-rs/pkl"
 )
 
-// PreferenceDocumentation emits native documentation fragments for manual
-// builders. The schema is embedded; these commands do not evaluate profiles.
-// Source's unknown prefsman formats deliberately produce no output.
-func PreferenceDocumentation(w io.Writer, format string) {
-	if format != "tex" && format != "short" && format != "full" {
-		return
-	}
+// preferenceDocumentation emits native documentation fragments (tex, short
+// or full) for manual builders. The schema is embedded; these commands do not
+// evaluate profiles.
+func preferenceDocumentation(w io.Writer, format string) {
 	var text bytes.Buffer
 	Help(&text)
 	if format != "short" {

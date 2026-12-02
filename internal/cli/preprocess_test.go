@@ -1,6 +1,9 @@
 package cli
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // Values that look like flags must survive preprocess verbatim:
 // "-sshargs -C", "-sshargs -o BatchMode=yes", negative numbers, and
@@ -36,5 +39,26 @@ func TestFlagValuesWithDashes(t *testing.T) {
 	}
 	if len(p.Overrides["batch"]) != 1 || len(p.Overrides["times"]) != 1 {
 		t.Fatalf("overrides=%v", p.Overrides)
+	}
+}
+
+// Diagnostics use uarg.ml's wording with the option as spelled.
+func TestArgumentErrorText(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-batch=yes"}, "wrong argument `yes'; option `-batch' expects a boolean"},
+		{[]string{"-confirmbigdeletes=no"}, "wrong argument `no'; option `-confirmbigdeletes' expects a boolean"},
+		{[]string{"-perms", "x"}, "wrong argument `x'; option `-perms' expects an integer"},
+		{[]string{"-label"}, "option `-label' needs an argument"},
+		{[]string{"-nosuch=1"}, "unknown option `-nosuch'"},
+		{[]string{"-rshcmd", "rsh"}, "the rshcmd preference is no longer supported (use sshcmd)"},
+	} {
+		_, err := Parse(tc.args)
+		var argument *ArgError
+		if !errors.As(err, &argument) || argument.Msg != tc.want {
+			t.Errorf("Parse(%q) = %v, want %q", tc.args, err, tc.want)
+		}
 	}
 }

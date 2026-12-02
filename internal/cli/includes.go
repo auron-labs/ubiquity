@@ -1,35 +1,30 @@
 package cli
 
 import (
-	"maps"
-
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 )
 
 type preferenceValue struct{ name, value string }
 
-// ExpandFiles applies source/include at their original command-line positions.
-func (p *Parsed) ExpandFiles(stateDir string) error {
+// ExpandFiles returns the overrides with source/include applied at their
+// original command-line positions.
+func (p *Parsed) ExpandFiles(stateDir string) (prefs.CliOverrides, error) {
 	if len(p.Early["source"])+len(p.Early["include"]) == 0 {
-		return nil
+		return p.Overrides, nil
 	}
 	values := prefs.CliOverrides{}
 	for _, option := range p.ordered {
 		if option.name != "source" && option.name != "include" {
-			if !cliOnly[option.name] {
-				values[option.name] = append(values[option.name], option.value)
-			}
+			values[option.name] = append(values[option.name], option.value)
 			continue
 		}
 		fragment, err := prefs.ReadPRFFragment(stateDir, option.value, option.name == "include")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for name, entries := range fragment {
 			values[name] = append(values[name], entries...)
 		}
 	}
-	clear(p.Overrides)
-	maps.Copy(p.Overrides, values)
-	return nil
+	return values, nil
 }
