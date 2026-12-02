@@ -76,6 +76,25 @@ var corpus = []Scenario{
 		}},
 	},
 	{
+		Name: "delete-dir-with-ignored-child",
+		Init: []FileOp{
+			{Op: "write", Path: "d/f", Data: "doomed\n"},
+			{Op: "write", Path: "keep", Data: "stay\n"},
+		},
+		Steps: []Step{{
+			Name:   "sync",
+			Expect: Expect{Code: 0},
+		}, {
+			Name:  "delete d on a; b gains an ignored child",
+			Flags: []string{"-ignore", "Name *.log"},
+			Ops: []FileOp{
+				{Op: "rm", Path: "d", Side: 1},
+				{Op: "write", Path: "d/skip.log", Data: "ignored\n", Side: 2},
+			},
+			Expect: Expect{Code: 0},
+		}},
+	},
+	{
 		Name: "empty-root-abort",
 		Init: []FileOp{{Op: "write", Path: "only", Data: "x\n"}},
 		Steps: []Step{{

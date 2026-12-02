@@ -315,14 +315,6 @@ func MkSymlink(dst replica.Target, dstAbs, target string, dstExpected *scan.Info
 	return &scan.Info{Typ: core.Symlink, Link: target}, nil
 }
 
-// Delete re-verifies dstAbs against the approved state before removing it.
-func Delete(dst replica.Target, dstAbs string, dstExpected *scan.Info) error {
-	if err := checkNoUpdates(dst, dstAbs, dstExpected, nil); err != nil {
-		return err
-	}
-	return dst.RemoveAll(dstAbs)
-}
-
 // SetProps applies synced props on an unchanged-content path.
 func SetProps(dst replica.Target, dstAbs, path string, src core.Props, o *Options, expected *scan.Info) (*scan.Info, error) {
 	var scanOpt *scan.Options

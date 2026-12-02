@@ -193,22 +193,23 @@ func TestSetPropsAllowsIgnoredChildren(t *testing.T) {
 	}
 }
 
-func TestDeleteStillRejectsIgnoredDestinationChildren(t *testing.T) {
+func TestDeleteRemovesIgnoredDestinationChildren(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "d/keep"), "included")
+	writeFile(t, filepath.Join(ra, "other"), "keeps the root non-empty")
 	if code, out := runSync(t, ra, rb, st, nil); code != core.ExitPerfect {
 		t.Fatalf("initial sync exit %d: %s", code, out)
 	}
-	writeFile(t, filepath.Join(rb, "d/skip.log"), "must survive")
+	writeFile(t, filepath.Join(rb, "d/skip.log"), "ignored")
 	if err := os.RemoveAll(filepath.Join(ra, "d")); err != nil {
 		t.Fatal(err)
 	}
-	code, _ := runSync(t, ra, rb, st, map[string]string{"ignore": "Name *.log"})
-	if code == core.ExitPerfect {
-		t.Fatal("deleted destination directory despite an unapproved ignored child")
+	code, out := runSync(t, ra, rb, st, map[string]string{"ignore": "Name *.log"})
+	if code != core.ExitPerfect {
+		t.Fatalf("delete sync exit %d: %s", code, out)
 	}
-	if got := readFile(t, filepath.Join(rb, "d/skip.log")); got != "must survive" {
-		t.Fatalf("ignored destination data changed: %q", got)
+	if _, err := os.Lstat(filepath.Join(rb, "d")); !os.IsNotExist(err) {
+		t.Fatalf("destination directory survived: %v", err)
 	}
 }
 
