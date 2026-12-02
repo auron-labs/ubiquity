@@ -166,13 +166,13 @@ func ScanOptsToWire(o *scan.Options) *WireScanOpts {
 		Xattrs:             o.Xattrs.Specs,
 		AllowMissingRoot:   o.AllowMissingRoot,
 		IgnoreInodeNumbers: o.IgnoreInodeNumbers,
-		Perms:              o.Perms,
-		SyncOwner:          o.SyncOwner,
-		SyncGroup:          o.SyncGroup,
-		SyncTimes:          o.SyncTimes,
-		NumericIDs:         o.NumericIDs,
-		IgnoreCase:         o.IgnoreCase,
-		Latin1:             o.Latin1,
+		Perms:              o.PS.PermMask,
+		SyncOwner:          o.PS.Owner,
+		SyncGroup:          o.PS.Group,
+		SyncTimes:          o.PS.Times,
+		NumericIDs:         o.PS.NumericIDs,
+		IgnoreCase:         o.Case != core.CaseSensitive,
+		Latin1:             o.Case == core.CaseInsensitive,
 		PathPrefix:         o.PathPrefix,
 		Ignore:             o.IgnoreSpecs,
 		IgnoreNot:          o.IgnoreNotSpecs,
@@ -190,31 +190,26 @@ func ScanOptsFromWire(w *WireScanOpts) (*scan.Options, error) {
 	}
 	o.AllowMissingRoot = w.AllowMissingRoot
 	o.IgnoreInodeNumbers = w.IgnoreInodeNumbers
-	o.Perms = w.Perms
-	o.SyncOwner = w.SyncOwner
-	o.SyncGroup = w.SyncGroup
-	o.SyncTimes = w.SyncTimes
-	o.NumericIDs = w.NumericIDs
-	o.IgnoreCase = w.IgnoreCase
-	o.Latin1 = w.Latin1
+	o.PS = core.PropsSync{PermMask: w.Perms, Owner: w.SyncOwner, Group: w.SyncGroup, Times: w.SyncTimes, NumericIDs: w.NumericIDs}
+	o.Case = core.NewCaseMode(w.IgnoreCase, !w.Latin1)
 	o.PathPrefix = w.PathPrefix
 	attrs, err := xattr.Compile(w.Xattrs)
 	if err != nil {
 		return nil, err
 	}
 	o.Xattrs = attrs
-	m, err := pred.NewMatcher(w.Ignore, w.IgnoreCase, w.Latin1)
+	m, err := pred.NewMatcher(w.Ignore, o.Case)
 	if err != nil {
 		return nil, err
 	}
 	o.Ignore = m
-	mn, err := pred.NewMatcher(w.IgnoreNot, w.IgnoreCase, w.Latin1)
+	mn, err := pred.NewMatcher(w.IgnoreNot, o.Case)
 	if err != nil {
 		return nil, err
 	}
 	o.IgnoreNot = mn
 	o.LinksOff = w.LinksOff
-	fm, err := pred.NewMatcher(w.Follow, w.IgnoreCase, w.Latin1)
+	fm, err := pred.NewMatcher(w.Follow, o.Case)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +242,7 @@ func PropOptsFromWire(w *WirePropOpts) (*PropOpts, error) {
 	}
 	return &PropOpts{
 		Xattrs: attrs,
-		PS: scan.PropsSync{
+		PS: core.PropsSync{
 			Xattrs:   w.Xattrs.Enabled,
 			PermMask: w.PermMask, Times: w.Times,
 			Owner: w.Owner, Group: w.Group,

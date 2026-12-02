@@ -5,12 +5,16 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/core"
 )
 
 func TestSourceRegexGrammar(t *testing.T) {
 	for _, tc := range []struct{ spec, yes, no string }{
 		{"Regex a.b", "a\nb", "ab"},
-		{"Regex .*^b.*", "a\nb\nc", "ac"},
+		// Initial-state evaluation caches ^ as empty-matching for the whole
+		// process, so it also matches mid-line (Unison 2.53 ignores "ab").
+		{"Regex .*^b.*", "ab", "ac"},
 		{"Regex .*b$.*", "a\nb\nc", "abc"},
 		{"Regex |f", "|f", "f"},
 		{"Regex )f", ")f", "f"},
@@ -38,9 +42,24 @@ func TestSourceRegexGrammar(t *testing.T) {
 	}
 }
 
+// The first evaluation of ^ in any pattern fixes it for the process.
+func TestRegexBOLIsProcessWide(t *testing.T) {
+	if !matcher(t, "Regex ^b").Test("b") {
+		t.Fatal("fresh ^b did not match b")
+	}
+	midLine := matcher(t, "Regex a^b")
+	later, err := NewMatcher([]string{"Regex ^b"}, core.CaseSensitive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if midLine.Test("ab") || later.Test("b") {
+		t.Fatal("a mid-line ^ evaluation did not fix ^ as non-matching")
+	}
+}
+
 func TestSourceRegexValidation(t *testing.T) {
 	for _, spec := range []string{`Regex \d`, `Regex \bf\b`, `Regex \]`, "Regex (?:f)", "Regex (?i)f", "Regex ()", "Regex f|", "Regex [[:alpha:]]", "Regex f??", "Regex f{x}", "Regex f{,2}", "Regex f{4,2}", "Regex f{4611686018427387904}", "Regex \\", "Regex [f", " Path f", "-> root"} {
-		if _, err := NewMatcher([]string{spec}, false); err == nil {
+		if _, err := NewMatcher([]string{spec}, core.CaseSensitive); err == nil {
 			t.Errorf("accepted invalid Source pattern %q", spec)
 		}
 	}

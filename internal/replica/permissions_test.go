@@ -28,7 +28,7 @@ func TestSetPropsPreservesUnixSpecialBitsAfterOwnership(t *testing.T) {
 				t.Fatal(err)
 			}
 			target := &Local{RootPath: root}
-			post, err := target.SetProps(p, core.Props{Perm: test.bits, Uid: os.Getuid(), Gid: os.Getgid()}, &PropOpts{PS: scan.PropsSync{PermMask: 0o7777, Owner: true, Group: true}})
+			post, err := target.SetProps(p, core.Props{Perm: test.bits, Uid: os.Getuid(), Gid: os.Getgid()}, &PropOpts{PS: core.PropsSync{PermMask: 0o7777, Owner: true, Group: true}})
 			if err != nil {
 				t.Fatal(err)
 			}

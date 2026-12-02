@@ -23,7 +23,7 @@ func preparePropagation(t *testing.T, ra, rb, st string) (*Settings, *replica.Lo
 		t.Fatal(err)
 	}
 	a, b := &replica.Local{RootPath: ra}, &replica.Local{RootPath: rb}
-	opt := &scan.Options{Perms: s.PS.PermMask}
+	opt := &scan.Options{PS: s.PS, FastCheck: s.Fastcheck, ScanStart: time.Now()}
 	sa, ea, _ := a.Tree(nil, opt)
 	sb, eb, _ := b.Tree(nil, opt)
 	arch, err := state.Open(ArchivePath(st, ra, rb))
@@ -32,8 +32,8 @@ func preparePropagation(t *testing.T, ra, rb, st string) (*Settings, *replica.Lo
 	}
 	ar1, _ := arch.Load(1)
 	ar2, _ := arch.Load(2)
-	d1 := scan.Detect(ra, nil, sa, ea, ar1, s.Fastcheck, time.Now(), opt, s.PS)
-	d2 := scan.Detect(rb, nil, sb, eb, ar2, s.Fastcheck, time.Now(), opt, s.PS)
+	d1 := scan.Detect(ra, sa, ea, ar1, opt)
+	d2 := scan.Detect(rb, sb, eb, ar2, opt)
 	return s, a, b, sa, sb, arch, recon.Reconcile(d1.Updates, d2.Updates, s.Recon).Items
 }
 

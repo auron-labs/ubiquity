@@ -7,9 +7,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
+	"maps"
 	"path"
 	"slices"
-	"sort"
+	"strings"
 	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
@@ -35,10 +36,7 @@ func detectMoves(items []core.ReconItem, opt *Options) []core.ReconItem {
 			if info.Typ != core.File {
 				continue
 			}
-			for parent := path.Dir(p); ; parent = path.Dir(parent) {
-				if parent == "." {
-					parent = ""
-				}
+			for parent := core.Parent(p); ; parent = core.Parent(parent) {
 				sizes[side-1][parent] += info.Desc.Size
 				if parent == "" {
 					break
@@ -112,11 +110,8 @@ func detectMoves(items []core.ReconItem, opt *Options) []core.ReconItem {
 			}
 		}
 		for _, groups := range []map[core.Fingerprint]*moveGroup{files, dirs} {
-			keys := make([]core.Fingerprint, 0, len(groups))
-			for key := range groups {
-				keys = append(keys, key)
-			}
-			sort.Slice(keys, func(i, j int) bool { return bytes.Compare(keys[i][:], keys[j][:]) < 0 })
+			keys := slices.Collect(maps.Keys(groups))
+			slices.SortFunc(keys, func(a, b core.Fingerprint) int { return bytes.Compare(a[:], b[:]) })
 			for _, key := range keys {
 				g := groups[key]
 				// Source hints prepend during sorted reconciliation traversal.
@@ -224,7 +219,7 @@ func movePreference(deleted, added core.ReconItem, side int, opt *Options) int {
 	}
 	// Source compares stored timestamp values exactly, without sync tolerances.
 	sameTime := core.FloatTime(a.Desc.Mtime) == core.FloatTime(b.Desc.Mtime)
-	equal := func(a, b string) bool { return core.Compare(a, b, opt.IgnoreCase, opt.Latin1) == 0 }
+	equal := func(a, b string) bool { return core.Compare(a, b, opt.Case) == 0 }
 	sameDir, sameName := equal(path.Dir(deleted.Path), path.Dir(added.Path)), equal(path.Base(deleted.Path), path.Base(added.Path))
 	switch {
 	case sameTime && sameDir:
@@ -266,10 +261,7 @@ func directoryMoveKeys(entries map[string]moveNode, opt *Options) map[string]mov
 		if p == "" {
 			return
 		}
-		parent := path.Dir(p)
-		if parent == "." {
-			parent = ""
-		}
+		parent := core.Parent(p)
 		ensure(parent)
 		children[parent] = append(children[parent], p)
 	}
@@ -294,14 +286,8 @@ func directoryMoveKeys(entries map[string]moveNode, opt *Options) map[string]mov
 			n.size = 0
 			valid := true
 			list := children[p]
-			name := func(p string) string {
-				n := path.Base(p)
-				if opt.IgnoreCase {
-					n = core.FoldCase(n, opt.Latin1)
-				}
-				return n
-			}
-			sort.Slice(list, func(i, j int) bool { return name(list[i]) < name(list[j]) })
+			name := func(p string) string { return opt.Case.Fold(path.Base(p)) }
+			slices.SortFunc(list, func(a, b string) int { return strings.Compare(name(a), name(b)) })
 			previous := ""
 			for i, child := range list {
 				label := name(child)

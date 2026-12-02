@@ -41,7 +41,7 @@ func TestUnsafeNewFilesAndArchivedPseudoLifecycle(t *testing.T) {
 		hashed = append(hashed, filepath.Base(abs))
 		return Fingerprint(abs)
 	}
-	r := Detect(root, nil, snap, nil, arch, false, time.Now(), opt, PropsSync{})
+	r := Detect(root, snap, nil, arch, opt)
 	if len(hashed) != 1 || hashed[0] != "old" {
 		t.Fatalf("wrong files hashed: %v", hashed)
 	}
@@ -54,10 +54,10 @@ func TestUnsafeNewFilesAndArchivedPseudoLifecycle(t *testing.T) {
 	}
 	sk, sv = StampFor(snap["new"], opt)
 	arch = map[string]*state.Entry{"new": {Typ: core.File, Desc: snap["new"].Desc, Fp: key, Pseudo: true, StampKind: sk, StampVal: sv}}
-	opt.UnsafeNewFiles = false
+	opt.UnsafeNewFiles, opt.Subpaths, opt.FastCheck, opt.ScanStart = false, []string{"new"}, true, time.Now()
 	hashed = nil
 	snap = read("new")
-	r = Detect(root, []string{"new"}, snap, nil, arch, true, time.Now(), opt, PropsSync{})
+	r = Detect(root, snap, nil, arch, opt)
 	if r.Updates["new"] != nil || !snap["new"].Pseudo || len(hashed) != 0 {
 		t.Fatal("turning the flag off must preserve an unchanged archived pseudo-version")
 	}
@@ -65,7 +65,7 @@ func TestUnsafeNewFilesAndArchivedPseudoLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap = read("new")
-	r = Detect(root, []string{"new"}, snap, nil, arch, true, time.Now(), opt, PropsSync{})
+	r = Detect(root, snap, nil, arch, opt)
 	if r.Updates["new"] == nil || r.Updates["new"].New.Change != core.ContentsUpdated || snap["new"].Pseudo || snap["new"].Fp != realFp {
 		t.Fatal("touching a pseudo-version must produce a real content update even when bytes are unchanged")
 	}

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
 )
 
@@ -22,7 +23,7 @@ func TestTreeReportsDirectoryEntries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	matcher, err := pred.NewMatcher([]string{"Name skip"}, false, false)
+	matcher, err := pred.NewMatcher([]string{"Name skip"}, core.CaseSensitive)
 	if err != nil {
 		t.Fatal(err)
 	}

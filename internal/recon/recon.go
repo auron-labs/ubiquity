@@ -11,7 +11,8 @@ package recon
 import (
 	"context"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
@@ -33,7 +34,7 @@ type Options struct {
 	Archive1, Archive2   map[string]*state.Entry
 	Moves                bool
 	Context              context.Context
-	PS                   scan.PropsSync
+	PS                   core.PropsSync
 	Atomic               *pred.Matcher
 	Merge                *pred.Matcher // PATHSPEC -> merge cmd
 	Force                string
@@ -47,12 +48,8 @@ type Options struct {
 	NoUpdatePartial      *pred.Matcher
 	NoCreationPartial    *pred.Matcher
 	MaxSizeThreshold     int64 // KiB; <0 = unlimited
-	IgnoreCase           bool
-	Latin1               bool
+	Case                 core.CaseMode
 	Root                 Roots
-	// EmptiedBy reports whether path p is now empty-or-absent on the
-	// given side (recon.ml dangerousPath / emptied).
-	NowEmpty1, NowEmpty2 map[string]bool
 }
 
 // Out is the reconcile output.
@@ -66,12 +63,6 @@ type Out struct {
 func isDirUpdateWithPrevDir(ui *core.UpdateItem) bool {
 	return ui != nil && ui.Kind == core.Updated &&
 		ui.New.Typ == core.Dir && ui.Prev == core.PrevDir
-}
-
-func covering(ui *core.UpdateItem) bool {
-	// reconcileNoConflict: a Dir update whose prev was a dir only emits
-	// its own props item and lets children be handled individually.
-	return !isDirUpdateWithPrevDir(ui)
 }
 
 func oldType(ui *core.UpdateItem) core.Type {
@@ -164,49 +155,26 @@ func oneSided(path string, ui *core.UpdateItem, dir core.Direction) core.ReconIt
 
 // Reconcile pairs the two update maps into recon items.
 // updates1/updates2: path -> UpdateItem for each replica.
-// snap1/snap2: the scans (for Empty flags on dirs).
 func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Out {
 	out := &Out{}
-	if opt.IgnoreCase {
+	if opt.Case != core.CaseSensitive {
 		updates1, updates2, out.Paths1, out.Paths2 = pairCaseInsensitive(updates1, updates2, opt)
 	}
-	paths := map[string]bool{}
-	for p := range updates1 {
-		paths[p] = true
-	}
-	for p := range updates2 {
-		paths[p] = true
-	}
-	sorted := make([]string, 0, len(paths))
-	for p := range paths {
-		sorted = append(sorted, p)
-	}
-	sort.Slice(sorted, func(i, j int) bool {
-		return core.Compare(sorted[i], sorted[j], opt.IgnoreCase, opt.Latin1) < 0
-	})
+	all := maps.Clone(updates1)
+	maps.Copy(all, updates2)
+	sorted := slices.Collect(maps.Keys(all))
+	core.SortPaths(sorted, opt.Case)
 
 	var covered []string // ancestor prefixes emitting covering items
 	isCovered := func(p string) bool {
 		for _, c := range covered {
-			if c == "" || p != c && core.UnderFold(p, c, opt.IgnoreCase, opt.Latin1) {
+			if c == "" || p != c && core.UnderFold(p, c, opt.Case) {
 				return true
 			}
 		}
 		return false
 	}
 	cover := func(p string) { covered = append(covered, p) }
-
-	addProblem := func(p, msg string, ui1, ui2 *core.UpdateItem) {
-		ri := core.ReconItem{Path: p, Problem: msg}
-		// Errors may coexist with an update on the other side.
-		_ = ui1
-		_ = ui2
-		out.Items = append(out.Items, ri)
-		if coveringForErr(ui1) || coveringForErr(ui2) {
-			cover(p)
-		}
-	}
-	_ = addProblem
 
 	for _, p := range sorted {
 		if isCovered(p) {
@@ -251,7 +219,6 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 			}
 			continue
 		}
-		// Both sides have update items.
 		c1, c2 := ui1.New, ui2.New
 		if c1.Typ == core.Absent && c2.Typ == core.Absent {
 			out.Equal = append(out.Equal, p) // markEqual: drop both archives
@@ -342,8 +309,6 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 	return out
 }
 
-func coveringForErr(ui *core.UpdateItem) bool { return covering(ui) }
-
 // applyOverrides implements recon.ml overrideReconcilerChoices +
 // filterRis (cancellation via nodeletion/noupdate/nocreation/size).
 func applyOverrides(items []core.ReconItem, opt *Options) error {
@@ -381,31 +346,30 @@ func applyOverrides(items []core.ReconItem, opt *Options) error {
 	return nil
 }
 
+// rootChoice is the result of root2direction.
+type rootChoice int
+
+const (
+	chooseNone rootChoice = iota
+	chooseRoot1
+	chooseRoot2
+	chooseOlder
+	chooseNewer
+)
+
 // setDirection ports recon.ml setDirection: force overrides everything;
 // prefer only applies when the default direction is a conflict.
-func setDirection(ri *core.ReconItem, dir int, force bool) {
-	// merge stays unless forced (simplified: merge requires
-	// shouldMerge on this path; checked by caller)
+func setDirection(ri *core.ReconItem, dir rootChoice, force bool) {
 	isConflictDefault := ri.DefaultDirection == core.Conflict
 	if !force && !isConflictDefault {
 		return
 	}
-	const (
-		dNone = iota
-		dR1toR2
-		dR2toR1
-		dOlder
-		dNewer
-		dMerge
-	)
 	switch dir {
-	case dR1toR2:
+	case chooseRoot1:
 		ri.Direction = core.Replica1ToReplica2
-	case dR2toR1:
+	case chooseRoot2:
 		ri.Direction = core.Replica2ToReplica1
-	case dMerge:
-		// only when merge configured for path — handled via preferpartial
-	case dOlder, dNewer:
+	case chooseOlder, chooseNewer:
 		r1, r2 := ri.Rc1, ri.Rc2
 		if ri.Move != nil {
 			if r1.Status == core.MovedOut {
@@ -427,7 +391,7 @@ func setDirection(ri *core.ReconItem, dir int, force bool) {
 		default:
 			comp := core.FloatTime(r1.Desc.Mtime) - core.FloatTime(r2.Desc.Mtime)
 			if comp != 0 {
-				if dir == dNewer {
+				if dir == chooseNewer {
 					comp = -comp
 				}
 				if comp < 0 {
@@ -440,30 +404,22 @@ func setDirection(ri *core.ReconItem, dir int, force bool) {
 	}
 }
 
-// root2direction maps a root spec to a direction constant
+// root2direction maps a root spec to a rootChoice
 // (recon.ml root2direction; local prefix/suffix matching).
-func root2direction(spec string, r Roots) int {
-	const (
-		dNone = iota
-		dR1toR2
-		dR2toR1
-		dOlder
-		dNewer
-		dMerge
-	)
+func root2direction(spec string, r Roots) rootChoice {
 	switch spec {
 	case "older":
-		return dOlder
+		return chooseOlder
 	case "newer":
-		return dNewer
+		return chooseNewer
 	case "":
-		return dNone
+		return chooseNone
 	}
 	if spec == r.Root1 || spec == r.Raw1 {
-		return dR1toR2
+		return chooseRoot1
 	}
 	if spec == r.Root2 || spec == r.Raw2 {
-		return dR2toR1
+		return chooseRoot2
 	}
 	m1 := strings.HasPrefix(r.Root1, spec) || strings.HasSuffix(r.Root1, spec) ||
 		(r.Raw1 != "" && (strings.HasPrefix(r.Raw1, spec) || strings.HasSuffix(r.Raw1, spec))) ||
@@ -473,11 +429,11 @@ func root2direction(spec string, r Roots) int {
 		(r.Host2 != "" && strings.HasPrefix(r.Host2, spec))
 	switch {
 	case m1 && !m2:
-		return dR1toR2
+		return chooseRoot1
 	case m2 && !m1:
-		return dR2toR1
+		return chooseRoot2
 	default:
-		return dNone // ambiguous specs are fatal in Unison; caller validates
+		return chooseNone // ambiguous specs are fatal in Unison; caller validates
 	}
 }
 
@@ -581,8 +537,7 @@ func ValidateOptions(opt *Options) error {
 		if value == "" {
 			return nil
 		}
-		direction := root2direction(value, opt.Root)
-		if direction == 0 {
+		if root2direction(value, opt.Root) == chooseNone {
 			return fmt.Errorf("argument to preference %q: %q does not uniquely identify a root", name, value)
 		}
 		if value == "older" || value == "newer" {
@@ -632,9 +587,9 @@ func ValidateOptions(opt *Options) error {
 
 func matchesRoot(spec, root string, opt *Options) bool {
 	switch root2direction(spec, opt.Root) {
-	case 1:
+	case chooseRoot1:
 		return root == opt.Root.Root1
-	case 2:
+	case chooseRoot2:
 		return root == opt.Root.Root2
 	}
 	return false

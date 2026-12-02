@@ -5,39 +5,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
-
-func matchesSubscription(t *testing.T, value any, kind, name string) bool {
-	t.Helper()
-	expr := value.([]any)
-	switch expr[0] {
-	case "allof":
-		for _, child := range expr[1:] {
-			if !matchesSubscription(t, child, kind, name) {
-				return false
-			}
-		}
-		return true
-	case "not":
-		return !matchesSubscription(t, expr[1], kind, name)
-	case "type":
-		return kind == expr[1].(string)
-	case "match":
-		if len(expr) > 2 && expr[2] == "basename" {
-			name = filepath.Base(name)
-		}
-		ok, err := filepath.Match(expr[1].(string), name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return ok
-	default:
-		t.Fatalf("unsupported protocol expression %v", expr)
-		return false
-	}
-}
 
 func TestWatchmanSubscriptionIncludesDirectoriesAndLinks(t *testing.T) {
 	capture := filepath.Join(t.TempDir(), "subscription.json")
@@ -67,13 +38,10 @@ exec cat`)
 	if opts["relative_root"] != "subtree" {
 		t.Fatalf("relative root lost: %v", opts)
 	}
-	for _, kind := range []string{"f", "d", "l"} {
-		if !matchesSubscription(t, opts["expression"], kind, "ordinary") {
-			t.Errorf("subscription excludes %s", kind)
-		}
-	}
-	if matchesSubscription(t, opts["expression"], "f", "nested/.unison.file.hash.unison.tmp") {
-		t.Fatal("subscription includes a transfer temp")
+	// Every file type, dotfiles included, except transfer temps at any depth.
+	want := []any{"not", []any{"match", ".unison.*.unison.tmp", "basename", map[string]any{"includedotfiles": true}}}
+	if !reflect.DeepEqual(opts["expression"], want) {
+		t.Fatalf("subscription expression %v, want %v", opts["expression"], want)
 	}
 }
 

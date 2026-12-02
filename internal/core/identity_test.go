@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"os"
 	"os/user"
 	"testing"
@@ -40,29 +41,34 @@ func TestIdentityVariants(t *testing.T) {
 		if _, err := ResolveIdentity(123, "unison-missing-account-9b87c0", group); err == nil {
 			t.Fatal("unknown name accepted")
 		}
-		rootName := ""
-		if group {
-			if entry, err := user.LookupGroupId("0"); err == nil {
-				rootName = entry.Name
-			}
-		} else {
-			if entry, err := user.LookupId("0"); err == nil {
+		t.Run(fmt.Sprintf("group=%v/zero", group), func(t *testing.T) {
+			rootName := ""
+			if group {
+				if entry, err := user.LookupGroupId("0"); err == nil {
+					rootName = entry.Name
+				}
+			} else if entry, err := user.LookupId("0"); err == nil {
 				rootName = entry.Username
 			}
-		}
-		if rootName != "" {
+			if rootName == "" {
+				t.Skip("no account database entry for ID 0")
+			}
 			if _, err := ResolveIdentity(123, rootName, group); err == nil {
 				t.Fatal("named identity mapped to zero")
 			}
-		}
-		id := os.Getuid()
-		if group {
-			id = os.Getgid()
-		}
-		if name := IdentityName(id, group); name != "" {
+		})
+		t.Run(fmt.Sprintf("group=%v/current", group), func(t *testing.T) {
+			id := os.Getuid()
+			if group {
+				id = os.Getgid()
+			}
+			name := IdentityName(id, group)
+			if name == "" {
+				t.Skip("no account database entry for the current ID")
+			}
 			if got, err := ResolveIdentity(id, name, group); err != nil || got != id {
 				t.Fatal(got, err)
 			}
-		}
+		})
 	}
 }
