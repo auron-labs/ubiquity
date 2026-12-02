@@ -113,7 +113,8 @@ func dsn(path, query string) string {
 	return (&url.URL{Scheme: "file", Path: path, RawQuery: query}).String()
 }
 
-// Open opens (or creates) the archive DB at path.
+// Open opens or creates the archive at path and migrates its schema while
+// holding the archive lock, unless ignoreLocks.
 func Open(path string, ignoreLocks bool) (*Archive, error) {
 	lockTarget, err := archiveLockTarget(path)
 	if err != nil {
@@ -315,8 +316,7 @@ func deleteUnder(tx *sql.Tx, replica int, dir string) error {
 	return err
 }
 
-// LogOp records one propagation operation in the ops table
-// (statistics observability; see plan §6).
+// LogOp records one propagation operation in the ops table.
 func (a *Archive) LogOp(ts int64, action, path, dir string, bytes int64, status string) error {
 	return a.Tx(context.Background(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(
@@ -326,7 +326,7 @@ func (a *Archive) LogOp(ts int64, action, path, dir string, bytes int64, status 
 	})
 }
 
-// LogRun records one completed sync run (plan §6 statistics).
+// LogRun records one completed sync run.
 func (a *Archive) LogRun(ts, durationMs, files, bytes, conflicts, errs, exitCode int64) error {
 	return a.Tx(context.Background(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(

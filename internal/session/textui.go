@@ -15,7 +15,6 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/terminal"
 )
 
-// report prints the batch-mode listing of reconciled items.
 func report(w io.Writer, items []core.ReconItem, silent, color bool) {
 	synced := 0
 	skipped := 0
