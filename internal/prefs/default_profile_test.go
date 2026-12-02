@@ -4,9 +4,42 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
+
+// zeroEmptySlices makes profiles comparable: Pkl decodes empty listings to
+// non-nil slices.
+func zeroEmptySlices(profile *Profile) *Profile {
+	for _, field := range reflect.ValueOf(profile).Elem().Fields() {
+		if field.Kind() == reflect.Slice && field.Len() == 0 {
+			field.SetZero()
+		}
+	}
+	return profile
+}
+
+// DefaultProfile and applyFATDefaults replace schema evaluation for .prf
+// profiles and -selftest, so they must agree with pkl/Unison.pkl.
+func TestBuiltinDefaultsMatchSchema(t *testing.T) {
+	requirePkl(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	for _, overrides := range []CliOverrides{nil, {"fat": {"true"}}} {
+		evaluated, err := LoadProfile(ctx, dir, "default", overrides)
+		if err != nil {
+			t.Fatal(err)
+		}
+		builtin, err := LoadProfile(ctx, dir, "default", overrides, LoadOptions{IgnoreProfile: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(zeroEmptySlices(evaluated), zeroEmptySlices(builtin)) {
+			t.Errorf("overrides %v: built-in defaults differ from the schema\nPkl: %+v\nGo:  %+v", overrides, evaluated, builtin)
+		}
+	}
+}
 
 func TestDefaultProfilePersistsWithoutCLIOverrides(t *testing.T) {
 	requirePkl(t)

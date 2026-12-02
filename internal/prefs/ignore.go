@@ -36,15 +36,13 @@ func decodeIgnoreRule(rule string) (string, error) {
 	return string(b), nil
 }
 
+// Rules Pkl cannot hold (invalid UTF-8), and rules that would be mistaken for
+// encoded ones, are stored base64-encoded.
 func pklIgnoreString(rule string) string {
-	if !utf8.ValidString(rule) || strings.HasPrefix(rule, ignoreBytes) || strings.IndexFunc(rule, func(r rune) bool { return r < 0x20 || r >= 0x7f && r <= 0x9f }) >= 0 {
+	if !utf8.ValidString(rule) || strings.HasPrefix(rule, ignoreBytes) {
 		rule = ignoreBytes + base64.StdEncoding.EncodeToString([]byte(rule))
 	}
-	hashes := "#"
-	for strings.Contains(rule, `"`+hashes) || strings.Contains(rule, `\`+hashes) {
-		hashes += "#"
-	}
-	return hashes + `"` + rule + `"` + hashes
+	return pklString(rule)
 }
 
 // Link a complete file into place without replacing another writer's file.
@@ -140,7 +138,7 @@ func AddIgnore(ctx context.Context, stateDir, profile, destination, rule string)
 			if schemaErr != nil {
 				return path, schemaErr
 			}
-			content := "amends \"" + schema + "\"\n\n" + ignoreBegin + entry + ignoreEnd
+			content := "amends " + pklString(schema) + "\n\n" + ignoreBegin + entry + ignoreEnd
 			if err := validateIgnoreProfile(ctx, path, content); err != nil {
 				return path, err
 			}

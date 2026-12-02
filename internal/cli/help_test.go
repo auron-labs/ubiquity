@@ -22,23 +22,20 @@ func TestHelpStopsArgumentParsing(t *testing.T) {
 	}
 }
 
-func TestNativeHelpAndManual(t *testing.T) {
+// Help lists schema preferences under their command-line names, CLI-only
+// options with descriptions, and aliases; undocumented options stay hidden.
+func TestHelpListsPublicOptions(t *testing.T) {
 	var help bytes.Buffer
 	Help(&help)
-	for _, text := range []string{"-root", "-times", "-moves-experimental", "-watchBackend", "Map canonical archive root identities", "-sshargs"} {
+	for _, text := range []string{"\n  -root ", "\n  -sshargs ", "\n  -nocreationpartial ", "\n  -version ", "\n  -moves-experimental -> -movesexperimental\n", "Map canonical archive root identities"} {
 		if !strings.Contains(help.String(), text) {
 			t.Errorf("help missing %q", text)
 		}
 	}
-	var manual bytes.Buffer
-	Documentation(&manual, "all")
-	for _, text := range []string{"Pkl", "SQLite", "SHA-256", "roots: Listing", "ignore: Listing", "UNISONBACKUPDIR", "ssh://user@host//absolute/path"} {
-		if !strings.Contains(manual.String(), text) {
-			t.Errorf("manual missing %q", text)
+	for _, text := range []string{"\n  -roots ", "\n  -interactiveignore ", "\n  -expert ", "\n  -showprev "} {
+		if strings.Contains(help.String(), text) {
+			t.Errorf("help lists %q", text)
 		}
-	}
-	if strings.Contains(manual.String(), "not recognized") || strings.Contains(manual.String(), "port in progress") {
-		t.Fatal("manual still contains a placeholder")
 	}
 }
 

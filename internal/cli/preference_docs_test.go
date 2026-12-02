@@ -7,27 +7,45 @@ import (
 )
 
 func TestPreferenceDocumentationFormats(t *testing.T) {
-	for _, format := range []string{"tex", "short", "full", "unknown", ""} {
-		t.Run(format, func(t *testing.T) {
-			var out bytes.Buffer
-			PreferenceDocumentation(&out, format)
-			if format == "unknown" || format == "" {
-				if out.Len() != 0 {
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		format string // "" means no output
+	}{
+		{"tex", []string{"-prefsdocs"}, "tex"},
+		{"short", []string{"-prefsman", "short"}, "short"},
+		{"full", []string{"-prefsman", "full"}, "full"},
+		{"tex-is-not-a-man-format", []string{"-prefsman", "tex"}, ""},
+		{"unknown", []string{"-prefsman", "unknown"}, ""},
+		{"empty", []string{"-prefsman", ""}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parsed, err := Parse(tc.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			if !parsed.PrintEarly(&stdout, &stderr) {
+				t.Fatal("documentation option did not run")
+			}
+			out := stdout.String() + stderr.String()
+			if tc.format == "" {
+				if out != "" {
 					t.Fatal("unknown prefsman format produced output")
 				}
 				return
 			}
-			if !strings.Contains(out.String(), "-ignore") || !strings.Contains(out.String(), "-sshargs") {
+			if !strings.Contains(out, "-ignore") || !strings.Contains(out, "-sshargs") {
 				t.Fatal("preference documentation omits public options")
 			}
-			if strings.Contains(out.String(), "roots: Listing") != (format != "short") {
+			if strings.Contains(out, "roots: Listing") != (tc.format != "short") {
 				t.Fatal("short/full schema selection is incorrect")
 			}
-			if format == "tex" {
-				if !strings.HasPrefix(out.String(), "\\begin{verbatim}\n") || !strings.HasSuffix(out.String(), "\\end{verbatim}\n") {
-					t.Fatal("TeX fragment is not a complete verbatim environment")
+			if tc.format == "tex" {
+				if stdout.Len() != 0 || !strings.HasPrefix(out, "\\begin{verbatim}\n") || !strings.HasSuffix(out, "\\end{verbatim}\n") {
+					t.Fatal("TeX fragment is not a complete verbatim environment on stderr")
 				}
-			} else if !strings.HasPrefix(out.String(), ".Bd -literal\n") || !strings.HasSuffix(out.String(), ".Ed\n") {
+			} else if !strings.HasPrefix(out, ".Bd -literal\n") || !strings.HasSuffix(out, ".Ed\n") {
 				t.Fatal("man fragment does not delimit its literal text")
 			}
 		})
