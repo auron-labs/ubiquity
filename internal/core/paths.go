@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -10,31 +11,37 @@ import (
 // (Equivalent to Unison's Path.t / Path.local, flattened to a string.)
 
 // Compare orders paths component-wise like Unison's Path.compare
-// (children sort after their parent; components compared bytewise,
-// or case-folded when ignorecase is in effect).
-func Compare(a, b string, ignoreCase bool, latin1 ...bool) int {
-	latin := len(latin1) > 0 && latin1[0]
-	as, bs := strings.Split(a, "/"), strings.Split(b, "/")
-	for i := 0; i < len(as) && i < len(bs); i++ {
-		x, y := as[i], bs[i]
-		if ignoreCase {
-			x, y = FoldCase(x, latin), FoldCase(y, latin)
-		}
-		if x != y {
-			if x < y {
-				return -1
-			}
-			return 1
-		}
+// (children sort after their parent; components compared bytewise
+// after folding under m).
+func Compare(a, b string, m CaseMode) int {
+	return strings.Compare(m.sortKey(a), m.sortKey(b))
+}
+
+// SortPaths sorts paths by Compare, folding each path once.
+func SortPaths(paths []string, m CaseMode) {
+	type keyed struct{ key, path string }
+	keys := make([]keyed, len(paths))
+	for i, p := range paths {
+		keys[i] = keyed{m.sortKey(p), p}
 	}
-	switch {
-	case len(as) < len(bs):
-		return -1
-	case len(as) > len(bs):
-		return 1
-	default:
-		return 0
+	slices.SortFunc(keys, func(a, b keyed) int { return strings.Compare(a.key, b.key) })
+	for i, k := range keys {
+		paths[i] = k.path
 	}
+}
+
+// sortKey folds each component separately (an invalid UTF-8 component
+// falls back to ASCII folding on its own) and joins them with NUL, which no
+// path contains, so byte order equals component-wise order.
+func (m CaseMode) sortKey(p string) string {
+	if m == CaseSensitive {
+		return strings.ReplaceAll(p, "/", "\x00")
+	}
+	parts := strings.Split(p, "/")
+	for i := range parts {
+		parts[i] = m.Fold(parts[i])
+	}
+	return strings.Join(parts, "\x00")
 }
 
 // Parent returns the enclosing directory path ("" for root-level names).
@@ -70,16 +77,19 @@ func NormalizePath(p string) (string, error) {
 }
 
 // UnderFold is Under using the configured filename comparison.
-func UnderFold(p, dir string, fold bool, latin1 ...bool) bool {
-	if fold {
-		latin := len(latin1) > 0 && latin1[0]
-		p, dir = FoldCase(p, latin), FoldCase(dir, latin)
-	}
-	return Under(p, dir)
+func UnderFold(p, dir string, m CaseMode) bool {
+	return Under(m.Fold(p), m.Fold(dir))
 }
+
+// Transfer files and staged/retained directories are named
+// TempPrefix + ... + TempSuffix.
+const (
+	TempPrefix = ".unison."
+	TempSuffix = ".unison.tmp"
+)
 
 // IsTempName recognizes transfer files and staged/retained directories.
 func IsTempName(name string) bool {
 	base := path.Base(name)
-	return strings.HasPrefix(base, ".unison.") && strings.HasSuffix(base, ".unison.tmp")
+	return strings.HasPrefix(base, TempPrefix) && strings.HasSuffix(base, TempSuffix)
 }

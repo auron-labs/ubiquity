@@ -54,15 +54,15 @@ func globToRegexp(g string) (string, error) {
 }
 
 func globClass(s []rune, pos *int) ([256]bool, error) {
-	var set [256]bool
-	negate := *pos < len(s) && (s[*pos] == '!' || s[*pos] == '^')
-	if negate {
-		*pos++
-	}
-	read := func() (int, error) {
-		if *pos < len(s) && s[*pos] == '\\' {
+	accept := func(c rune) bool {
+		if *pos < len(s) && s[*pos] == c {
 			*pos++
+			return true
 		}
+		return false
+	}
+	return parseClass(accept('!') || accept('^'), accept, func() (int, error) {
+		accept('\\')
 		if *pos >= len(s) {
 			return 0, errors.New("unterminated character class")
 		}
@@ -72,40 +72,36 @@ func globClass(s []rune, pos *int) ([256]bool, error) {
 			return 0, errors.New("non-byte character class")
 		}
 		return c, nil
-	}
-	started := false
-	for {
-		if *pos >= len(s) {
-			return set, errors.New("unterminated character class")
-		}
-		if started && s[*pos] == ']' {
-			*pos++
-			break
-		}
-		a, err := read()
+	})
+}
+
+// parseClass reads a bracket expression after its negation marker, shared by
+// globs and Regex: a leading ']' is a member, a '-' before the closing ']' is
+// literal, and reversed ranges are swapped. item reads one member.
+func parseClass(negate bool, accept func(rune) bool, item func() (int, error)) ([256]bool, error) {
+	var set [256]bool
+	for started := false; !started || !accept(']'); started = true {
+		a, err := item()
 		if err != nil {
 			return set, err
 		}
-		started = true
-		if *pos < len(s) && s[*pos] == '-' {
-			*pos++
-			if *pos < len(s) && s[*pos] == ']' {
-				*pos++
-				set[a], set['-'] = true, true
-				break
-			}
-			b, err := read()
-			if err != nil {
-				return set, err
-			}
-			if b < a {
-				a, b = b, a
-			}
-			for c := a; c <= b; c++ {
-				set[c] = true
-			}
-		} else {
+		if !accept('-') {
 			set[a] = true
+			continue
+		}
+		if accept(']') {
+			set[a], set['-'] = true, true
+			break
+		}
+		b, err := item()
+		if err != nil {
+			return set, err
+		}
+		if b < a {
+			a, b = b, a
+		}
+		for c := a; c <= b; c++ {
+			set[c] = true
 		}
 	}
 	if negate {

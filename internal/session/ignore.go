@@ -63,7 +63,7 @@ func (in *textInput) ignore(ctx context.Context, s *Settings, key, relative stri
 		return err
 	}
 	patterns := append(s.ignoreSpecs(), rule)
-	matcher, err := pred.NewMatcher(patterns, s.IgnoreCase, s.Latin1)
+	matcher, err := pred.NewMatcher(patterns, s.Case)
 	if err != nil {
 		return err
 	}

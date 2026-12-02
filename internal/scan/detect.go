@@ -1,9 +1,9 @@
 package scan
 
 import (
+	"maps"
 	"path/filepath"
-	"sort"
-	"time"
+	"slices"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/state"
@@ -24,66 +24,23 @@ type Result struct {
 	Snap map[string]*Info
 }
 
-// PropsSync describes which Props fields take part in similarity
-// comparisons and get propagated (resolved preferences).
-type PropsSync struct {
-	Xattrs     bool
-	PermMask   uint32
-	Times      bool
-	Owner      bool
-	Group      bool
-	NumericIDs bool
-}
-
-func (ps PropsSync) StripIdentities(p core.Props) core.Props {
-	if !ps.Owner {
-		p.Uid, p.UidName = -1, ""
-	} else if ps.NumericIDs {
-		p.UidName = ""
-	}
-	if !ps.Group {
-		p.Gid, p.GidName = -1, ""
-	} else if ps.NumericIDs {
-		p.GidName = ""
-	}
-	return p
-}
-
-// similar mirrors Props.similar (props.ml:1374): compare only the parts
-// being synced. Time.similar (props.ml:498-508) is true for any pair when
-// times are not synced. Otherwise two Synced values match within the +/-1s
-// granularity tolerance, two NotSynced values always match, and a Synced
-// value never matches a NotSynced one.
-func (ps PropsSync) Similar(a, b core.Props) bool {
-	if ps.Xattrs && a.Xattrs != b.Xattrs {
-		return false
-	}
-	if (a.Perm^b.Perm)&ps.PermMask != 0 {
-		return false
-	}
-	if ps.Owner && !core.SameIdentity(a.Uid, a.UidName, b.Uid, b.UidName) {
-		return false
-	}
-	if ps.Group && !core.SameIdentity(a.Gid, a.GidName, b.Gid, b.GidName) {
-		return false
-	}
-	if ps.Times && (a.TimeSynced != b.TimeSynced ||
-		a.TimeSynced && !SameTime(a.Mtime, b.Mtime, true)) {
-		return false
-	}
-	return a.Size == b.Size
-}
-
-// Detect compares a snapshot against the archive, producing update
-// items for every changed path (update.ml buildUpdate, flat form).
-// arch maps path -> archive entry. Only paths under subpaths are
-// considered (they must equal the scan restriction).
-func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[string]error, arch map[string]*state.Entry, fastCheck bool, scanStart time.Time, opt *Options, ps PropsSync) *Result {
+// Detect compares a scan snapshot (snap, scanErrs from Tree) against the
+// archive, producing update items for every changed path (update.ml
+// buildUpdate, flat form). arch maps path -> archive entry. Only paths
+// under opt.Subpaths are considered.
+//
+// Detect rewrites snap in place, and Result.Snap is the same map: immutable
+// subtrees are replaced by their archived versions, files get the detected
+// Fp/Pseudo, and directories get Children. Callers verify later operations
+// against this approved snapshot.
+func Detect(root string, snap map[string]*Info, scanErrs map[string]error, arch map[string]*state.Entry, opt *Options) *Result {
 	r := &Result{
 		Updates: map[string]*core.UpdateItem{},
 		ArchFix: map[string]*state.Entry{},
 		Snap:    snap,
 	}
+	ps := opt.PS
+	subpaths := opt.Subpaths
 	if len(subpaths) == 0 {
 		subpaths = []string{""}
 	}
@@ -92,13 +49,13 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 		// ignored paths, are preserved untouched (update.ml:1947:
 		// ignored paths keep their archive entries).
 		for _, sp := range subpaths {
-			if core.UnderFold(p, sp, opt.IgnoreCase, opt.Latin1) {
+			if core.UnderFold(p, sp, opt.Case) {
 				if ignoredPath(opt, p) {
 					return false
 				}
 				// links=false skips symlinks without removing their
 				// archive rows (fileinfo.ml shouldIgnore).
-				if opt != nil && opt.LinksOff && isSymlinkNow(root, p) {
+				if opt.LinksOff && isSymlinkNow(root, p) {
 					return false
 				}
 				return true
@@ -109,20 +66,20 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 	// Case-only renames retain identity under ignorecase. Migrate the
 	// replica's archive spelling without losing its common content version.
 	archiveCollisions := map[string]bool{}
-	if opt.IgnoreCase {
+	if opt.Case != core.CaseSensitive {
 		snapNames, counts := map[string]string{}, map[string]int{}
 		for p := range snap {
-			k := core.FoldCase(p, opt.Latin1)
+			k := opt.Case.Fold(p)
 			snapNames[k] = p
 			counts[k]++
 		}
 		archCounts := map[string]int{}
 		for p := range arch {
-			archCounts[core.FoldCase(p, opt.Latin1)]++
+			archCounts[opt.Case.Fold(p)]++
 		}
 		copyArch := make(map[string]*state.Entry, len(arch))
 		for old, e := range arch {
-			key := core.FoldCase(old, opt.Latin1)
+			key := opt.Case.Fold(old)
 			p, found := snapNames[key]
 			if archCounts[key] > 1 {
 				archiveCollisions[key] = true
@@ -151,7 +108,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 			}
 			parentScanned := false
 			for _, sp := range subpaths {
-				if core.UnderFold(core.Parent(p), sp, opt.IgnoreCase, opt.Latin1) {
+				if core.UnderFold(core.Parent(p), sp, opt.Case) {
 					parentScanned = true
 					break
 				}
@@ -162,7 +119,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 			if snap[p] == nil && scanErrs[p] == nil {
 				continue
 			}
-			if opt.IgnoreCase && !opt.Latin1 && !core.ValidUnicodeFilename(p) {
+			if opt.Case.BadEncoding(p) {
 				continue
 			}
 			immutableRoots[p] = true
@@ -215,7 +172,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 						inf.Desc.Xattrs = entry.Desc.Xattrs
 					}
 					if ps.Times && entry.Typ == core.File {
-						if !SameTime(current.Desc.Mtime, entry.Desc.Mtime, current.Desc.TimeSynced && entry.Desc.TimeSynced) {
+						if !core.SameTime(current.Desc.Mtime, entry.Desc.Mtime, current.Desc.TimeSynced && entry.Desc.TimeSynced) {
 							inf.Desc.Mtime = entry.Desc.Mtime
 						}
 						inf.Desc.TimeSynced = entry.Desc.TimeSynced
@@ -258,13 +215,8 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 	for p := range scanErrs {
 		paths[p] = true
 	}
-	sorted := make([]string, 0, len(paths))
-	for p := range paths {
-		sorted = append(sorted, p)
-	}
-	sort.Slice(sorted, func(i, j int) bool {
-		return core.Compare(sorted[i], sorted[j], opt.IgnoreCase, opt.Latin1) < 0
-	})
+	sorted := slices.Collect(maps.Keys(paths))
+	core.SortPaths(sorted, opt.Case)
 
 	for _, p := range sorted {
 		if p == "" && !opt.TrackRoot && scanErrs[p] == nil {
@@ -273,7 +225,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 			// its archive entry is still maintained.
 			continue
 		}
-		if archiveCollisions[core.FoldCase(p, opt.Latin1)] {
+		if archiveCollisions[opt.Case.Fold(p)] {
 			r.Updates[p] = &core.UpdateItem{Kind: core.UIError, Err: "case-insensitive archive path collision"}
 			continue
 		}
@@ -310,7 +262,7 @@ func Detect(root string, subpaths []string, snap map[string]*Info, scanErrs map[
 			r.Updates[p] = &core.UpdateItem{Kind: core.Updated, New: uc, Prev: core.PrevNew}
 		default:
 			// present in both
-			ui, fix := detectChange(root, p, inf, archE, fastCheck, scanStart, opt, ps)
+			ui, fix := detectChange(root, p, inf, archE, opt)
 			if ui != nil {
 				r.Updates[p] = ui
 			}
@@ -399,14 +351,13 @@ func newContent(root, rel string, inf *Info, opt *Options) (core.Content, error)
 		c.Stamp, c.StampVal = StampFor(inf, opt)
 	case core.Dir:
 		c.PermChg = core.PropsUpdated
-		c.Empty = false // caller may override
 	}
 	return c, nil
 }
 
 // detectChange handles paths present in both snapshot and archive
 // (update.ml checkContentsChange + dir/symlink cases).
-func detectChange(root, p string, inf *Info, archE *state.Entry, fastCheck bool, scanStart time.Time, opt *Options, ps PropsSync) (*core.UpdateItem, *state.Entry) {
+func detectChange(root, p string, inf *Info, archE *state.Entry, opt *Options) (*core.UpdateItem, *state.Entry) {
 	// Type change (file<->dir etc.): full update.
 	if inf.Typ != archE.Typ {
 		uc, err := newContent(root, p, inf, opt)
@@ -421,9 +372,9 @@ func detectChange(root, p string, inf *Info, archE *state.Entry, fastCheck bool,
 	}
 	switch inf.Typ {
 	case core.File:
-		return detectFile(root, p, inf, archE, fastCheck, scanStart, opt, ps)
+		return detectFile(root, p, inf, archE, opt)
 	case core.Dir:
-		same := ps.SimilarDir(inf.Desc, archE.Desc)
+		same := opt.PS.SimilarDir(inf.Desc, archE.Desc)
 		pc := core.PropsSame
 		if !same {
 			pc = core.PropsUpdated
@@ -459,11 +410,11 @@ func detectChange(root, p string, inf *Info, archE *state.Entry, fastCheck bool,
 }
 
 // detectFile implements checkContentsChange for regular files.
-func detectFile(root, p string, inf *Info, archE *state.Entry, fastCheck bool, scanStart time.Time, opt *Options, ps PropsSync) (*core.UpdateItem, *state.Entry) {
-	clearly := DataClearlyUnchanged(fastCheck, scanStart, inf, archE.Desc, archE.StampKind, archE.StampVal)
+func detectFile(root, p string, inf *Info, archE *state.Entry, opt *Options) (*core.UpdateItem, *state.Entry) {
+	clearly := dataClearlyUnchanged(opt, inf, archE)
 	if clearly {
 		// No fingerprint check needed; only props may differ.
-		if ps.Similar(inf.Desc, archE.Desc) {
+		if opt.PS.Similar(inf.Desc, archE.Desc) {
 			// Unchanged: refresh archive time if it drifted.
 			if inf.Desc.Mtime != archE.Desc.Mtime || inf.Desc.Ctime != archE.Desc.Ctime {
 				fix := *archE
@@ -492,7 +443,7 @@ func detectFile(root, p string, inf *Info, archE *state.Entry, fastCheck bool, s
 		fix.Desc.Mtime = inf.Desc.Mtime
 		fix.Desc.Ctime = inf.Desc.Ctime
 		fix.StampKind, fix.StampVal = newStamp, newStampVal
-		if ps.Similar(inf.Desc, archE.Desc) {
+		if opt.PS.Similar(inf.Desc, archE.Desc) {
 			return nil, &fix
 		}
 		return &core.UpdateItem{
@@ -507,6 +458,3 @@ func detectFile(root, p string, inf *Info, archE *state.Entry, fastCheck bool, s
 		Prev: core.PrevFile, PrevDesc: archE.Desc, PrevFp: archE.Fp, PrevStamp: archE.StampKind, PrevStampVal: archE.StampVal,
 	}, nil
 }
-
-// SimilarDir compares directory properties; modification times are file-only.
-func (ps PropsSync) SimilarDir(a, b core.Props) bool { ps.Times = false; return ps.Similar(a, b) }

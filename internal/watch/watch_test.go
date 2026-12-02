@@ -57,6 +57,46 @@ func TestFSNotifyRecursive(t *testing.T) {
 	}
 }
 
+// A directory moved into the root whose subtree cannot be watched must force
+// a rescan; otherwise changes inside it go unnoticed.
+func TestFSNotifyUnwatchableSubtreeIsStale(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can watch unreadable directories")
+	}
+	root := t.TempDir()
+	b, err := New("fsnotify", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	outside := filepath.Join(t.TempDir(), "d")
+	locked := filepath.Join(outside, "locked")
+	if err := os.MkdirAll(locked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "d", "locked"), 0o755) })
+	if err := os.Rename(outside, filepath.Join(root, "d")); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.After(8 * time.Second)
+	for {
+		select {
+		case e := <-b.Events():
+			if e.Stale {
+				if e.Err == nil {
+					t.Fatal("stale event lost the watch error")
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("unwatched subtree did not force a rescan")
+		}
+	}
+}
+
 func TestFSNotifyTmpFiltered(t *testing.T) {
 	root := t.TempDir()
 	b, err := New("fsnotify", root)

@@ -12,17 +12,17 @@ func TestPinnedUnicodeNormalization(t *testing.T) {
 		{"\U00010400", "\U00010400"},
 		{"\xffA", "\xffa"},
 	} {
-		if got := FoldCase(tc.input, false); got != tc.want {
+		if got := CaseUnicodeInsensitive.Fold(tc.input); got != tc.want {
 			t.Errorf("fold %q = %q, want %q", tc.input, got, tc.want)
 		}
-		if got := FoldCase(tc.want, false); got != tc.want {
+		if got := CaseUnicodeInsensitive.Fold(tc.want); got != tc.want {
 			t.Errorf("fold is not idempotent: %q => %q", tc.want, got)
 		}
 	}
-	if FoldCase("Ä", true) == FoldCase("ä", true) {
+	if CaseInsensitive.Fold("Ä") == CaseInsensitive.Fold("ä") {
 		t.Fatal("Latin-1 byte mode decoded UTF-8")
 	}
-	if FoldCase("\xc0.TXT", true) != "\xe0.txt" {
+	if CaseInsensitive.Fold("\xc0.TXT") != "\xe0.txt" {
 		t.Fatal("Latin-1 upper/lower bytes did not fold")
 	}
 }
@@ -34,12 +34,12 @@ func TestPinnedFilenameComposition(t *testing.T) {
 		{"\u0301e\u0301", "\u0301e\u0301"},
 		{"\xffe\u0301", "\xffe\u0301"},
 	} {
-		if got := ComposeFilename(tc.input); got != tc.want {
+		if got := composeFilename(tc.input); got != tc.want {
 			t.Errorf("compose %q = %q, want %q", tc.input, got, tc.want)
 		}
 	}
 	for _, s := range []string{"\xff", "\xed\xa0\x80", "\xef\xbf\xbe", "\xf8\x90\x80\x80"} {
-		if ValidUnicodeFilename(s) {
+		if validUnicodeFilename(s) {
 			t.Errorf("invalid filename accepted: %q", s)
 		}
 	}

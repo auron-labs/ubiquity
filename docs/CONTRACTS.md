@@ -1257,3 +1257,5 @@ it does not prove every behavior of every option combination.
 **R30** — C-REC-17/18/19: valid raw root spellings, including symlink aliases, identify the same replica for direction validation and global/partial cancellation as their canonical paths.
 
 **R31** — C-DET-1/C-PROP-4: if older builds created independent archives for both root orders, preserve both and fail before modifying replicas instead of silently selecting a potentially stale history.
+
+**R32** — Plan section 6: when fsnotify cannot watch part of a newly created directory tree, the backend emits Stale with the cause, which the daemon logs before a full rescan.
