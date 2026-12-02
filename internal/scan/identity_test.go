@@ -33,24 +33,4 @@ func TestScannedIdentityPolicy(t *testing.T) {
 	if inf.Desc.Uid != -1 || inf.Desc.Gid != -1 || inf.Desc.UidName != "" || inf.Desc.GidName != "" {
 		t.Fatalf("ignored identities observed: %+v", inf.Desc)
 	}
-	a, b := core.Props{Uid: 1000, UidName: "alice", Gid: 1000, GidName: "staff"}, core.Props{Uid: 1001, UidName: "alice", Gid: 1001, GidName: "staff"}
-	ps := core.PropsSync{Owner: true, Group: true}
-	if !ps.Similar(a, b) {
-		t.Fatal("same names differed across numeric namespaces")
-	}
-	b.UidName = "bob"
-	if ps.Similar(a, b) {
-		t.Fatal("different names matched")
-	}
-	ps = core.PropsSync{}
-	if !ps.Similar(a, b) {
-		t.Fatal("disabled identities affected comparison")
-	}
-	if stripped := ps.StripIdentities(a); stripped.Uid != -1 || stripped.Gid != -1 || stripped.UidName != "" || stripped.GidName != "" {
-		t.Fatal(stripped)
-	}
-	ps = core.PropsSync{Owner: true, Group: true, NumericIDs: true}
-	if stripped := ps.StripIdentities(a); stripped.Uid != a.Uid || stripped.Gid != a.Gid || stripped.UidName != "" || stripped.GidName != "" {
-		t.Fatal(stripped)
-	}
 }

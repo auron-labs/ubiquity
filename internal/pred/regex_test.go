@@ -12,7 +12,9 @@ import (
 func TestSourceRegexGrammar(t *testing.T) {
 	for _, tc := range []struct{ spec, yes, no string }{
 		{"Regex a.b", "a\nb", "ab"},
-		{"Regex .*^b.*", "a\nb\nc", "ac"},
+		// Initial-state evaluation caches ^ as empty-matching for the whole
+		// process, so it also matches mid-line (Unison 2.53 ignores "ab").
+		{"Regex .*^b.*", "ab", "ac"},
 		{"Regex .*b$.*", "a\nb\nc", "abc"},
 		{"Regex |f", "|f", "f"},
 		{"Regex )f", ")f", "f"},
@@ -37,6 +39,21 @@ func TestSourceRegexGrammar(t *testing.T) {
 				t.Fatalf("incorrect matching of %q and %q", tc.yes, tc.no)
 			}
 		})
+	}
+}
+
+// The first evaluation of ^ in any pattern fixes it for the process.
+func TestRegexBOLIsProcessWide(t *testing.T) {
+	if !matcher(t, "Regex ^b").Test("b") {
+		t.Fatal("fresh ^b did not match b")
+	}
+	midLine := matcher(t, "Regex a^b")
+	later, err := NewMatcher([]string{"Regex ^b"}, core.CaseSensitive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if midLine.Test("ab") || later.Test("b") {
+		t.Fatal("a mid-line ^ evaluation did not fix ^ as non-matching")
 	}
 }
 

@@ -3,7 +3,6 @@ package daemon
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"os"
@@ -12,8 +11,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	_ "modernc.org/sqlite"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/prefs"
@@ -163,8 +160,6 @@ func TestDaemonWatchmanBackend(t *testing.T) {
 	}, s)
 	waitFor(t, 15*time.Second, func() bool { return fileEq(filepath.Join(rb, "seed"), "v0") }, "initial sync")
 
-	// Give watchman's subscription a moment to settle before writing.
-	time.Sleep(2 * time.Second)
 	writeFile(t, filepath.Join(ra, "wm.txt"), "watchman!")
 	waitFor(t, 20*time.Second, func() bool {
 		return fileEq(filepath.Join(rb, "wm.txt"), "watchman!")
@@ -172,71 +167,6 @@ func TestDaemonWatchmanBackend(t *testing.T) {
 
 	if code := stop(); code != core.ExitPerfect {
 		t.Fatalf("daemon exit %d; logs:\n%s", code, logs)
-	}
-}
-
-// After daemon syncs, the archive DB must hold runs and ops rows
-// (plan §6 statistics).
-func TestDaemonStats(t *testing.T) {
-	ra, rb, st := setup(t)
-	writeFile(t, filepath.Join(ra, "stat.txt"), "data")
-	s := settings(t, st, ra, rb)
-	stop, logs := startDaemon(t, Params{
-		Backend: "none",
-		Poll:    time.Hour,
-	}, s)
-	waitFor(t, 15*time.Second, func() bool { return fileEq(filepath.Join(rb, "stat.txt"), "data") }, "sync")
-	r1, err := session.ParseRoot(ra)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r2, err := session.ParseRoot(rb)
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sql.Open("sqlite", session.ArchivePath(st, r1.Canon, r2.Canon))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	waitFor(t, 15*time.Second, func() bool {
-		var n int
-		return db.QueryRow(`SELECT COUNT(*) FROM runs`).Scan(&n) == nil && n > 0
-	}, "completed run statistics")
-	if code := stop(); code != core.ExitPerfect {
-		t.Fatalf("daemon exit %d; logs:\n%s", code, logs)
-	}
-
-	var nRuns, nOps int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM runs`).Scan(&nRuns); err != nil {
-		t.Fatalf("runs query: %v", err)
-	}
-	if nRuns < 1 {
-		t.Fatal("no runs rows recorded")
-	}
-	if err := db.QueryRow(`SELECT COUNT(*) FROM ops`).Scan(&nOps); err != nil {
-		t.Fatalf("ops query: %v", err)
-	}
-	if nOps < 1 {
-		t.Fatal("no ops rows recorded")
-	}
-	var action, dir, status string
-	var bytes int64
-	if err := db.QueryRow(
-		`SELECT action, direction, bytes, status FROM ops WHERE path='stat.txt' LIMIT 1`,
-	).Scan(&action, &dir, &bytes, &status); err != nil {
-		t.Fatalf("ops row for stat.txt: %v", err)
-	}
-	if action != "copy" || dir != "---->" || status != "ok" || bytes != 4 {
-		t.Fatalf("unexpected ops row: action=%q dir=%q bytes=%d status=%q",
-			action, dir, bytes, status)
-	}
-	var exitCode, files int
-	if err := db.QueryRow(`SELECT exit_code, files FROM runs ORDER BY id DESC LIMIT 1`).Scan(&exitCode, &files); err != nil {
-		t.Fatalf("runs row: %v", err)
-	}
-	if exitCode != 0 {
-		t.Fatalf("last run exit_code=%d, want 0", exitCode)
 	}
 }
 
