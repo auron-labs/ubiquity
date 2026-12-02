@@ -93,7 +93,7 @@ func readPreferenceFile(stateDir, path string, optional bool, active map[string]
 	defer delete(active, identity)
 	lines := strings.Split(strings.TrimPrefix(string(data), utf8BOM), "\n")
 	var reversed []filePreference
-	// prefs.ml parses the reversed lines before applying their assignments.
+	// Parse from the last line, as prefs.ml does, so the last malformed line is the one reported.
 	for i, line := range slices.Backward(lines) {
 		line := strings.TrimSuffix(line, "\r")
 		trimmed := strings.Trim(line, " \t\r\n")
