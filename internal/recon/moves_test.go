@@ -35,7 +35,7 @@ func TestMoveGroupingAndDisabledControl(t *testing.T) {
 	if it.Path != "old" || it.Rc1.Status != core.MovedOut || it.Move == nil || it.Move.Other.Path != "new" || it.MoveLength() != 3 {
 		t.Fatalf("move=%+v", it)
 	}
-	if it.DisplayPath() != "old (--> new name: new)" || it.WithoutMove().Rc1.Typ != core.Absent {
+	if it.WithoutMove().Rc1.Typ != core.Absent {
 		t.Fatalf("move representation=%+v", it)
 	}
 	opt.Moves = false

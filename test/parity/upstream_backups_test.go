@@ -6,7 +6,7 @@ package parity
 import (
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/testcases"
+	"github.com/aaronflorey/unison-rs/internal/selftest"
 )
 
 func TestBackupXattrParity(t *testing.T) {
@@ -23,5 +23,5 @@ func TestBackupXattrParity(t *testing.T) {
 }
 
 func upstreamBackupScenarios(remote bool) []Scenario {
-	return testcases.Backups(remote)
+	return selftest.Backups(remote)
 }

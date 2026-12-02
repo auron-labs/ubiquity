@@ -1,7 +1,6 @@
 package session
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -12,10 +11,10 @@ import (
 	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/pred"
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/shell"
+	"github.com/aaronflorey/unison-rs/internal/terminal"
 	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
@@ -153,9 +152,8 @@ func TestMergeRejectsConcurrentEditsAndCancellation(t *testing.T) {
 			runSync(t, a, b, st, nil)
 			writeFile(t, filepath.Join(a, "f"), "left changed")
 			writeFile(t, filepath.Join(b, "f"), "right changed differently")
-			s, ta, tb, sa, sb, arch, items := preparePropagation(t, a, b, st)
-			defer arch.Close()
 			command := "printf merged > NEW"
+			extra := map[string]string{}
 			wantRight := "right changed differently"
 			ctx := context.Background()
 			switch mode {
@@ -163,17 +161,20 @@ func TestMergeRejectsConcurrentEditsAndCancellation(t *testing.T) {
 				wantRight = "concurrent edit"
 				command += "; printf 'concurrent edit' > " + shell.Quote(filepath.Join(b, "f"))
 			case "reject":
-				s.confirmMerge = func() (bool, error) { return false, nil }
+				extra["batch"], extra["confirmmerge"] = "false", "true"
 			default:
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithTimeout(ctx, 100*time.Millisecond)
 				defer cancel()
 				command = "sleep 30; " + command
 			}
-			s.Merge, _ = pred.NewMatcher([]string{"Name f -> " + command}, core.CaseSensitive)
+			extra["merge"] = "Name f -> " + command
+			run, items := prepareRun(t, a, b, st, extra)
+			run.ui = terminal.NewInput(strings.NewReader("n\n"))
+			run.ui.Open(ctx, io.Discard, false)
 			it := items[0]
 			it.Direction = core.MergeDir
-			res := propagateItem(ctx, s, ta, tb, it, sa, sb, arch)
+			res := run.propagateItem(ctx, it)
 			if res.Err == nil || res.OK {
 				t.Fatalf("unsafe merge succeeded: %+v", res)
 			}
@@ -184,7 +185,7 @@ func TestMergeRejectsConcurrentEditsAndCancellation(t *testing.T) {
 				t.Errorf("right original lost: %q", got)
 			}
 			for side := 1; side <= 2; side++ {
-				entries, err := arch.Load(side)
+				entries, err := run.arch.Load(side)
 				if err != nil || entries["f"].Desc.Size != 4 {
 					t.Fatalf("failed merge changed archive: %v, %v", entries, err)
 				}
@@ -209,14 +210,11 @@ func TestMergeArchivesOnlySuccessfulReplacement(t *testing.T) {
 	runSync(t, a, b, st, nil)
 	writeFile(t, filepath.Join(a, "f"), "left changed")
 	writeFile(t, filepath.Join(b, "f"), "right changed differently")
-	s, ta, tb, sa, sb, arch, items := preparePropagation(t, a, b, st)
-	defer arch.Close()
-	s.Merge, _ = pred.NewMatcher([]string{"Name f -> printf merged > NEW"}, core.CaseSensitive)
-	s.Backup, _ = pred.NewMatcher([]string{"Name f"}, core.CaseSensitive)
-	s.mergeOutput = &bytes.Buffer{}
+	run, items := prepareRun(t, a, b, st, map[string]string{"merge": "Name f -> printf merged > NEW", "backup": "Name f"})
+	run.targets[1] = &mergeFailBackup{run.targets[1].(*replica.Local)}
 	it := items[0]
 	it.Direction = core.MergeDir
-	res := propagateItem(context.Background(), s, ta, &mergeFailBackup{tb}, it, sa, sb, arch)
+	res := run.propagateItem(context.Background(), it)
 	if res.OK || res.Err == nil {
 		t.Fatalf("second backup failure ignored: %+v", res)
 	}
@@ -226,8 +224,8 @@ func TestMergeArchivesOnlySuccessfulReplacement(t *testing.T) {
 	if got := readFile(t, filepath.Join(b, "f")); got != "right changed differently" {
 		t.Fatalf("second original lost: %q", got)
 	}
-	first, _ := arch.Load(1)
-	second, _ := arch.Load(2)
+	first, _ := run.arch.Load(1)
+	second, _ := run.arch.Load(2)
 	if first["f"].Desc.Size != 6 || second["f"].Desc.Size != 4 {
 		t.Fatalf("archives not tied to successful operations: %+v %+v", first["f"], second["f"])
 	}

@@ -10,11 +10,11 @@ import (
 
 func TestSilentReportPreservesConflictsAndProblems(t *testing.T) {
 	var out bytes.Buffer
-	report(&out, &Settings{Silent: true}, []core.ReconItem{
+	report(&out, []core.ReconItem{
 		{Path: "copied", Direction: core.Replica1ToReplica2},
 		{Path: "conflicted", Direction: core.Conflict},
 		{Path: "unreadable", Problem: "permission denied"},
-	})
+	}, true, false)
 	for _, want := range []string{"<-?->", "conflicted", "unreadable", "permission denied"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in %q", want, out.String())

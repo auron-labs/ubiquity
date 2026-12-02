@@ -9,7 +9,7 @@ import (
 func TestArchiveSymlinkUsesSameWAL(t *testing.T) {
 	dir := t.TempDir()
 	realPath, alias := filepath.Join(dir, "original.db"), filepath.Join(dir, "identity.db")
-	a, err := Open(realPath)
+	a, err := Open(realPath, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -17,21 +17,21 @@ func TestArchiveSymlinkUsesSameWAL(t *testing.T) {
 	if err := os.Symlink(filepath.Base(realPath), alias); err != nil {
 		t.Fatal(err)
 	}
-	b, err := Open(alias)
+	b, err := Open(alias, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer b.Close()
-	if err := a.SetMeta("symlink-test", "first"); err != nil {
+	if err := writeMeta(a, "symlink-test", "first"); err != nil {
 		t.Fatal(err)
 	}
-	if value, err := b.Meta("symlink-test"); err != nil || value != "first" {
+	if value, err := b.meta("symlink-test"); err != nil || value != "first" {
 		t.Fatalf("alias read=%q %v", value, err)
 	}
-	if err := b.SetMeta("symlink-test", "second"); err != nil {
+	if err := writeMeta(b, "symlink-test", "second"); err != nil {
 		t.Fatal(err)
 	}
-	if value, err := a.Meta("symlink-test"); err != nil || value != "second" {
+	if value, err := a.meta("symlink-test"); err != nil || value != "second" {
 		t.Fatalf("original read=%q %v", value, err)
 	}
 	if _, err := os.Stat(realPath + "-wal"); err != nil {

@@ -23,7 +23,8 @@ func (stack *selectionStack) command(key string, out io.Writer) bool {
 		predicate = func(it core.ReconItem) bool { return it.Problem == "" && it.Direction == direction }
 	case "P", "=":
 		predicate = func(it core.ReconItem) bool {
-			return it.Problem == "" && (it.Rc1.Status == core.PropsChanged && (it.Rc2.Status == core.PropsChanged || it.Rc2.Status == core.Unchanged) || it.Rc1.Status == core.Unchanged && it.Rc2.Status == core.PropsChanged)
+			return it.Problem == "" && it.Rc1.ContentUnchanged() && it.Rc2.ContentUnchanged() &&
+				(it.Rc1.Status == core.PropsChanged || it.Rc2.Status == core.PropsChanged)
 		}
 	case "U", "$":
 		if len(*stack) == 0 {

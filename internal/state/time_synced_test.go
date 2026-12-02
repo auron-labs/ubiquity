@@ -31,7 +31,7 @@ func TestArchiveTimeSyncedUpgrade(t *testing.T) {
 	}
 	db.Close()
 
-	a, err := Open(path)
+	a, err := Open(path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestArchiveTimeSyncedUpgrade(t *testing.T) {
 	if e := rows["old"]; e == nil || e.Desc != want {
 		t.Fatalf("upgraded entry = %+v, want %+v", e, want)
 	}
-	if v, err := a.Meta("schema_version"); err != nil || v != schemaVersion {
+	if v, err := a.meta("schema_version"); err != nil || v != schemaVersion {
 		t.Fatalf("schema_version = %q, %v", v, err)
 	}
 	synced := &Entry{Replica: 1, Path: "synced", Typ: core.File, Desc: core.Props{Mtime: 9, TimeSynced: true}}
@@ -52,7 +52,7 @@ func TestArchiveTimeSyncedUpgrade(t *testing.T) {
 	}
 	a.Close()
 
-	a, err = Open(path)
+	a, err = Open(path, false)
 	if err != nil {
 		t.Fatal(err)
 	}

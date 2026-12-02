@@ -81,12 +81,12 @@ func TestFailedDirectoryReplacementPreservesOldDestination(t *testing.T) {
 	}
 	os.Remove(filepath.Join(a, "item"))
 	writeFile(t, filepath.Join(a, "item/child"), "new child")
-	s, at, bt, sa, sb, arch, items := preparePropagation(t, a, b, st)
-	defer arch.Close()
+	run, items := prepareRun(t, a, b, st, nil)
 	if len(items) != 1 {
 		t.Fatal(items)
 	}
-	result := propagateItem(context.Background(), s, &failStagedCopy{at}, bt, items[0], sa, sb, arch)
+	run.targets[0] = &failStagedCopy{run.targets[0].(*replica.Local)}
+	result := run.propagateItem(context.Background(), items[0])
 	if result.Err == nil {
 		t.Fatal("injected failure succeeded")
 	}

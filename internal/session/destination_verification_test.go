@@ -26,8 +26,7 @@ func TestDestinationChangesAfterScanArePreserved(t *testing.T) {
 			} else {
 				os.RemoveAll(filepath.Join(a, "d"))
 			}
-			s, at, bt, sa, sb, arch, items := preparePropagation(t, a, b, st)
-			defer arch.Close()
+			run, items := prepareRun(t, a, b, st, nil)
 			info, err := os.Stat(filepath.Join(b, name))
 			if err != nil {
 				t.Fatal(err)
@@ -39,7 +38,7 @@ func TestDestinationChangesAfterScanArePreserved(t *testing.T) {
 			if len(items) != 1 {
 				t.Fatalf("items: %+v", items)
 			}
-			result := propagateItem(context.Background(), s, at, bt, items[0], sa, sb, arch)
+			result := run.propagateItem(context.Background(), items[0])
 			if result.Err == nil {
 				t.Fatal("concurrent destination edit was accepted")
 			}
