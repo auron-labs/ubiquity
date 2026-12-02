@@ -187,6 +187,39 @@ const (
 	ActSetProps                   // only metadata differs: set props on destination
 )
 
+// ContentUnchanged reports a side whose contents are unchanged; its
+// properties may have changed.
+func (rc ReplicaContent) ContentUnchanged() bool {
+	return rc.Status == Unchanged || rc.Status == PropsChanged
+}
+
+// Propagates reports whether the direction copies one replica onto the other.
+func (r ReconItem) Propagates() bool {
+	return r.Direction == Replica1ToReplica2 || r.Direction == Replica2ToReplica1
+}
+
+// Sides returns the source and destination replicas (1 or 2) of the
+// direction; Conflict and MergeDir orient like Replica1ToReplica2.
+func (r ReconItem) Sides() (src, dst int) {
+	if r.Direction == Replica2ToReplica1 {
+		return 2, 1
+	}
+	return 1, 2
+}
+
+// Action classifies propagation along the direction (common.ml riAction).
+func (r ReconItem) Action() ActionKind {
+	s, d := r.Sides()
+	src, dst := r.Content(s), r.Content(d)
+	switch {
+	case src.Status == Deleted || src.Typ == Absent:
+		return ActDelete
+	case src.ContentUnchanged() && dst.ContentUnchanged():
+		return ActSetProps
+	}
+	return ActCopy
+}
+
 // Exit codes (uicommon.ml: perfectExit/skippyExit/failedExit/fatalExit).
 const (
 	ExitPerfect = 0

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,7 +63,7 @@ func TestNativeMoveFailureBoundaries(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.Prop.Rsync = false
-			arch, err := state.Open(ArchivePath(st, a, b))
+			arch, err := state.Open(archivePath(t, st, a, b), false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -93,7 +94,8 @@ func TestNativeMoveFailureBoundaries(t *testing.T) {
 			case "created-new-path":
 				writeFile(t, filepath.Join(b, "new"), "concurrent creation")
 			}
-			result := propagateItem(context.Background(), s, left, wrapped, it, map[string]*scan.Info{"new": from}, map[string]*scan.Info{"old": old}, arch)
+			run := &syncRun{Settings: s, targets: [2]replica.Target{left, wrapped}, arch: arch, snaps: [2]map[string]*scan.Info{{"new": from}, {"old": old}}, out: io.Discard}
+			result := run.propagateItem(context.Background(), it)
 			entries, err := arch.Load(2)
 			if err != nil {
 				t.Fatal(err)

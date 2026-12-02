@@ -153,7 +153,7 @@ temporarily restoring terminal settings for it. Diff does not weaken
 propagation's concurrent-change checks (`files.ml:956-1039`,
 `external.ml:127-150`, `uitext.ml:435-449`).
 
-Target: `internal/session/{textinput,textui,diff}.go`. Core direction/proceed
+Target: `internal/session/{textui,diff}.go`, `internal/terminal`. Core direction/proceed
 commands, colors, diff and terminal restoration have executable checks.
 `TestDecisionLineReplicaColumns` checks the row layout; `TestNewFileDisplay`
 compares creation on either side locally and over SSH.
@@ -225,7 +225,7 @@ canonical/echo settings on continue; immediate input resumes when paging
 finishes. Repeated stops and the transition from profile selection to
 synchronization preserve this behavior (`uitext.ml:56-91, 435-449`).
 Line-input mode leaves normal terminal job control in place. Target:
-`internal/session/textinput.go`. Linux uses the kernel signal action while
+`internal/terminal/input.go`. Linux uses the kernel signal action while
 stopping because Go's installed `SIGTSTP` handler ignores it after
 `signal.Reset`; restore the Go handler before accepting the next suspension.
 
@@ -440,7 +440,7 @@ resolved central backup directories. The native command checks both hosts'
 backup directories; Source checks the client's directory (`test.ml:270-285`).
 Guard failures exit 3 without starting the fixtures. The native suite reuses the
 adapted propagation, backup, link, unsafe-fastcheck and move cases in
-`internal/testcases`, adding RPC cases for SSH. It asserts independent contents,
+`internal/selftest`, adding RPC cases for SSH. It asserts independent contents,
 backup versions, tree properties, operation counts and preserved move identities;
 failures exit 3 and success prints `Success :-)` and exits 0. Its case list and
 progress text are native, not the OCaml suite's exact output. Fixture writes
@@ -449,7 +449,7 @@ and automatically generated test directories are cleaned on exit; supplied test 
 and backup directories retain the suite's resulting contents.
 Protocol 0.10.0 adds host backup-directory resolution and bounded in-place test
 fixture streams. Ordinary propagation retains staged, verified replacements.
-Targets: `session/selftest.go`, profile loading and CLI startup. Executable
+Targets: `internal/selftest`, profile loading and CLI startup. Executable
 checks: `TestNativeSelftest`, `TestSelftestStartup`; native regressions check
 refusal, incorrect-result detection, inode retention and malformed-frame recovery.
 

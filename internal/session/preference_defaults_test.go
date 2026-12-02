@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
@@ -57,5 +58,21 @@ func TestTimeDirectionValidationMatchesReference(t *testing.T) {
 		if _, err := Load(context.Background(), st, []string{a, b}, prefs.CliOverrides{pref: {value}}); err == nil {
 			t.Errorf("%s incorrectly accepted true as a boolean", pref)
 		}
+	}
+}
+
+func TestMalformedPatternPreferencesFailLoad(t *testing.T) {
+	a, b, st := setup(t)
+	for _, pref := range []string{
+		"ignore", "ignorenot", "follow", "atomic", "merge", "immutable", "immutablenot",
+		"backup", "backupnot", "backupcurr", "backupcurrnot", "sortfirst", "sortlast",
+		"forcepartial", "preferpartial", "nodeletionpartial", "noupdatepartial", "nocreationpartial",
+	} {
+		t.Run(pref, func(t *testing.T) {
+			_, err := Load(context.Background(), st, []string{a, b}, prefs.CliOverrides{pref: {"Regex [ -> x"}})
+			if err == nil || !strings.Contains(err.Error(), "malformed regular expression") {
+				t.Fatalf("%s: error %v", pref, err)
+			}
+		})
 	}
 }

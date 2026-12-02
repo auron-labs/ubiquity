@@ -58,25 +58,9 @@ func TestLegacyArchiveUpgradeKeepsOpenDatabase(t *testing.T) {
 	if code, out := runSync(t, a, b, st, nil); code != 0 {
 		t.Fatal(code, out)
 	}
-	current := ArchivePath(st, a, b)
-	archive, err := state.Open(current)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := archive.SetMeta("root1", a); err != nil {
-		t.Fatal(err)
-	}
-	if err := archive.SetMeta("root2", b); err != nil {
-		t.Fatal(err)
-	}
-	if err := archive.Close(); err != nil {
-		t.Fatal(err)
-	}
-	legacy := orderedArchivePath(st, a, b)
-	if err := os.Rename(current, legacy); err != nil {
-		t.Fatal(err)
-	}
-	observer, err := state.Open(legacy)
+	current, legacy := archivePath(t, st, a, b), orderedArchivePath(st, a, b)
+	restoreLegacyArchive(t, current, legacy, a, b)
+	observer, err := state.Open(legacy, false)
 	if err != nil {
 		t.Fatal(err)
 	}

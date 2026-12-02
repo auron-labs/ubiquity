@@ -1,4 +1,4 @@
-package testcases
+package selftest
 
 type FileOp struct {
 	Op    string `json:"Op"` // write | mkdir | symlink | rm | chmod | append | touch | rename

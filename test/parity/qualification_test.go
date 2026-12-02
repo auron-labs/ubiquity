@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/testcases"
+	"github.com/aaronflorey/unison-rs/internal/selftest"
 )
 
 // Release-only: the normal corpus does not pretend a crash was injected.
@@ -77,7 +77,7 @@ func TestQualificationCrashRecovery(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("recovery exit=%d\n%s", code, output)
 			}
-			checkSyncInvariants(t, &testcases.Invariants{}, before, a, b, state, code, rerun)
+			checkSyncInvariants(t, &selftest.Invariants{}, before, a, b, state, code, rerun)
 		})
 	}
 }

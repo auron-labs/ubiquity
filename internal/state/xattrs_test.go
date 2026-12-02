@@ -31,7 +31,7 @@ func TestArchiveXattrUpgradePreservesEntries(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	a, err := Open(path)
+	a, err := Open(path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestArchiveXattrUpgradePreservesEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Close()
-	a, err = Open(path)
+	a, err = Open(path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestArchiveXattrUpgradePreservesEntries(t *testing.T) {
 	if err != nil || rows["f"].Desc.Xattrs != e.Desc.Xattrs {
 		t.Fatal("xattrs did not survive reload", err)
 	}
-	if v, err := a.Meta("schema_version"); err != nil || v != schemaVersion {
+	if v, err := a.meta("schema_version"); err != nil || v != schemaVersion {
 		t.Fatal("schema version", v, err)
 	}
 }

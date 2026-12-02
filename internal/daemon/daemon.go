@@ -85,7 +85,7 @@ func ParseRepeat(s string) (poll time.Duration, err error) {
 const debounce = 200 * time.Millisecond
 
 // Loop runs the foreground daemon until ctx is cancelled, reusing s for
-// every run (session.Run is re-entrant and mutates no Settings state).
+// every run. Daemon runs are batch runs, which never change s.
 // out/errw receive the normal sync output and diagnostics (slog)
 // respectively. Returns the last completed run's exit code, or 0 when
 // none ran.

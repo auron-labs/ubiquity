@@ -12,18 +12,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/testcases"
+	"github.com/aaronflorey/unison-rs/internal/selftest"
 )
 
 // Behavioral adaptations of bcpierce00/unison v2.53.8 src/test.ml,
 // commit 36bdb88f96477d121d5d7b49a93fc5e316b6534c (GPL-3.0-or-later).
 // Each run restarts the executable, also checking archive persistence.
 func upstreamScenarios(remote bool) []Scenario {
-	return testcases.Upstream(remote)
+	return selftest.Upstream(remote)
 }
 
 func upstreamRPCScenarios() []Scenario {
-	return testcases.RPC()
+	return selftest.RPC()
 }
 
 func TestUpstreamScenarios(t *testing.T) {
@@ -41,7 +41,7 @@ func TestUpstreamSSHUnsafeFastcheck(t *testing.T) {
 }
 
 func upstreamUnsafeFastcheckScenario() Scenario {
-	return testcases.UnsafeFastcheck()
+	return selftest.UnsafeFastcheck()
 }
 
 func TestUpstreamSSHScenarios(t *testing.T) {

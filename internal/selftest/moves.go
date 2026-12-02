@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Adapted from Unison src/test.ml, Copyright 1999-2020 Benjamin C. Pierce.
 // See LICENSE.upstream.
-package testcases
+package selftest
 
 func Moves() []Scenario {
 	flags := []string{"-moves-experimental", "-confirmbigdel=false"}

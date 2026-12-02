@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/testcases"
+	"github.com/aaronflorey/unison-rs/internal/selftest"
 )
 
 func ignoredInvariantPath(path string, ignored []string) bool {
@@ -20,7 +20,7 @@ func ignoredInvariantPath(path string, ignored []string) bool {
 	return false
 }
 
-func invariantErrors(policy *testcases.Invariants, before, after [2]map[string]string, backups map[string]string) []string {
+func invariantErrors(policy *selftest.Invariants, before, after [2]map[string]string, backups map[string]string) []string {
 	var errors []string
 	for side, tree := range after {
 		for path := range tree {
@@ -78,7 +78,7 @@ func invariantErrors(policy *testcases.Invariants, before, after [2]map[string]s
 
 // checkSyncInvariants has no reference-binary dependency; each engine is checked
 // against its own pre-sync state. Successful steps always check new temp leaks.
-func checkSyncInvariants(t *testing.T, policy *testcases.Invariants, before [2]map[string]string, a, b, state string, code int, rerun func() (string, int)) {
+func checkSyncInvariants(t *testing.T, policy *selftest.Invariants, before [2]map[string]string, a, b, state string, code int, rerun func() (string, int)) {
 	t.Helper()
 	if code != 0 {
 		if policy != nil {

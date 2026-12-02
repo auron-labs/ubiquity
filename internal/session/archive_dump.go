@@ -4,7 +4,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
-	"sort"
+	"maps"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -35,13 +36,8 @@ func invalidBytes(value string) []byte {
 
 func dumpArchive(target replica.Target, dir, name string, names [2]string, entries map[string]*state.Entry) error {
 	_, hash := archiveNameRecord(name, names)
-	var paths []string
-	for path := range entries {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	rows := make([]archiveDumpEntry, 0, len(paths))
-	for _, path := range paths {
+	rows := make([]archiveDumpEntry, 0, len(entries))
+	for _, path := range slices.Sorted(maps.Keys(entries)) {
 		entry := entries[path]
 		rows = append(rows, archiveDumpEntry{
 			Path: path, PathBytes: invalidBytes(path), Type: entry.Typ.String(), Props: entry.Desc,

@@ -15,27 +15,25 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 	"github.com/aaronflorey/unison-rs/internal/shell"
+	"github.com/aaronflorey/unison-rs/internal/terminal"
 )
 
-func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.ReconItem, snap1, snap2 map[string]*scan.Info) error {
+func (r *syncRun) showDiff(ctx context.Context, it core.ReconItem) error {
 	if it.Problem != "" {
 		return errors.New("Can't diff files: there was a problem during update detection")
 	}
-	targets := [2]replica.Target{t1, t2}
-	infos := [2]*scan.Info{snap1[it.LivePath(1)], snap2[it.LivePath(2)]}
+	targets := r.targets
+	infos := [2]*scan.Info{r.snaps[0][livePath(it, 1)], r.snaps[1][livePath(it, 2)]}
 	paths := [2]string{}
 	local := -1
 	for i, target := range targets {
 		if infos[i] == nil || infos[i].Typ != core.File {
 			return errors.New("Can't diff: path doesn't refer to a file in both replicas")
 		}
-		paths[i] = target.Abs(it.LivePath(i + 1))
-		if infos[i].ResolvedPath != "" {
-			paths[i] = infos[i].ResolvedPath
-		}
+		paths[i] = physicalPath(target, livePath(it, i+1), infos[i])
 		if replica.IsLocal(target) {
 			local = i
-		} else if err := prop.Verify(target, paths[i], it.LivePath(i+1), infos[i], s.Prop.Scan); err != nil {
+		} else if err := prop.Verify(target, paths[i], livePath(it, i+1), infos[i], r.Prop.Scan); err != nil {
 			return err
 		}
 	}
@@ -46,17 +44,17 @@ func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.T
 		if replica.IsLocal(target) {
 			continue
 		}
-		temp := replica.TempName(s.Root1+"\x00"+s.Root2, paths[local]+"-diff")
+		temp := replica.TempName(r.Root1+"\x00"+r.Root2, paths[local]+"-diff")
 		destination := &replica.Local{}
 		defer func() { _ = destination.RemoveAll(temp) }()
-		options := *s.Prop
+		options := *r.Prop
 		options.Rsync, options.FullCopy = false, true
 		if _, err := prop.CopyFile(target, destination, paths[i], temp, infos[i], &options, nil); err != nil {
 			return err
 		}
 		paths[i] = temp
 	}
-	command := s.Prof.Diff
+	command := r.Prof.Diff
 	switch {
 	case strings.Contains(command, "NEWER"):
 		newer, older := paths[1], paths[0]
@@ -83,8 +81,7 @@ func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.T
 		text += diagnostic
 	}
 	if err != nil {
-		exit := &exec.ExitError{}
-		exited := errors.As(err, &exit)
+		exit, exited := errors.AsType[*exec.ExitError](err)
 		if !exited {
 			return err
 		}
@@ -97,7 +94,7 @@ func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.T
 	if text == "" {
 		return nil
 	}
-	if s.color {
+	if r.color {
 		lines := strings.SplitAfter(text, "\n")
 		for i, line := range lines {
 			if line == "" {
@@ -113,8 +110,9 @@ func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.T
 				color = "36"
 			}
 			if color != "" {
-				lines[i] = "\x1b[" + color + "m" + strings.TrimSuffix(line, "\n") + "\x1b[0m"
-				if strings.HasSuffix(line, "\n") {
+				body, newline := strings.CutSuffix(line, "\n")
+				lines[i] = terminal.Style(true, color, body)
+				if newline {
 					lines[i] += "\n"
 				}
 			}
@@ -123,16 +121,13 @@ func (in *textInput) showDiff(ctx context.Context, s *Settings, t1, t2 replica.T
 	}
 	display := fmt.Sprintf("\n%s\n\n%s\n\n", command, text)
 	if pager, ok := os.LookupEnv("PAGER"); ok {
-		if in.restoreTerm != nil {
-			in.restoreTerm()
-			defer in.resumeTerm()
-		}
+		defer r.ui.Suspend()()
 		cmd := shell.Command(ctx, "/bin/sh", "-c", pager)
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(display), in.out, in.out
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(display), r.out, r.out
 		_ = cmd.Run()
 		return ctx.Err()
 	}
-	_, err = fmt.Fprint(in.out, display)
+	_, err = fmt.Fprint(r.out, display)
 	return err
 }
 

@@ -26,7 +26,7 @@ func TestArchiveIdentityUpgradeAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Close()
-	a, err := Open(path)
+	a, err := Open(path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestArchiveIdentityUpgradeAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Close()
-	a, err = Open(path)
+	a, err = Open(path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
