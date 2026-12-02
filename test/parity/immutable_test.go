@@ -3,13 +3,9 @@ package parity
 import "testing"
 
 func TestImmutablePaths(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		transport := "local"
-		if remote {
-			transport = "ssh"
-		}
+	for _, l := range lanes {
 		for _, mode := range []string{"directory", "override", "explicit-file"} {
-			t.Run(transport+"/"+mode, func(t *testing.T) {
+			t.Run(l.name+"/"+mode, func(t *testing.T) {
 				flags := []string{"-immutable", "Path d"}
 				want := "original"
 				if mode == "override" {
@@ -25,11 +21,7 @@ func TestImmutablePaths(t *testing.T) {
 					{Name: "existing child content", Flags: flags, Ops: []FileOp{{Op: "write", Side: 1, Path: "d/f", Data: "modified"}}, Expect: Expect{Code: 0}, Checks: []FileCheck{{Side: 2, Path: "d/f", Kind: "file", Data: want}}},
 					{Name: "resume normal detection", Expect: Expect{Code: 0}, Checks: []FileCheck{{Side: 2, Path: "d/f", Kind: "file", Data: "modified"}}},
 				}}
-				if remote {
-					RunSSH(t, s)
-				} else {
-					Run(t, s)
-				}
+				l.run(t, s)
 			})
 		}
 		for _, mode := range []string{"unsynced", "synced", "tolerance"} {
@@ -41,18 +33,14 @@ func TestImmutablePaths(t *testing.T) {
 			if mode == "tolerance" {
 				name, flag, mtime = "timestamp-tolerance", "-times=true", 1001
 			}
-			t.Run(transport+"/"+name, func(t *testing.T) {
+			t.Run(l.name+"/"+name, func(t *testing.T) {
 				flags := []string{"-immutable", "Path d", "-confirmbigdel=false", flag}
 				checks := []FileCheck{{Side: 1, Path: "d/item", Kind: "absent"}}
 				if code == 2 {
 					checks[0].Kind, checks[0].Data = "file", "old"
 				}
 				s := Scenario{Name: name, Init: []FileOp{{Op: "write", Path: "d/item", Data: "old", Mtime: 1000}}, Steps: []Step{{Name: "establish", Flags: flags, Expect: Expect{Code: 0}}, {Name: "revalidate selected timestamp property", Flags: flags, Ops: []FileOp{{Op: "touch", Side: 1, Path: "d/item", Mtime: mtime}, {Op: "rm", Side: 2, Path: "d/item"}}, Expect: Expect{Code: code}, Checks: checks}}}
-				if remote {
-					RunSSH(t, s)
-				} else {
-					Run(t, s)
-				}
+				l.run(t, s)
 			})
 		}
 		for _, tc := range []struct {
@@ -65,18 +53,14 @@ func TestImmutablePaths(t *testing.T) {
 			{"type-revalidation", []FileOp{{Op: "write", Path: "d/item", Data: "old"}}, []FileOp{{Op: "rm", Side: 1, Path: "d/item"}, {Op: "write", Side: 1, Path: "d/item/g", Data: "new"}}, "directory", ""},
 			{"subtree-revalidation", []FileOp{{Op: "write", Path: "d/item/g", Data: "old"}}, []FileOp{{Op: "rm", Side: 1, Path: "d/item/g"}}, "directory", ""},
 		} {
-			t.Run(transport+"/"+tc.name, func(t *testing.T) {
+			t.Run(l.name+"/"+tc.name, func(t *testing.T) {
 				flags := []string{"-immutable", "Path d", "-confirmbigdel=false"}
 				ops := append(append([]FileOp{}, tc.changes...), FileOp{Op: "rm", Side: 2, Path: "d/item"})
 				s := Scenario{Name: tc.name, Init: tc.init, Steps: []Step{{Name: "establish", Flags: flags, Expect: Expect{Code: 0}}, {Name: "refuse destructive action on ignored modification", Flags: flags, Ops: ops, Expect: Expect{Code: 2}, Checks: []FileCheck{{Side: 1, Path: "d/item", Kind: tc.kind, Data: tc.data}, {Side: 2, Path: "d/item", Kind: "absent"}}}}}
-				if remote {
-					RunSSH(t, s)
-				} else {
-					Run(t, s)
-				}
+				l.run(t, s)
 			})
 		}
-		t.Run(transport+"/children", func(t *testing.T) {
+		t.Run(l.name+"/children", func(t *testing.T) {
 			flags := []string{"-immutable", "Path d", "-immutablenot", "Path d/sub"}
 			s := Scenario{Name: "immutable-children", Init: []FileOp{{Op: "write", Path: "d/sub/g", Data: "nested"}, {Op: "write", Path: "d/deleted", Data: "delete me"}, {Op: "symlink", Path: "d/link", Data: "sub/g"}}, Steps: []Step{
 				{Name: "establish", Flags: flags, Expect: Expect{Code: 0}},
@@ -84,11 +68,7 @@ func TestImmutablePaths(t *testing.T) {
 				{Name: "restart retains archived versions", Flags: flags, Expect: Expect{Code: 0}},
 				{Name: "disable immutability", Expect: Expect{Code: 0}, Checks: []FileCheck{{Side: 2, Path: "d/sub/g", Kind: "file", Data: "changed"}, {Side: 2, Path: "d/sub/new", Kind: "file", Data: "hidden child"}, {Side: 2, Path: "d/link", Kind: "symlink", Data: "new"}}},
 			}}
-			if remote {
-				RunSSH(t, s)
-			} else {
-				Run(t, s)
-			}
+			l.run(t, s)
 		})
 	}
 }

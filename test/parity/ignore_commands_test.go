@@ -43,17 +43,10 @@ var ignoreCases = []ignoreCase{
 }
 
 func TestPermanentIgnoreCommands(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		transport := "local"
-		if remote {
-			transport = "ssh"
-			if !sshAvail() {
-				t.Fatal("ignore parity requires SSH")
-			}
-		}
+	for _, l := range lanes {
 		for _, tc := range ignoreCases {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
-				t.Run(transport+"/"+tc.name+"/"+engine.name, func(t *testing.T) {
+			for _, engine := range engines(t) {
+				t.Run(l.name+"/"+tc.name+"/"+engine.name, func(t *testing.T) {
 					base := t.TempDir()
 					a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 					for _, dir := range []string{a, b, state} {
@@ -81,20 +74,7 @@ func TestPermanentIgnoreCommands(t *testing.T) {
 						fixture.Port += "addprefsto = \"alternate\"\n"
 					}
 					prepareProfiles(t, fixture, a, b, state)
-					uri := b
-					if remote {
-						uri = "ssh://localhost" + b
-						if engine.name == "reference" {
-							uri = "ssh://localhost//" + b
-						}
-					}
-					var output string
-					var code int
-					if remote {
-						output, code = runOneSSH(t, engine.bin, a, uri, state, engine.bin, nil)
-					} else {
-						output, code = runOne(t, engine.bin, a, b, state, nil)
-					}
+					output, code := l.runOne(t, engine, a, b, state, nil)
 					if code != 0 {
 						t.Fatalf("seed=%d\n%s", code, output)
 					}
@@ -167,8 +147,8 @@ func TestPermanentIgnoreCommands(t *testing.T) {
 						applyOp(t, b, FileOp{Op: "write", Path: name, Data: "right"})
 					}
 					run := func(selected string, extra []string, input ...string) (string, int) {
-						args := []string{selected, a, uri, "-batch", "-ui", "text", "-dumbtty", "-color=false"}
-						if remote {
+						args := []string{selected, a, l.root(engine, b), "-batch", "-ui", "text", "-dumbtty", "-color=false"}
+						if l.remote {
 							args = append(args, "-servercmd", filepath.Join(state, "remote-server"), "-sshargs", "-o BatchMode=yes -o ConnectTimeout=5")
 						}
 						return runCLI(t, engine.bin, state, append(args, extra...), input...)
@@ -304,7 +284,7 @@ func TestPermanentIgnoreCommands(t *testing.T) {
 func TestTerminalPermanentIgnore(t *testing.T) {
 	for _, dumb := range []string{"true", "false"} {
 		for _, key := range []string{"I", "E", "N", "save-failure"} {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			for _, engine := range engines(t) {
 				t.Run(dumb+"/"+key+"/"+engine.name, func(t *testing.T) {
 					a, b, state := terminalFixture(t, engine.bin)
 					applyOp(t, a, FileOp{Op: "write", Path: "d/f", Data: "planned directory contents"})
@@ -357,34 +337,17 @@ func TestTerminalPermanentIgnore(t *testing.T) {
 }
 
 func TestPermanentIgnoreFileRoot(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		transport := "local"
-		if remote {
-			transport = "ssh"
-			if !sshAvail() {
-				t.Fatal("file-root ignore parity requires SSH")
-			}
-		}
+	for _, l := range lanes {
 		for _, key := range []string{"I", "E", "N"} {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
-				t.Run(transport+"/"+key+"/"+engine.name, func(t *testing.T) {
+			for _, engine := range engines(t) {
+				t.Run(l.name+"/"+key+"/"+engine.name, func(t *testing.T) {
 					base := t.TempDir()
 					a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 					must(t, os.Mkdir(state, 0o700))
 					must(t, os.WriteFile(a, []byte("original"), 0o600))
 					must(t, os.WriteFile(b, []byte("original"), 0o600))
-					uri := b
-					if remote {
-						uri = "ssh://localhost" + b
-						if engine.name == "reference" {
-							uri = "ssh://localhost//" + b
-						}
-					}
 					run := func(flags []string, input ...string) (string, int) {
-						if remote {
-							return runOneSSH(t, engine.bin, a, uri, state, engine.bin, flags, input...)
-						}
-						return runOne(t, engine.bin, a, b, state, flags, input...)
+						return l.runOne(t, engine, a, b, state, flags, input...)
 					}
 					if out, code := run(nil); code != 0 {
 						t.Fatalf("seed=%d\n%s", code, out)
@@ -432,12 +395,8 @@ func TestIgnoredEmptyRootScope(t *testing.T) {
 		{"name-star", []string{"-ignore", "Name *", "-ignorenot", "Path keep"}, false},
 		{"rescued-root", []string{"-ignore", "Name *", "-ignorenot", "Path {}", "-ignorenot", "Path keep"}, true},
 	} {
-		for _, remote := range []bool{false, true} {
-			transport := "local"
-			if remote {
-				transport = "ssh"
-			}
-			t.Run(transport+"/"+tc.name, func(t *testing.T) {
+		for _, l := range lanes {
+			t.Run(l.name+"/"+tc.name, func(t *testing.T) {
 				keep := "base"
 				if tc.rescue {
 					keep = "left keep"
@@ -447,11 +406,7 @@ func TestIgnoredEmptyRootScope(t *testing.T) {
 					{Name: "ignored root", Flags: tc.flags, Ops: []FileOp{{Op: "write", Side: 1, Path: "f", Data: "left f"}, {Op: "write", Side: 1, Path: "keep", Data: "left keep"}}, Expect: Expect{Code: 0}, Checks: []FileCheck{{Side: 2, Path: "f", Kind: "file", Data: "base"}, {Side: 2, Path: "keep", Kind: "file", Data: keep}}},
 					{Name: "unignore preserves history", Ops: []FileOp{{Op: "write", Side: 2, Path: "f", Data: "right f"}}, Expect: Expect{Code: 1}, OutputChecks: []OutputCheck{{Pattern: `<-\?->.*f`}}},
 				}}
-				if remote {
-					RunSSH(t, s)
-				} else {
-					Run(t, s)
-				}
+				l.run(t, s)
 			})
 		}
 	}

@@ -1,8 +1,6 @@
 package parity
 
 import (
-	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,9 +11,7 @@ import (
 
 func runWithEnvironment(t *testing.T, bin, cwd, state string, args []string, values map[string]*string) (string, int) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := exec.Command(bin, args...)
 	cmd.Dir = cwd
 	for _, entry := range runEnvironment(state, args) {
 		key, _, _ := strings.Cut(entry, "=")
@@ -28,23 +24,14 @@ func runWithEnvironment(t *testing.T, bin, cwd, state string, args []string, val
 			cmd.Env = append(cmd.Env, key+"="+*value)
 		}
 	}
-	out, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		t.Fatalf("command timeout: %s", out)
-	}
-	if err == nil {
-		return string(out), 0
-	}
-	exit := &exec.ExitError{}
-	if errors.As(err, &exit) {
-		return string(out), exit.ExitCode()
-	}
-	t.Fatal(err)
-	return "", -1
+	var out strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &out
+	code := runCommand(t, cmd, 30*time.Second)
+	return out.String(), code
 }
 
 func TestEmptyUnisonEnvironment(t *testing.T) {
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+	for _, engine := range engines(t) {
 		for _, mode := range []string{"local", "ssh", "server"} {
 			t.Run(mode+"/"+engine.name, func(t *testing.T) {
 				base := t.TempDir()
@@ -56,7 +43,7 @@ func TestEmptyUnisonEnvironment(t *testing.T) {
 				args := []string{a, b, "-batch", "-log=false"}
 				want := 3
 				if mode == "ssh" {
-					args[1] = "ssh://localhost/" + b
+					args[1] = engine.sshURI("localhost", b)
 				}
 				if mode == "server" {
 					args = []string{"-server"}
@@ -79,7 +66,7 @@ func TestEmptyUnisonEnvironment(t *testing.T) {
 }
 
 func TestEmptyBackupEnvironment(t *testing.T) {
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+	for _, engine := range engines(t) {
 		for _, mode := range []string{"backup-empty", "mirror-empty", "both-unset"} {
 			t.Run(mode+"/"+engine.name, func(t *testing.T) {
 				base := t.TempDir()
@@ -130,7 +117,7 @@ func TestEmptyBackupEnvironment(t *testing.T) {
 }
 
 func TestMissingHomeEnvironment(t *testing.T) {
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+	for _, engine := range engines(t) {
 		for _, mode := range []string{"version", "help", "malformed", "server", "sync", "empty-home", "empty-state"} {
 			t.Run(mode+"/"+engine.name, func(t *testing.T) {
 				base := t.TempDir()

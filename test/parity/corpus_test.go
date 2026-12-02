@@ -519,6 +519,54 @@ var corpus = []Scenario{
 
 func TestCorpus(t *testing.T) {
 	for _, s := range corpus {
-		t.Run(s.Name, func(t *testing.T) { Run(t, s) })
+		t.Run(s.Name, func(t *testing.T) { localLane.run(t, s) })
+	}
+}
+
+var sshCorpus = []Scenario{
+	{
+		Name: "ssh-create-one-file",
+		Steps: []Step{{
+			Name:   "initial push a->ssh-b",
+			Ops:    []FileOp{{Op: "write", Path: "f", Data: "hello\n", Side: 1}},
+			Expect: Expect{Code: 0},
+		}, {
+			Name:   "noop second run",
+			Expect: Expect{Code: 0},
+		}},
+	},
+	{
+		Name: "ssh-pull-update",
+		Init: []FileOp{{Op: "write", Path: "f", Data: "v1\n"}},
+		Steps: []Step{{
+			Name:   "sync v1",
+			Expect: Expect{Code: 0},
+		}, {
+			Name:   "edit on remote side, pull back",
+			Ops:    []FileOp{{Op: "write", Path: "f", Data: "v2\n", Side: 2}},
+			Expect: Expect{Code: 0},
+		}},
+	},
+	{
+		Name: "ssh-subdir-and-delete",
+		Steps: []Step{{
+			Name: "create tree + file on a",
+			Ops: []FileOp{
+				{Op: "write", Path: "d/e/f", Data: "deep\n", Side: 1},
+				{Op: "write", Path: "gone", Data: "x\n", Side: 1},
+				{Op: "write", Path: "stay", Data: "k\n", Side: 1},
+			},
+			Expect: Expect{Code: 0},
+		}, {
+			Name:   "delete on a, propagates over ssh",
+			Ops:    []FileOp{{Op: "rm", Path: "gone", Side: 1}},
+			Expect: Expect{Code: 0},
+		}},
+	},
+}
+
+func TestSSHCorpus(t *testing.T) {
+	for _, s := range sshCorpus {
+		t.Run(s.Name, func(t *testing.T) { sshLane.run(t, s) })
 	}
 }

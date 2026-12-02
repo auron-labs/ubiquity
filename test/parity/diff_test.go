@@ -9,17 +9,10 @@ import (
 )
 
 func TestTextDiffCommands(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		transport := "local"
-		if remote {
-			transport = "ssh"
-		}
+	for _, l := range lanes {
 		for _, mode := range []string{"current", "append", "older-newer"} {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
-				t.Run(transport+"/"+mode+"/"+engine.name, func(t *testing.T) {
-					if remote && !sshAvail() {
-						t.Skip("loopback SSH unavailable")
-					}
+			for _, engine := range engines(t) {
+				t.Run(l.name+"/"+mode+"/"+engine.name, func(t *testing.T) {
 					a, b, state := terminalFixture(t, engine.bin)
 					name := "file 'quoted name"
 					for _, root := range []string{a, b} {
@@ -37,17 +30,7 @@ func TestTextDiffCommands(t *testing.T) {
 						command += " OLDER NEWER"
 					}
 					flags := []string{"-batch=false", "-ignorearchives", "-color=false", "-diff", command}
-					var output string
-					var code int
-					if remote {
-						uri := "ssh://localhost" + b
-						if engine.name == "reference" {
-							uri = "ssh://localhost//" + b
-						}
-						output, code = runOneSSH(t, engine.bin, a, uri, state, engine.bin, flags, "d\ng\n")
-					} else {
-						output, code = runOne(t, engine.bin, a, b, state, flags, "d\ng\n")
-					}
+					output, code := l.runOne(t, engine, a, b, state, flags, "d\ng\n")
 					if code != 1 {
 						t.Fatalf("exit=%d want 1\n%s", code, output)
 					}
@@ -80,7 +63,7 @@ func TestTextDiffCommands(t *testing.T) {
 }
 
 func TestTextDiffSignal(t *testing.T) {
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+	for _, engine := range engines(t) {
 		t.Run(engine.name, func(t *testing.T) {
 			a, b, state := terminalFixture(t, engine.bin)
 			output, code := runOne(t, engine.bin, a, b, state, []string{"-batch=false", "-color=false", "-diff", "kill -TERM $$; : CURRENT1 CURRENT2"}, "d\ng\n")

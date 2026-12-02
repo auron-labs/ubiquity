@@ -10,13 +10,9 @@ import (
 )
 
 func TestArchiveLockLifecycle(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		lane := "local"
-		if remote {
-			lane = "ssh"
-		}
-		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
-			t.Run(lane+"/"+engine.name, func(t *testing.T) {
+	for _, l := range lanes {
+		for _, engine := range engines(t) {
+			t.Run(l.name+"/"+engine.name, func(t *testing.T) {
 				base := t.TempDir()
 				a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 				for _, dir := range []string{a, b, state} {
@@ -24,17 +20,7 @@ func TestArchiveLockLifecycle(t *testing.T) {
 				}
 				run := func(want int, flags ...string) string {
 					t.Helper()
-					var out string
-					var code int
-					if remote {
-						uri := "ssh://localhost/" + b
-						if engine.name == "port" {
-							uri = "ssh://localhost" + b
-						}
-						out, code = runOneSSH(t, engine.bin, a, uri, state, engine.bin, flags)
-					} else {
-						out, code = runOne(t, engine.bin, a, b, state, flags)
-					}
+					out, code := l.runOne(t, engine, a, b, state, flags)
 					if code != want {
 						t.Fatalf("exit %d want %d: %s", code, want, out)
 					}

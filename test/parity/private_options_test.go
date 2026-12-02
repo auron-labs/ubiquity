@@ -14,7 +14,7 @@ func TestRejectPrivateOptions(t *testing.T) {
 		"allHostsAreRunningWindows=true", "rootsname=x", "watchinterval=1",
 		"retrydelay=1", "maxdelay=1", "numericids2=true",
 	} {
-		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+		for _, engine := range engines(t) {
 			t.Run(option+"/"+engine.name, func(t *testing.T) {
 				out, code := runCLI(t, engine.bin, t.TempDir(), []string{"-" + option, "-version"})
 				if code != 2 || !strings.Contains(out, "unknown option") {
