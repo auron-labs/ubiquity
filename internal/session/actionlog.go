@@ -54,12 +54,10 @@ func plannedLog(s *Settings, items []core.ReconItem, t1, t2 replica.Target) stri
 		bytes[side] += src.Size
 	}
 	labels := [2]string{t1.Abs(""), t2.Abs("")}
-	_, remote1 := t1.(*replica.SSH)
-	_, remote2 := t2.(*replica.SSH)
-	if remote1 || remote2 {
+	if !replica.IsLocal(t1) || !replica.IsLocal(t2) {
 		for i, target := range []replica.Target{t1, t2} {
 			labels[i] = "local"
-			if _, remote := target.(*replica.SSH); remote {
+			if !replica.IsLocal(target) {
 				labels[i] = strings.SplitN(strings.TrimPrefix(replica.ArchiveRoot(target, ""), "//"), "/", 2)[0]
 			}
 		}
@@ -132,7 +130,7 @@ func actionMessages(it core.ReconItem, t1, t2 replica.Target) (begin, end string
 		src, dst, from, to, side = it.Rc2, it.Rc1, t2, t1, 1
 	}
 	root := func(t replica.Target) string {
-		if _, remote := t.(*replica.SSH); remote {
+		if !replica.IsLocal(t) {
 			return replica.ArchiveRoot(t, "")
 		}
 		return t.Abs("")

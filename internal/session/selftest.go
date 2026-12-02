@@ -293,7 +293,7 @@ func selfTestOps(targets [2]replica.Target, ops []testcases.FileOp) error {
 }
 
 func selfTestRead(target replica.Target, path string) ([]byte, error) {
-	file, err := target.ReadFile(path)
+	file, err := target.ReadFileAt(path, 0)
 	if err != nil {
 		return nil, err
 	}

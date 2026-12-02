@@ -17,9 +17,9 @@ type attrChangingSource struct {
 	change func()
 }
 
-func (s *attrChangingSource) ReadFile(path string) (io.ReadCloser, error) {
+func (s *attrChangingSource) ReadFileAt(path string, offset int64) (io.ReadCloser, error) {
 	s.change()
-	return s.Local.ReadFile(path)
+	return s.Local.ReadFileAt(path, offset)
 }
 
 func TestCopyRejectsConcurrentXattrChanges(t *testing.T) {

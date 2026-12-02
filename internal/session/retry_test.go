@@ -21,7 +21,7 @@ func TestRetryBoundAndCancellation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s.Prop.RsyncCmd = filepath.Join(dir, "missing-rsync")
+			t.Setenv("PATH", t.TempDir()) // rsync cannot start
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			output := &cancelAfterRetryRun{}

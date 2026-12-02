@@ -28,10 +28,7 @@ type Options struct {
 	PS                     core.PropsSync
 	Scan                   *scan.Options
 	DontChmod              bool
-	Rsync                  bool   // use rsync executable for file data (local<->local only)
-	RsyncCmd               string // base rsync command ("rsync" or copyprog value)
-	RsyncArgs              []string
-	MaxErrors              int
+	Rsync                  bool // use rsync executable for file data (local<->local only)
 	CopyProg, CopyProgRest string
 	CopyThreshold          int64
 	FullCopy               bool // explicit Copy (merge/diff), rather than updating an existing file
@@ -52,8 +49,6 @@ type Result struct {
 	OK      bool
 	Skipped bool // conflict/problem — not attempted
 	Err     error
-	// Archive rows to write after success (per replica).
-	Entries map[int]*core.Props // replica -> props actually present post-sync
 }
 
 func propOpts(o *Options) *replica.PropOpts {
@@ -224,14 +219,14 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 		}
 	}()
 	switch {
-	case strings.HasPrefix(src.Canon(), "ssh://") || strings.HasPrefix(dst.Canon(), "ssh://"):
+	case !replica.IsLocal(src) || !replica.IsLocal(dst):
 		keepPartial = true
 		var err error
 		tmp, err = copyResumable(src, dst, srcAbs, dstAbs, srcInfo, dstExpected, o)
 		if err != nil {
 			return nil, err
 		}
-	case o.Rsync && replica.IsLocal(src) && replica.IsLocal(dst):
+	case o.Rsync:
 		// Local fast path: rsync (or copyprog) straight to the temp name.
 		// -L: a `follow`-matched symlink reaches here as File type and
 		// must copy the target's contents (fileinfo.ml follow).
@@ -240,13 +235,11 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 		if err != nil {
 			return nil, err
 		}
-		args := append(append([]string{"-L"}, o.RsyncArgs...), srcAbs, tmp)
-		cmd := exec.Command(o.RsyncCmd, args...)
-		if out, err := cmd.CombinedOutput(); err != nil {
+		if out, err := exec.Command("rsync", "-L", srcAbs, tmp).CombinedOutput(); err != nil {
 			return nil, fmt.Errorf("rsync: %s: %w", strings.TrimSpace(string(out)), err)
 		}
 	default:
-		rc, err := src.ReadFile(srcAbs)
+		rc, err := src.ReadFileAt(srcAbs, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -312,17 +305,12 @@ func MkDir(dst replica.Target, dstAbs string, srcInfo *scan.Info, o *Options) (*
 	if _, err := dst.Mkdir(dstAbs, 0o777); err != nil {
 		return nil, err
 	}
-	post, err := dst.SetProps(dstAbs, srcInfo.Desc, propOpts(o))
-	if err != nil {
-		return nil, err
-	}
-	res := *post
-	return &res, nil
+	return dst.SetProps(dstAbs, srcInfo.Desc, propOpts(o))
 }
 
 // MkSymlink creates symlink dstAbs -> target atomically.
-func MkSymlink(dst replica.Target, dstAbs, target string, o *Options, dstExpected *scan.Info) (*scan.Info, error) {
-	tmp := replica.TempName(dst.Canon(), dstAbs)
+func MkSymlink(dst replica.Target, dstAbs, target string, dstExpected *scan.Info) (*scan.Info, error) {
+	tmp := replica.TempName(dst.Root().Canon, dstAbs)
 	if err := dst.Symlink(tmp, target); err != nil {
 		return nil, fmt.Errorf("symlink %s: %w", dstAbs, err)
 	}
@@ -335,7 +323,7 @@ func MkSymlink(dst replica.Target, dstAbs, target string, o *Options, dstExpecte
 
 // Delete removes dstAbs (files/symlinks unlink; dirs recursively),
 // mirroring Os.delete incl. unwritable-directory chmod handling.
-func Delete(dst replica.Target, dstAbs string, o *Options, dstExpected *scan.Info) error {
+func Delete(dst replica.Target, dstAbs string, dstExpected *scan.Info) error {
 	if err := checkNoUpdates(dst, dstAbs, dstExpected, nil); err != nil {
 		return err
 	}

@@ -318,9 +318,8 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	s.Prop = &prop.Options{
 		PS: s.PS, DontChmod: prof.Dontchmod,
 		CopyOnConflict: prof.Copyonconflict,
-		Rsync:          prof.Rsync, RsyncCmd: "rsync",
-		MaxErrors: prof.Maxerrors,
-		CopyProg:  prof.Copyprog, CopyProgRest: prof.Copyprogrest, CopyThreshold: int64(prof.Copythreshold),
+		Rsync:          prof.Rsync,
+		CopyProg:       prof.Copyprog, CopyProgRest: prof.Copyprogrest, CopyThreshold: int64(prof.Copythreshold),
 	}
 	return s, nil
 }
@@ -1109,7 +1108,7 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 			r.Err = err
 			return r
 		}
-		if err := dstT.Backup(dstT.Abs(""), dstPath, dstAbs, s.BackupOptions); err != nil {
+		if err := dstT.Backup(dstPath, dstAbs, s.BackupOptions); err != nil {
 			r.Err = err
 			return r
 		}
@@ -1154,7 +1153,7 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 
 	switch action {
 	case core.ActDelete:
-		if err := prop.Delete(dstT, dstAbs, s.Prop, dstInfo); err != nil {
+		if err := prop.Delete(dstT, dstAbs, dstInfo); err != nil {
 			r.Err = err
 			return r
 		}
@@ -1206,7 +1205,7 @@ func propagatePlainItem(ctx context.Context, s *Settings, t1, t2 replica.Target,
 				return r
 			}
 		case core.Symlink:
-			post, err := prop.MkSymlink(dstT, dstAbs, srcInfo.Link, s.Prop, dstInfo)
+			post, err := prop.MkSymlink(dstT, dstAbs, srcInfo.Link, dstInfo)
 			if err != nil {
 				r.Err = err
 				return r
@@ -1255,7 +1254,7 @@ func preserveConflict(t replica.Target, abs string, dstInfo *scan.Info) error {
 	}
 	var data io.Reader = strings.NewReader("")
 	if suffix == "" {
-		rc, err := t.ReadFile(abs)
+		rc, err := t.ReadFileAt(abs, 0)
 		if err != nil {
 			return err
 		}
@@ -1288,7 +1287,7 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 	if inf := dstSnap[dstDir]; inf != nil && inf.ResolvedPath != "" {
 		dstRoot = inf.ResolvedPath
 	}
-	stage := replica.TempName(dstT.Canon(), dstRoot)
+	stage := replica.TempName(dstT.Root().Canon, dstRoot)
 	committed := false
 	defer func() {
 		if !committed {
@@ -1322,7 +1321,7 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 		case core.File:
 			_, err = prop.CopyFile(srcT, dstT, sa, da, inf, s.Prop, nil)
 		case core.Symlink:
-			_, err = prop.MkSymlink(dstT, da, inf.Link, s.Prop, nil)
+			_, err = prop.MkSymlink(dstT, da, inf.Link, nil)
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", p, err)

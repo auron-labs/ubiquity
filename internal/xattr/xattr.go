@@ -12,6 +12,7 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
+	pkgxattr "github.com/pkg/xattr"
 	"golang.org/x/sys/unix"
 )
 
@@ -78,79 +79,63 @@ type attribute struct {
 
 func unsupported(err error) bool { return errors.Is(err, unix.ENOTSUP) || errors.Is(err, unix.ENOSYS) }
 
+// Read returns the selected attributes of path (following symlinks), or ""
+// when the filesystem does not support them.
 func Read(path string, o Options) (string, error) {
 	if !o.Enabled {
 		return "", nil
 	}
-	var names []byte
-	for {
-		n, err := unix.Listxattr(path, nil)
-		if unsupported(err) {
-			return "", nil
-		}
-		if err != nil {
-			return "", fmt.Errorf("listxattr %s: %w", path, err)
-		}
-		names = make([]byte, n)
-		n, err = unix.Listxattr(path, names)
-		if errors.Is(err, unix.ERANGE) {
-			continue
-		}
-		if err == nil && n > len(names) {
-			continue
-		}
-		if unsupported(err) {
-			return "", nil
-		}
-		if err != nil {
-			return "", fmt.Errorf("listxattr %s: %w", path, err)
-		}
-		names = names[:n]
-		break
+	names, err := pkgxattr.List(path)
+	if unsupported(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
 	}
 	attrs := []attribute{}
-	for raw := range bytes.SplitSeq(names, []byte{0}) {
-		if len(raw) == 0 {
-			continue
-		}
-		name := exposedName(string(raw))
+	for _, raw := range names {
+		name := exposedName(raw)
 		if !o.selected(name) {
 			continue
 		}
-		var value []byte
-		for {
-			n, err := unix.Getxattr(path, syscallName(name), nil)
-			if unsupported(err) {
-				return "", nil
-			}
-			if err != nil {
-				return "", fmt.Errorf("getxattr %s (%q): %w", path, name, err)
-			}
-			if n > 16777211 {
-				return "", fmt.Errorf("extended attribute %q is larger than 16 MB", name)
-			}
-			value = make([]byte, n)
-			n, err = unix.Getxattr(path, syscallName(name), value)
-			if unsupported(err) {
-				return "", nil
-			}
-			if errors.Is(err, unix.ERANGE) {
-				continue
-			}
-			if err == nil && n > len(value) {
-				continue
-			}
-			if err != nil {
-				return "", fmt.Errorf("getxattr %s (%q): %w", path, name, err)
-			}
-			value = value[:n]
-			break
+		value, err := pkgxattr.Get(path, syscallName(name))
+		if unsupported(err) {
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		// props_xattr.c: the maximum OCaml string length on 32-bit platforms.
+		if len(value) > 16777211 {
+			return "", fmt.Errorf("extended attribute %q is larger than 16 MB", name)
 		}
 		attrs = append(attrs, attribute{Name: []byte(name), Value: value})
 	}
 	sort.Slice(attrs, func(i, j int) bool { return bytes.Compare(attrs[i].Name, attrs[j].Name) < 0 })
 	b, err := json.Marshal(attrs)
 	return string(b), err
+}
+
+// Copy copies every attribute of src to dst without a policy and without
+// following symlinks, as backups keep what the filesystem holds.
+func Copy(src, dst string) error {
+	names, err := pkgxattr.LList(src)
+	if unsupported(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		value, err := pkgxattr.LGet(src, name)
+		if err != nil {
+			return err
+		}
+		if err := pkgxattr.LSet(dst, name, value); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func Apply(path, encoded string, o Options) error {
@@ -187,15 +172,15 @@ func Apply(path, encoded string, o Options) error {
 			}
 		}
 		if !found {
-			if err := unix.Setxattr(path, syscallName(name), a.Value, 0); err != nil {
-				return fmt.Errorf("setxattr %s (%q): %w", path, name, err)
+			if err := pkgxattr.Set(path, syscallName(name), a.Value); err != nil {
+				return err
 			}
 		}
 	}
 	for _, a := range current {
 		if !keep[string(a.Name)] {
-			if err := unix.Removexattr(path, syscallName(string(a.Name))); err != nil {
-				return fmt.Errorf("removexattr %s (%q): %w", path, a.Name, err)
+			if err := pkgxattr.Remove(path, syscallName(string(a.Name))); err != nil {
+				return err
 			}
 		}
 	}

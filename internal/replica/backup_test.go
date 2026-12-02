@@ -29,7 +29,7 @@ func TestBackupPreservesXattrs(t *testing.T) {
 					}
 				}
 			}
-			if err := (&Local{}).Backup(root, "tree", src, BackupOptions{Location: location, Prefix: ".bak.$VERSION.", Max: 2}); err != nil {
+			if err := (&Local{RootPath: root}).Backup("tree", src, BackupOptions{Location: location, Prefix: ".bak.$VERSION.", Max: 2}); err != nil {
 				t.Fatal(err)
 			}
 			dst := filepath.Join(root, ".bak.0.tree")
@@ -74,7 +74,7 @@ func TestBackupDirectoryPermissions(t *testing.T) {
 		if err := os.WriteFile(src, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := (&Local{}).Backup(root, "file", src, o); err != nil {
+		if err := (&Local{RootPath: root}).Backup("file", src, o); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -121,7 +121,7 @@ func TestBackupRetentionAndDuplicate(t *testing.T) {
 				if err := os.WriteFile(local.Abs("f"), []byte(data), 0o640); err != nil {
 					t.Fatal(err)
 				}
-				if err := local.Backup(root, "f", local.Abs("f"), o); err != nil {
+				if err := local.Backup("f", local.Abs("f"), o); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -154,7 +154,7 @@ func TestBackupCentralParentChangesType(t *testing.T) {
 	if err := os.WriteFile(l.Abs("x"), []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.Backup(root, "x", l.Abs("x"), o); err != nil {
+	if err := l.Backup("x", l.Abs("x"), o); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(l.Abs("x")); err != nil {
@@ -166,7 +166,7 @@ func TestBackupCentralParentChangesType(t *testing.T) {
 	if err := os.Symlink("missing", l.Abs("x/link")); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.Backup(root, "x/link", l.Abs("x/link"), o); err != nil {
+	if err := l.Backup("x/link", l.Abs("x/link"), o); err != nil {
 		t.Fatal(err)
 	}
 	if target, err := os.Readlink(filepath.Join(central, "x/link")); err != nil || target != "missing" {
@@ -184,7 +184,7 @@ func TestBackupFailureLeavesLiveFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("UNISONBACKUPDIR", l.Abs("f/blocked"))
-	if err := l.Backup(root, "f", l.Abs("f"), BackupOptions{Location: "central", Prefix: ".bak.$VERSION.", Max: 2}); err == nil {
+	if err := l.Backup("f", l.Abs("f"), BackupOptions{Location: "central", Prefix: ".bak.$VERSION.", Max: 2}); err == nil {
 		t.Fatal("expected backup failure")
 	}
 	if data, err := os.ReadFile(l.Abs("f")); err != nil || string(data) != "important" {

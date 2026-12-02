@@ -1,13 +1,13 @@
 package replica
 
 import (
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/aaronflorey/unison-rs/internal/scan"
 	"golang.org/x/sys/unix"
 )
 
@@ -30,23 +30,17 @@ func (l *Local) FingerprintPrefix(abs string, length int64) (core.Fingerprint, e
 	if length < 0 {
 		return core.ZeroFp, errors.New("negative prefix length")
 	}
-	f, err := l.ReadFile(abs)
+	f, err := os.Open(abs)
 	if err != nil {
 		return core.ZeroFp, err
 	}
 	defer f.Close()
-	h := sha256.New()
-	if _, err := io.CopyN(h, f, length); err != nil {
-		return core.ZeroFp, err
-	}
-	var fp core.Fingerprint
-	copy(fp[:], h.Sum(nil))
-	return fp, nil
+	return scan.FingerprintReader(io.LimitReader(f, length))
 }
 
 // OpenPartial refuses links and requires the approved prefix length at open.
 func (l *Local) OpenPartial(dstAbs string, offset int64) (*os.File, string, error) {
-	path := PartialName(l.Canon(), dstAbs)
+	path := PartialName(l.Root().Canon, dstAbs)
 	if offset < 0 {
 		return nil, path, errors.New("negative partial offset")
 	}
@@ -75,10 +69,10 @@ func (l *Local) OpenPartial(dstAbs string, offset int64) (*os.File, string, erro
 	return f, path, nil
 }
 
-func (l *Local) WritePartial(dstAbs string, offset int64, data io.Reader) (string, error) {
-	f, path, err := l.OpenPartial(dstAbs, offset)
+func (l *Local) WritePartial(dstAbs string, offset int64, data io.Reader) error {
+	f, _, err := l.OpenPartial(dstAbs, offset)
 	if err != nil {
-		return path, err
+		return err
 	}
 	_, err = io.Copy(f, data)
 	if err == nil {
@@ -88,5 +82,5 @@ func (l *Local) WritePartial(dstAbs string, offset int64, data io.Reader) (strin
 	if err == nil {
 		err = closeErr
 	}
-	return path, err
+	return err
 }

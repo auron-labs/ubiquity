@@ -2,6 +2,7 @@ package prop
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,30 +11,53 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/replica"
+	"github.com/aaronflorey/unison-rs/internal/server"
 )
 
+func TestMain(m *testing.M) {
+	// dialServer runs this test binary as the ssh command; it then serves -server.
+	if os.Args[len(os.Args)-1] == "-server" {
+		os.Exit(server.Run(os.Stdin, os.Stdout, os.Stderr))
+	}
+	os.Exit(m.Run())
+}
+
+// measuredRemote is an ssh:// replica that records its file reads.
 type measuredRemote struct {
-	*replica.Local
+	replica.Target
 	reads  int
 	offset int64
 }
 
-func (r *measuredRemote) Canon() string { return "ssh://fixture" + r.RootPath }
-func (r *measuredRemote) ReadFile(abs string) (io.ReadCloser, error) {
-	r.reads++
-	return r.Local.ReadFile(abs)
+func dialServer(t *testing.T) *measuredRemote {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := replica.ParseRoot("ssh://fixture" + t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := replica.Open(context.Background(), root, replica.SSHOptions{SSHCmd: exe, ServerCmd: "unison"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = target.Close() })
+	return &measuredRemote{Target: target}
 }
 
 func (r *measuredRemote) ReadFileAt(abs string, offset int64) (io.ReadCloser, error) {
+	r.reads++
 	r.offset = offset
-	return r.Local.ReadFileAt(abs, offset)
+	return r.Target.ReadFileAt(abs, offset)
 }
 
 func TestBuiltinResumeVerifiesPrefix(t *testing.T) {
 	contents := strings.Repeat(".", 1024*1024+32)
 	for _, mode := range []string{"valid", "corrupt", "small", "complete", "corrupt-complete"} {
 		t.Run(mode, func(t *testing.T) {
-			src := &measuredRemote{Local: &replica.Local{RootPath: t.TempDir()}}
+			src := dialServer(t)
 			dst := &replica.Local{RootPath: t.TempDir()}
 			source, final := src.Abs("f"), dst.Abs("f")
 			if err := os.WriteFile(source, []byte(contents), 0o644); err != nil {
@@ -58,7 +82,7 @@ func TestBuiltinResumeVerifiesPrefix(t *testing.T) {
 			case "corrupt-complete":
 				prefix = "x" + contents[1:]
 			}
-			partial := replica.PartialName(dst.Canon(), final)
+			partial := replica.PartialName(dst.Root().Canon, final)
 			if err := os.WriteFile(partial, []byte(prefix), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -73,7 +97,7 @@ func TestBuiltinResumeVerifiesPrefix(t *testing.T) {
 			}
 			switch {
 			case mode == "valid":
-				if src.reads != 0 || src.offset != int64(len(prefix)) || !strings.Contains(output.String(), "bytes previously transferred") {
+				if src.reads != 1 || src.offset != int64(len(prefix)) || !strings.Contains(output.String(), "bytes previously transferred") {
 					t.Fatalf("verified prefix retransferred: reads=%d offset=%d log=%s", src.reads, src.offset, &output)
 				}
 			case mode == "complete":
@@ -92,7 +116,7 @@ func TestBuiltinResumeVerifiesPrefix(t *testing.T) {
 }
 
 func TestExternalCopyRetainsPartialAndSelectsResumeProgram(t *testing.T) {
-	src := &measuredRemote{Local: &replica.Local{RootPath: t.TempDir()}}
+	src := dialServer(t)
 	dst := &replica.Local{RootPath: t.TempDir()}
 	source, final := src.Abs("f"), dst.Abs("f")
 	contents := strings.Repeat(".", 1024*1024+32)
@@ -124,7 +148,7 @@ func TestExternalCopyRetainsPartialAndSelectsResumeProgram(t *testing.T) {
 	if _, err := os.Stat(final); !os.IsNotExist(err) {
 		t.Fatalf("failed transfer replaced final path: %v", err)
 	}
-	partial := replica.PartialName(dst.Canon(), final)
+	partial := replica.PartialName(dst.Root().Canon, final)
 	if got, err := os.ReadFile(partial); err != nil || string(got) != contents[:1048577] {
 		t.Fatalf("external partial lost: length=%d %v", len(got), err)
 	}

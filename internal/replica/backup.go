@@ -1,7 +1,6 @@
 package replica
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,7 +10,7 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/scan"
-	"golang.org/x/sys/unix"
+	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
 // BackupOptions carries naming and retention settings to the filesystem's host.
@@ -31,7 +30,7 @@ func (l *Local) CentralBackupDirectory(o BackupOptions) (string, error) {
 
 // Backup copies an approved object without removing the live destination.
 // The caller must verify it again before performing a destructive operation.
-func (l *Local) Backup(root, path, abs string, o BackupOptions) error {
+func (l *Local) Backup(path, abs string, o BackupOptions) error {
 	st, err := os.Lstat(abs)
 	if os.IsNotExist(err) {
 		return nil
@@ -39,7 +38,7 @@ func (l *Local) Backup(root, path, abs string, o BackupOptions) error {
 	if err != nil {
 		return err
 	}
-	dir, path, err := backupLocation(root, path, o)
+	dir, path, err := backupLocation(l.RootPath, path, o)
 	if err != nil {
 		return err
 	}
@@ -189,7 +188,7 @@ func copyBackup(src, dst string) (err error) {
 			return err
 		}
 		created = true
-		return copyBackupXattrs(src, dst)
+		return xattr.Copy(src, dst)
 	}
 	if st.IsDir() {
 		if err := os.Mkdir(dst, 0o700); err != nil {
@@ -234,47 +233,8 @@ func copyBackup(src, dst string) (err error) {
 	if err := os.Chmod(dst, st.Mode()); err != nil {
 		return err
 	}
-	if err := copyBackupXattrs(src, dst); err != nil {
+	if err := xattr.Copy(src, dst); err != nil {
 		return err
 	}
 	return os.Chtimes(dst, st.ModTime(), st.ModTime())
-}
-
-func copyBackupXattrs(src, dst string) error {
-	size, err := unix.Llistxattr(src, nil)
-	if errors.Is(err, unix.ENOTSUP) {
-		return nil // Filesystems without xattrs have no attributes to preserve.
-	}
-	if err != nil {
-		return errWithPath("listxattr", src, err)
-	}
-	if size == 0 {
-		return nil
-	}
-	names := make([]byte, size)
-	n, err := unix.Llistxattr(src, names)
-	if err != nil {
-		return errWithPath("listxattr", src, err)
-	}
-	for name := range strings.SplitSeq(string(names[:n]), "\x00") {
-		if name == "" {
-			continue
-		}
-		size, err := unix.Lgetxattr(src, name, nil)
-		if err != nil {
-			return errWithPath("getxattr", src, err)
-		}
-		value := make([]byte, size)
-		if size > 0 {
-			n, err := unix.Lgetxattr(src, name, value)
-			if err != nil {
-				return errWithPath("getxattr", src, err)
-			}
-			value = value[:n]
-		}
-		if err := unix.Lsetxattr(dst, name, value, 0); err != nil {
-			return errWithPath("setxattr", dst, err)
-		}
-	}
-	return nil
 }

@@ -22,17 +22,18 @@ func (r *interruptedPartialReader) Read(b []byte) (int, error) {
 func TestPartialRetainsInterruptedPrefix(t *testing.T) {
 	local := &Local{RootPath: t.TempDir()}
 	dst := local.Abs("f")
-	path, err := local.WritePartial(dst, 0, &interruptedPartialReader{})
+	path := PartialName(local.Root().Canon, dst)
+	err := local.WritePartial(dst, 0, &interruptedPartialReader{})
 	if err == nil {
 		t.Fatal("interruption was ignored")
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != "prefix" {
 		t.Fatalf("partial lost: %q %v", got, err)
 	}
-	if _, err := local.WritePartial(dst, 5, strings.NewReader("wrong offset")); err == nil {
+	if err := local.WritePartial(dst, 5, strings.NewReader("wrong offset")); err == nil {
 		t.Fatal("concurrently changed prefix length accepted")
 	}
-	if _, err := local.WritePartial(dst, 6, strings.NewReader("suffix")); err != nil {
+	if err := local.WritePartial(dst, 6, strings.NewReader("suffix")); err != nil {
 		t.Fatal(err)
 	}
 	r, err := local.ReadFileAt(path, 6)
@@ -53,11 +54,11 @@ func TestPartialRefusesSymlinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst := local.Abs("f")
-	if err := os.Symlink(victim, PartialName(local.Canon(), dst)); err != nil {
+	if err := os.Symlink(victim, PartialName(local.Root().Canon, dst)); err != nil {
 		t.Fatal(err)
 	}
 	for _, offset := range []int64{-1, 0, 8} {
-		if _, err := local.WritePartial(dst, offset, strings.NewReader("corrupt")); err == nil {
+		if err := local.WritePartial(dst, offset, strings.NewReader("corrupt")); err == nil {
 			t.Errorf("symlink partial accepted at offset %d", offset)
 		}
 	}

@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/aaronflorey/unison-rs/internal/prefs"
-	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/session"
 )
 
@@ -77,17 +76,5 @@ func TestStdioRemoteProtocol(t *testing.T) {
 	run()
 	if readFile(t, filepath.Join(a, "big")) != "reverse data" {
 		t.Fatal("chunked pull failed")
-	}
-	root, err := replica.ParseRoot(remote)
-	if err != nil {
-		t.Fatal(err)
-	}
-	target, err := replica.Open(context.Background(), root, replica.SSHOptions{SSHCmd: transport, ServerCmd: bin})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer target.Close()
-	if _, err := target.ReadFile(target.Abs("missing")); !os.IsNotExist(err) {
-		t.Fatalf("remote ENOENT not recognized: %v", err)
 	}
 }

@@ -68,7 +68,7 @@ func TestTypeReplacementsPropagateAndRemainStable(t *testing.T) {
 
 type failStagedCopy struct{ *replica.Local }
 
-func (t *failStagedCopy) ReadFile(string) (io.ReadCloser, error) {
+func (t *failStagedCopy) ReadFileAt(string, int64) (io.ReadCloser, error) {
 	return nil, errors.New("injected transfer failure")
 }
 

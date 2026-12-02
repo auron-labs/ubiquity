@@ -56,7 +56,7 @@ func (l *Local) DumpArchive(dir, name string, data io.Reader) error {
 	if err := CheckArchiveDumpDestination(path); err != nil {
 		return err
 	}
-	file, err := os.OpenFile(TempName(l.Canon(), path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := os.OpenFile(TempName(l.Root().Canon, path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
@@ -78,6 +78,5 @@ func (s *SSH) DumpArchive(_ string, name string, data io.Reader) error {
 	if _, err := ArchiveDumpPath("", name); err != nil {
 		return err
 	}
-	_, err := s.writeStream("dumpArchive", name, 0, false, data)
-	return err
+	return s.writeStream(&WireRequest{Op: OpDumpArchive, Name: name}, data)
 }
