@@ -11,10 +11,6 @@ type FileOp struct {
 	Attr  string `json:"Attr"`  // xattr name
 }
 
-type RunSpec struct {
-	Flags []string // extra flags for this run (same spellings both binaries)
-}
-
 type Expect struct {
 	Code  int  // expected exit code; -1 = don't check
 	Items *int // expected reconcile decision count; nil = don't check
