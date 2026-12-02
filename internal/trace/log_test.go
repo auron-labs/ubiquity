@@ -99,21 +99,20 @@ func TestRotation(t *testing.T) {
 				if err := syscall.Kill(os.Getpid(), syscall.SIGUSR1); err != nil {
 					t.Fatal(err)
 				}
+				// The signal is handled asynchronously: write until a message
+				// lands in a newly opened file.
 				deadline := time.Now().Add(3 * time.Second)
 				for {
-					l.mu.Lock()
-					closed := l.file == nil
-					l.mu.Unlock()
-					if closed {
+					if err := l.Only("rotated\n"); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := os.Stat(path); err == nil {
 						break
 					}
 					if time.Now().After(deadline) {
-						t.Fatal("SIGUSR1 did not close the log")
+						t.Fatal("SIGUSR1 did not reopen the log")
 					}
 					time.Sleep(time.Millisecond)
-				}
-				if err := l.Only("rotated\n"); err != nil {
-					t.Fatal(err)
 				}
 			}
 			data, err = os.ReadFile(path)
