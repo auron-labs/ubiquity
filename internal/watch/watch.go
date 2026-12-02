@@ -11,11 +11,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -26,9 +26,11 @@ import (
 // Event is a filesystem notification. Stale=true means events were lost
 // or the backend reconnected; consumers must do a FULL rescan.
 // Path is relative to the watched root ("" = root itself).
+// Err is the watcher failure behind a Stale event, when there is one.
 type Event struct {
 	Path  string
 	Stale bool
+	Err   error
 }
 
 // Backend is a source of filesystem events for one root.
@@ -40,7 +42,7 @@ type Backend interface {
 // New returns a backend for root: "fsnotify" (default) or "watchman".
 func New(kind, root string) (Backend, error) {
 	switch kind {
-	case "", "fsnotify":
+	case "fsnotify":
 		backend, err := newFSNotify(root)
 		if err != nil {
 			return nil, err
@@ -60,8 +62,6 @@ func New(kind, root string) (Backend, error) {
 // isTmp mirrors Unison's temp-file convention (.unison.*.unison.tmp);
 // events for our own temps are dropped to avoid self-trigger loops.
 func isTmp(name string) bool { return core.IsTempName(filepath.ToSlash(name)) }
-
-// ---------------- fsnotify ----------------
 
 type fsBackend struct {
 	w    *fsnotify.Watcher
@@ -92,11 +92,11 @@ func newFSNotify(root string) (*fsBackend, error) {
 }
 
 func (b *fsBackend) addRecursive(dir string) error {
-	return filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if !info.IsDir() {
+		if !d.IsDir() {
 			return nil
 		}
 		b.mu.Lock()
@@ -120,7 +120,7 @@ func (b *fsBackend) forget(dir string) {
 		return
 	}
 	for p := range b.dirs {
-		if p == dir || strings.HasPrefix(p, dir+string(filepath.Separator)) {
+		if core.Under(filepath.ToSlash(p), filepath.ToSlash(dir)) {
 			_ = b.w.Remove(p)
 			delete(b.dirs, p)
 		}
@@ -151,31 +151,35 @@ func (b *fsBackend) loop() {
 			if ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
 				b.forget(ev.Name)
 			}
-			// Watch newly created directories recursively.
 			if ev.Op&fsnotify.Create != 0 {
 				if info, err := os.Lstat(ev.Name); err == nil && info.IsDir() {
-					_ = b.addRecursive(ev.Name)
+					if err := b.addRecursive(ev.Name); err != nil {
+						// Part of the subtree is unwatched; only a rescan sees it.
+						emit(b.out, Event{Stale: true, Err: fmt.Errorf("watch %s: %w", ev.Name, err)})
+					}
 				}
 			}
 			if ev.Op&(fsnotify.Create|fsnotify.Write|fsnotify.Remove|fsnotify.Rename) != 0 {
-				select {
-				case b.out <- Event{Path: b.rel(ev.Name)}:
-				default: // queue full => caller will rescan anyway
-					select {
-					case b.out <- Event{Stale: true}:
-					default:
-					}
-				}
+				emit(b.out, Event{Path: b.rel(ev.Name)})
 			}
 		case err, ok := <-b.w.Errors:
 			if !ok {
 				return
 			}
-			_ = err
-			select {
-			case b.out <- Event{Stale: true}:
-			default:
-			}
+			emit(b.out, Event{Stale: true, Err: err})
+		}
+	}
+}
+
+// emit never blocks a backend: when the queue is full the consumer gets a
+// Stale event instead, if there is room for one.
+func emit(out chan Event, e Event) {
+	select {
+	case out <- e:
+	default:
+		select {
+		case out <- Event{Stale: true}:
+		default:
 		}
 	}
 }
@@ -188,8 +192,6 @@ func (b *fsBackend) Close() error {
 	b.wg.Wait()
 	return err
 }
-
-// ---------------- watchman ----------------
 
 // watchmanBackend drives the installed `watchman` binary:
 //
@@ -311,7 +313,7 @@ func (b *watchmanBackend) subscribe() (*watchmanStream, error) {
 	sub := map[string]any{
 		// All synchronizable types matter: empty directories and symlinks
 		// must schedule scans just as regular files do.
-		"expression": []any{"not", []any{"match", ".unison.*.unison.tmp", "basename", map[string]any{"includedotfiles": true}}},
+		"expression": []any{"not", []any{"match", core.TempPrefix + "*" + core.TempSuffix, "basename", map[string]any{"includedotfiles": true}}},
 		"fields":     []string{"name"},
 	}
 	if wp.RelativePath != "" {
@@ -357,17 +359,6 @@ func (b *watchmanBackend) subscribe() (*watchmanStream, error) {
 	}
 }
 
-func (b *watchmanBackend) emit(e Event) {
-	select {
-	case b.out <- e:
-	default:
-		select {
-		case b.out <- Event{Stale: true}:
-		default:
-		}
-	}
-}
-
 func (b *watchmanBackend) loop(stream *watchmanStream) {
 	defer b.wg.Done()
 	backoff := 100 * time.Millisecond
@@ -381,7 +372,7 @@ func (b *watchmanBackend) loop(stream *watchmanStream) {
 			var err error
 			stream, err = b.subscribe()
 			if err != nil {
-				b.emit(Event{Stale: true})
+				emit(b.out, Event{Stale: true, Err: err})
 				if !sleepOrDone(b.done, backoff) {
 					return
 				}
@@ -409,7 +400,7 @@ func (b *watchmanBackend) loop(stream *watchmanStream) {
 		if !dead {
 			return
 		}
-		b.emit(Event{Stale: true})
+		emit(b.out, Event{Stale: true})
 		if !sleepOrDone(b.done, backoff) {
 			return
 		}
@@ -447,7 +438,7 @@ func (b *watchmanBackend) readStream(dec *json.Decoder) (dead bool) {
 			return true
 		}
 		if pdu.Fresh || pdu.Warning != "" {
-			b.emit(Event{Stale: true})
+			emit(b.out, Event{Stale: true})
 		}
 
 		for _, raw := range pdu.Files {
@@ -463,7 +454,7 @@ func (b *watchmanBackend) readStream(dec *json.Decoder) (dead bool) {
 				}
 			}
 			if name != "" && !isTmp(name) {
-				b.emit(Event{Path: filepath.ToSlash(name)})
+				emit(b.out, Event{Path: filepath.ToSlash(name)})
 			}
 		}
 	}

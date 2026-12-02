@@ -22,7 +22,7 @@ type Local struct {
 	RootPath string // canonical absolute root ("" usable for stateless serving)
 }
 
-var statOpts = &scan.Options{SyncOwner: true, SyncGroup: true}
+var statOpts = &scan.Options{PS: core.PropsSync{Owner: true, Group: true}}
 
 // Canon returns the canonical root string.
 func (l *Local) Canon() string { return l.RootPath }
@@ -253,9 +253,7 @@ func (l *Local) SetProps(abs string, src core.Props, o *PropOpts) (*scan.Info, e
 		return nil, err
 	}
 	options := *statOpts
-	options.SyncOwner, options.SyncGroup = o.PS.Owner, o.PS.Group
-	options.SyncTimes = o.PS.Times
-	options.NumericIDs = o.PS.NumericIDs
+	options.PS = core.PropsSync{Owner: o.PS.Owner, Group: o.PS.Group, Times: o.PS.Times, NumericIDs: o.PS.NumericIDs}
 	// None means no xattr properties were requested. Preserve that archive
 	// state rather than adopting an independently observed destination set.
 	if src.Xattrs != "" {

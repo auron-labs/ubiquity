@@ -170,7 +170,7 @@ func TestMergeRejectsConcurrentEditsAndCancellation(t *testing.T) {
 				defer cancel()
 				command = "sleep 30; " + command
 			}
-			s.Merge, _ = pred.NewMatcher([]string{"Name f -> " + command}, false)
+			s.Merge, _ = pred.NewMatcher([]string{"Name f -> " + command}, core.CaseSensitive)
 			it := items[0]
 			it.Direction = core.MergeDir
 			res := propagateItem(ctx, s, ta, tb, it, sa, sb, arch)
@@ -211,8 +211,8 @@ func TestMergeArchivesOnlySuccessfulReplacement(t *testing.T) {
 	writeFile(t, filepath.Join(b, "f"), "right changed differently")
 	s, ta, tb, sa, sb, arch, items := preparePropagation(t, a, b, st)
 	defer arch.Close()
-	s.Merge, _ = pred.NewMatcher([]string{"Name f -> printf merged > NEW"}, false)
-	s.Backup, _ = pred.NewMatcher([]string{"Name f"}, false)
+	s.Merge, _ = pred.NewMatcher([]string{"Name f -> printf merged > NEW"}, core.CaseSensitive)
+	s.Backup, _ = pred.NewMatcher([]string{"Name f"}, core.CaseSensitive)
 	s.mergeOutput = &bytes.Buffer{}
 	it := items[0]
 	it.Direction = core.MergeDir

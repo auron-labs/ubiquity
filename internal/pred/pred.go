@@ -34,13 +34,12 @@ type Pattern struct {
 // Matcher is a set of compiled patterns.
 type Matcher struct {
 	patterns []Pattern
-	foldCase bool
-	latin1   bool
+	mode     core.CaseMode
 	ready    sync.Once
 }
 
 // compile one PATHSPEC entry: "Kind spec" optionally "-> value".
-func compile(spec string, foldCase bool, latin1 bool) (Pattern, error) {
+func compile(spec string, mode core.CaseMode) (Pattern, error) {
 	s := " " + spec + " "
 	p := Pattern{Raw: spec}
 	if i := strings.LastIndex(s, " -> "); i >= 0 {
@@ -55,15 +54,16 @@ func compile(spec string, foldCase bool, latin1 bool) (Pattern, error) {
 	sp := strings.IndexByte(s, ' ')
 	var kind, body string
 	if sp < 0 {
-		// Unison requires a keyword; treat bare words as Name for
-		// friendlier UX?  No — mirror the reference: error out.
+		// Source requires a keyword.
 		return p, fmt.Errorf("invalid pattern %q (expected 'Name|Path|BelowPath|Regex <spec>')", spec)
 	}
 	kind, body = s[:sp], strings.Trim(s[sp+1:], " \t\n\r")
-	if foldCase && !latin1 {
-		body = core.FoldCase(body, false)
+	// Unicode mode normalizes patterns and paths; Latin-1 mode matches
+	// case-insensitively instead (case.ml normalizePattern/caseInsensitiveMatch).
+	if mode == core.CaseUnicodeInsensitive {
+		body = mode.Fold(body)
 	}
-	body = core.ByteString(body)
+	body = byteString(body)
 	var reSrc string
 	var source *regexProgram
 	var err error
@@ -73,7 +73,6 @@ func compile(spec string, foldCase bool, latin1 bool) (Pattern, error) {
 		if e != nil {
 			return p, e
 		}
-		// basename at any depth
 		reSrc = "^((?s:.*)/)?" + strings.TrimPrefix(g, "^")
 	case "Path":
 		if strings.HasPrefix(body, "/") {
@@ -90,7 +89,7 @@ func compile(spec string, foldCase bool, latin1 bool) (Pattern, error) {
 	case "Regex":
 		source, err = parseRegex(body)
 		if err == nil {
-			if foldCase && latin1 {
+			if mode == core.CaseInsensitive {
 				source.foldLatin()
 			}
 			if source.root.hasAnchor() {
@@ -108,7 +107,7 @@ func compile(spec string, foldCase bool, latin1 bool) (Pattern, error) {
 	if kind == "Regex" {
 		reSrc = "^(" + reSrc + ")$"
 	}
-	if foldCase && latin1 {
+	if mode == core.CaseInsensitive {
 		reSrc = "(?i)" + reSrc
 	}
 	p.re, err = regexp.Compile(reSrc)
@@ -138,13 +137,11 @@ func (m *Matcher) prepare() {
 	})
 }
 
-// NewMatcher compiles a list of PATHSPEC entries.
-// foldCase applies case-folding per Unison's case handling.
-func NewMatcher(specs []string, foldCase bool, latin1 ...bool) (*Matcher, error) {
-	latin := len(latin1) > 0 && latin1[0]
-	m := &Matcher{foldCase: foldCase, latin1: latin}
+// NewMatcher compiles a list of PATHSPEC entries matched under mode.
+func NewMatcher(specs []string, mode core.CaseMode) (*Matcher, error) {
+	m := &Matcher{mode: mode}
 	for _, s := range specs {
-		p, err := compile(s, foldCase, latin)
+		p, err := compile(s, mode)
 		if err != nil {
 			return nil, err
 		}
@@ -201,10 +198,20 @@ func (m *Matcher) AssocAll(path string) []string {
 }
 
 func (m *Matcher) pathString(path string) string {
-	if m.foldCase && !m.latin1 {
-		path = core.FoldCase(path, false)
+	if m.mode == core.CaseUnicodeInsensitive {
+		path = m.mode.Fold(path)
 	}
-	return core.ByteString(path)
+	return byteString(path)
+}
+
+// byteString gives the byte-oriented upstream pattern engine a one-rune-per-byte
+// representation when executing patterns with Go's rune-oriented regexp package.
+func byteString(s string) string {
+	var b strings.Builder
+	for i := range len(s) {
+		b.WriteRune(rune(s[i]))
+	}
+	return b.String()
 }
 
 // Ignored combines this matcher's patterns (the `ignore` set) with a

@@ -10,10 +10,10 @@ package core
 type Type int
 
 const (
-	Absent  Type = iota // path refers to nothing
-	File                // ordinary file
-	Dir                 // directory
-	Symlink             // symbolic link
+	Absent Type = iota
+	File
+	Dir
+	Symlink
 )
 
 func (t Type) String() string {
@@ -29,7 +29,7 @@ func (t Type) String() string {
 	}
 }
 
-// Stamp is the fast-detection stamp stored in the archive
+// StampKind is the fast-detection stamp stored in the archive
 // (Fileinfo.stamp: InodeStamp / NoStamp / RescanStamp).
 type StampKind int
 
@@ -61,7 +61,7 @@ type Props struct {
 	// recorded while times were synchronized. Otherwise it is NotSynced and
 	// compares equal only to another NotSynced value.
 	TimeSynced bool   `json:"TimeSynced"`
-	Size       int64  `json:"Size"`  // file size in bytes
+	Size       int64  `json:"Size"`
 	Inode      uint64 `json:"Inode"` // inode number (0 when unavailable)
 	Ctime      int64  `json:"Ctime"` // ctime, ns since epoch (used for props-rescan bookkeeping)
 }
@@ -178,37 +178,21 @@ type ReconItem struct {
 	Move             *Move
 }
 
-// IsDifferent reports whether this item needs propagation.
-func (r *ReconItem) IsDifferent() bool { return r.Problem == "" }
-
-// Action is the executable consequence of a ReconItem after direction
-// resolution: what propagate must do to the destination replica.
+// ActionKind is what propagation must do to the destination replica.
 type ActionKind int
 
 const (
-	ActNothing  ActionKind = iota
-	ActCopy                // file/dir/symlink content copy (incl. props)
-	ActDelete              // delete on destination
-	ActSetProps            // only metadata differs: set props on destination
+	ActCopy     ActionKind = iota // file/dir/symlink content copy (incl. props)
+	ActDelete                     // delete on destination
+	ActSetProps                   // only metadata differs: set props on destination
 )
-
-type Action struct {
-	Path     string
-	Kind     ActionKind
-	Dir      Direction // Replica1ToReplica2 or Replica2ToReplica1
-	New      Content   // source side's new content (Copy/SetProps)
-	OldType  Type      // destination's current type (for replace)
-	Conflict string    // non-empty => item is a conflict, not propagated
-	Reason   string
-}
 
 // Exit codes (uicommon.ml: perfectExit/skippyExit/failedExit/fatalExit).
 const (
-	ExitPerfect  = 0 // everything's okay
-	ExitSkippy   = 1 // some items skipped, no failure
-	ExitFailed   = 2 // non-fatal failure
-	ExitFatal    = 3 // fatal failure
-	ExitNoStdout = 37
+	ExitPerfect = 0
+	ExitSkippy  = 1
+	ExitFailed  = 2
+	ExitFatal   = 3
 )
 
 func (r ReconItem) PathFor(side int) string {

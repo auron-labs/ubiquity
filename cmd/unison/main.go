@@ -154,10 +154,7 @@ func run() int {
 			Backend: s.Prof.WatchBackend,
 			Rescan:  time.Duration(s.Prof.WatchScanInterval) * time.Second,
 		}
-		// Reuse configuration and interactive ignore state without
-		// respawning the Pkl evaluator every cycle.
-		mk := func() *session.Settings { return s }
-		return daemon.Loop(ctx, p, mk, os.Stdout, os.Stderr)
+		return daemon.Loop(ctx, p, s, os.Stdout, os.Stderr)
 	}
 	return session.Run(ctx, s, os.Stdout, os.Stderr)
 }

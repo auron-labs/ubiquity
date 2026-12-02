@@ -25,7 +25,7 @@ import (
 
 // Options are the resolved preferences propagation depends on.
 type Options struct {
-	PS                     scan.PropsSync
+	PS                     core.PropsSync
 	Scan                   *scan.Options
 	DontChmod              bool
 	Rsync                  bool   // use rsync executable for file data (local<->local only)
@@ -110,11 +110,11 @@ func checkNoUpdates(dst replica.Target, abs string, want *scan.Info, scanOpt *sc
 				follow = append(follow, "Regex "+regexp.QuoteMeta(p))
 			}
 		}
-		matcher, err := pred.NewMatcher(follow, false)
+		matcher, err := pred.NewMatcher(follow, core.CaseSensitive)
 		if err != nil {
 			return err
 		}
-		approved := &scan.Options{SyncOwner: true, SyncGroup: true, Follow: matcher, FollowSpecs: follow}
+		approved := &scan.Options{PS: core.PropsSync{Owner: true, Group: true}, Follow: matcher, FollowSpecs: follow}
 		if scanOpt != nil {
 			*approved = *scanOpt
 			approved.Follow, approved.FollowSpecs = matcher, follow
@@ -360,7 +360,7 @@ func SetProps(dst replica.Target, dstAbs, path string, src core.Props, o *Option
 	// Time.diff (props.ml:526): a time similar to the destination's is not
 	// applied again.
 	if expected != nil && expected.Typ == core.File && expected.Desc.TimeSynced && src.TimeSynced &&
-		scan.SameTime(expected.Desc.Mtime, src.Mtime, true) {
+		core.SameTime(expected.Desc.Mtime, src.Mtime, true) {
 		options.PS.Times = false
 	}
 	post, err := dst.SetProps(dstAbs, src, options)

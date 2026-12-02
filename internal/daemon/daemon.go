@@ -45,9 +45,6 @@ type Params struct {
 	// Rescan is the `watchScanInterval` safety-rescan period; armed
 	// only while at least one watcher is active (0 = off).
 	Rescan time.Duration
-	// Debounce is the event-coalescing window (default 200ms): a burst
-	// of notifications collapses into a single run.
-	Debounce time.Duration
 }
 
 // ParseRepeat interprets the `repeat` preference:
@@ -62,45 +59,38 @@ func ParseRepeat(s string) (poll time.Duration, err error) {
 	if s == "" {
 		return 0, nil
 	}
+	invalid := fmt.Errorf("option `-repeat' expects a number of seconds, 'watch', or 'watch+N' (got %q)", s)
 	if rest, ok := strings.CutPrefix(s, "watch"); ok {
 		if rest == "" {
 			return 0, nil
 		}
 		n, err := strconv.Atoi(strings.TrimPrefix(rest, "+"))
 		if !strings.HasPrefix(rest, "+") || err != nil || n < 0 {
-			return 0, fmt.Errorf("option `-repeat' expects a number of seconds, 'watch', or 'watch+N' (got %q)", s)
+			return 0, invalid
 		}
 		return time.Duration(n) * time.Second, nil
 	}
 	if strings.HasPrefix(s, "+") || strings.HasPrefix(s, "-") {
-		return 0, fmt.Errorf("option `-repeat' expects a number of seconds, 'watch', or 'watch+N' (got %q)", s)
+		return 0, invalid
 	}
 	n, err := strconv.Atoi(s)
 	if err != nil {
-		return 0, fmt.Errorf("option `-repeat' expects a number of seconds, 'watch', or 'watch+N' (got %q)", s)
+		return 0, invalid
 	}
 	return time.Duration(n) * time.Second, nil
 }
 
-// Loop runs the foreground daemon until ctx is cancelled. mk produces
-// the settings for each run (sharing one *session.Settings is intended
-// — session.Run is re-entrant and mutates no Settings state). out/errw
-// receive the normal sync output and diagnostics (slog) respectively.
-// Returns the last completed run's exit code, or 0 when none ran.
-func Loop(ctx context.Context, p Params, mk func() *session.Settings, out, errw io.Writer) int {
-	if p.Debounce <= 0 {
-		p.Debounce = 200 * time.Millisecond
-	}
-	if p.Backend == "" {
-		p.Backend = "fsnotify"
-	}
-	log := slog.New(slog.NewTextHandler(errw, nil))
+// debounce is the event-coalescing window: a burst of notifications
+// collapses into a single run.
+const debounce = 200 * time.Millisecond
 
-	s0 := mk()
-	if s0 == nil {
-		fmt.Fprintln(errw, "daemon: cannot resolve synchronization settings")
-		return core.ExitFatal
-	}
+// Loop runs the foreground daemon until ctx is cancelled, reusing s for
+// every run (session.Run is re-entrant and mutates no Settings state).
+// out/errw receive the normal sync output and diagnostics (slog)
+// respectively. Returns the last completed run's exit code, or 0 when
+// none ran.
+func Loop(ctx context.Context, p Params, s *session.Settings, out, errw io.Writer) int {
+	log := slog.New(slog.NewTextHandler(errw, nil))
 
 	// Watchers start BEFORE the initial sync so notifications during
 	// the first run are queued rather than missed. Remote (ssh://)
@@ -109,7 +99,7 @@ func Loop(ctx context.Context, p Params, mk func() *session.Settings, out, errw 
 	var backends []watch.Backend
 	var wg sync.WaitGroup
 	if p.Backend != "none" {
-		for _, r := range [2]replica.Root{s0.R1, s0.R2} {
+		for _, r := range [2]replica.Root{s.R1, s.R2} {
 			if r.Kind != replica.LocalKind {
 				log.Info("remote root is not watched; it relies on the poll interval",
 					"root", r.Canon)
@@ -156,11 +146,6 @@ func Loop(ctx context.Context, p Params, mk func() *session.Settings, out, errw 
 	last := 0
 	run := func(reason string) {
 		log.Info("sync run starting", "trigger", reason)
-		s := mk()
-		if s == nil {
-			log.Error("settings unavailable; run skipped")
-			return
-		}
 		code := session.Run(ctx, s, out, errw)
 		if ctx.Err() != nil {
 			// The run was interrupted by shutdown — its code is not
@@ -192,24 +177,22 @@ func schedule(ctx context.Context, p Params, events <-chan watch.Event, watching
 		}
 		*c = nil
 	}
+	startTimer := func(t **time.Timer, d time.Duration) <-chan time.Time {
+		if *t == nil {
+			*t = time.NewTimer(d)
+		} else {
+			(*t).Reset(d)
+		}
+		return (*t).C
+	}
 	armTimers := func() {
 		// Poll/rescan measure from the END of the previous run
 		// (upstream sleeps between runs too).
 		if p.Poll > 0 {
-			if pollT == nil {
-				pollT = time.NewTimer(p.Poll)
-			} else {
-				pollT.Reset(p.Poll)
-			}
-			pollC = pollT.C
+			pollC = startTimer(&pollT, p.Poll)
 		}
 		if p.Rescan > 0 && watching {
-			if rescanT == nil {
-				rescanT = time.NewTimer(p.Rescan)
-			} else {
-				rescanT.Reset(p.Rescan)
-			}
-			rescanC = rescanT.C
+			rescanC = startTimer(&rescanT, p.Rescan)
 		}
 	}
 	armTimers()
@@ -224,20 +207,17 @@ func schedule(ctx context.Context, p Params, events <-chan watch.Event, watching
 			if e.Stale {
 				// Lost/overflowed notifications or a backend
 				// reconnect: only a full rescan can be trusted.
-				log.Warn("watcher reported lost events; running full rescan")
+				if e.Err != nil {
+					log.Warn("watcher failed; running full rescan", "err", e.Err)
+				} else {
+					log.Warn("watcher reported lost events; running full rescan")
+				}
 				stopTimer(&debT, &debC)
 				run("stale")
 				armTimers()
 				continue
 			}
-			// Coalesce: (re)start the debounce window; the burst
-			// collapses into a single run.
-			if debT == nil {
-				debT = time.NewTimer(p.Debounce)
-			} else {
-				debT.Reset(p.Debounce)
-			}
-			debC = debT.C
+			debC = startTimer(&debT, debounce)
 		case <-debC:
 			debC = nil
 			run("events")

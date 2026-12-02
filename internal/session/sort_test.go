@@ -11,11 +11,11 @@ import (
 )
 
 func TestSortActionSizesAndPriorities(t *testing.T) {
-	first, err := pred.NewMatcher([]string{"Path a-clean"}, false)
+	first, err := pred.NewMatcher([]string{"Path a-clean"}, core.CaseSensitive)
 	if err != nil {
 		t.Fatal(err)
 	}
-	last, err := pred.NewMatcher([]string{"Path y-conflict"}, false)
+	last, err := pred.NewMatcher([]string{"Path y-conflict"}, core.CaseSensitive)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Source rx.ml parses bytes; s already has ByteString's one-rune-per-byte form.
+// Source rx.ml parses bytes; s already has byteString's one-rune-per-byte form.
 func parseRegex(s string) (*regexProgram, error) {
 	p := regexParser{chars: []rune(s), arena: regexArena{next: 2}}
 	r, err := p.expression()
@@ -157,38 +157,9 @@ func (p *regexParser) integer() (int, bool, error) {
 }
 
 func (p *regexParser) class() (*regexExpr, error) {
-	negate := p.accept('^')
-	var set [256]bool
-	started := false
-	for !started || !p.accept(']') {
-		a, err := p.classChar()
-		if err != nil {
-			return nil, err
-		}
-		started = true
-		if p.accept('-') {
-			if p.accept(']') {
-				set[a], set['-'] = true, true
-				break
-			}
-			b, err := p.classChar()
-			if err != nil {
-				return nil, err
-			}
-			if b < a {
-				a, b = b, a
-			}
-			for c := a; c <= b; c++ {
-				set[c] = true
-			}
-		} else {
-			set[a] = true
-		}
-	}
-	if negate {
-		for c := range set {
-			set[c] = !set[c]
-		}
+	set, err := parseClass(p.accept('^'), p.accept, p.classChar)
+	if err != nil {
+		return nil, err
 	}
 	return p.arena.set(set), nil
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
+	"github.com/aaronflorey/unison-rs/internal/state"
 	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
@@ -24,21 +25,23 @@ import (
 type Options struct {
 	UnsafeNewFiles     bool // fastercheckUNSAFE: pseudo-fingerprints for newly discovered files only
 	Xattrs             xattr.Options
-	TrackRoot          bool   // retain the empty-path root node
-	AllowMissingRoot   bool   // an absent root is a missing snapshot, not a scan error
-	IgnoreInodeNumbers bool   // ignoreinodenumbers
-	Perms              uint32 // perms mask
-	SyncOwner          bool
-	SyncGroup          bool
-	SyncTimes          bool // times: regular-file modification times are Synced (props.ml:573-579)
-	NumericIDs         bool
-	IgnoreCase         bool
-	Latin1             bool          // unicode=false: compare Latin-1 bytes, not UTF-8 characters
-	PathPrefix         string        // root-relative path when scanning a subtree for verification
-	Ignore             *pred.Matcher // ignore set (compiled)
-	IgnoreNot          *pred.Matcher // ignorenot set (compiled)
-	Immutable          *pred.Matcher // directories whose existing children retain their archive versions
-	ImmutableNot       *pred.Matcher
+	TrackRoot          bool // retain the empty-path root node
+	AllowMissingRoot   bool // an absent root is a missing snapshot, not a scan error
+	IgnoreInodeNumbers bool // ignoreinodenumbers
+	// PS selects the recorded properties; with Times, regular-file
+	// modification times are Synced (props.ml:573-579).
+	PS         core.PropsSync
+	Case       core.CaseMode
+	PathPrefix string // root-relative path when scanning a subtree for verification
+	// Subpaths, FastCheck and ScanStart are used only by Detect; Subpaths
+	// must equal the restriction passed to Tree.
+	Subpaths     []string
+	FastCheck    bool
+	ScanStart    time.Time
+	Ignore       *pred.Matcher
+	IgnoreNot    *pred.Matcher
+	Immutable    *pred.Matcher // directories whose existing children retain their archive versions
+	ImmutableNot *pred.Matcher
 	// IgnoreSpecs/IgnoreNotSpecs carry the raw PATHSPEC strings so a
 	// remote scan (replica.SSH.Tree) can recompile the same matchers
 	// server-side; locally the compiled fields above are authoritative.
@@ -56,9 +59,8 @@ type Options struct {
 	Fingerprint func(abs string) (core.Fingerprint, error)
 }
 
-// fingerprintFor hashes abs via the override or locally.
 func fingerprintFor(opt *Options, abs string) (core.Fingerprint, error) {
-	if opt != nil && opt.Fingerprint != nil {
+	if opt.Fingerprint != nil {
 		return opt.Fingerprint(abs)
 	}
 	return Fingerprint(abs)
@@ -82,9 +84,6 @@ type Info struct {
 	Link string
 }
 
-// hasInodeNumbers mirrors Fs.hasInodeNumbers: true on POSIX filesystems.
-func hasInodeNumbers() bool { return true }
-
 // lstatInfo builds Info for one path. Errors are returned to the caller
 // (they become per-path update errors, mirroring update.ml).
 // rel is the root-relative path used for `follow` matching ("" for
@@ -97,8 +96,7 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 	// fileinfo.ml: `follow` turns the lstat into a stat of the target
 	// (dangling/looping targets surface as per-path errors).
 	resolved := ""
-	if st.Mode&syscall.S_IFMT == syscall.S_IFLNK && opt != nil &&
-		opt.Follow != nil && opt.Follow.Test(rel) {
+	if st.Mode&syscall.S_IFMT == syscall.S_IFLNK && opt.Follow.Test(rel) {
 		if err := syscall.Stat(abs, &st); err != nil {
 			return nil, err
 		}
@@ -109,7 +107,7 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 		}
 	}
 	mtime, ctime := statTimes(&st)
-	inf := &Info{ResolvedPath: resolved, PermMask: opt.Perms, Desc: core.Props{
+	inf := &Info{ResolvedPath: resolved, PermMask: opt.PS.PermMask, Desc: core.Props{
 		Mtime: mtime,
 		Ctime: ctime,
 		// Inode masked to 30 bits as in fileinfo.ml:163
@@ -117,17 +115,17 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 		Inode: st.Ino & 0x3FFFFFFF,
 	}}
 	inf.Desc.Perm = uint32(st.Mode) & 0o7777 //nolint:unconvert // Stat_t.Mode width differs across GOOS
-	if opt.SyncOwner {
+	if opt.PS.Owner {
 		inf.Desc.Uid = int(st.Uid)
-		if !opt.NumericIDs {
+		if !opt.PS.NumericIDs {
 			inf.Desc.UidName = core.IdentityName(inf.Desc.Uid, false)
 		}
 	} else {
 		inf.Desc.Uid = -1
 	}
-	if opt.SyncGroup {
+	if opt.PS.Group {
 		inf.Desc.Gid = int(st.Gid)
-		if !opt.NumericIDs {
+		if !opt.PS.NumericIDs {
 			inf.Desc.GidName = core.IdentityName(inf.Desc.Gid, true)
 		}
 	} else {
@@ -137,7 +135,7 @@ func lstatInfo(abs, rel string, opt *Options) (*Info, error) {
 	case syscall.S_IFREG:
 		inf.Typ = core.File
 		inf.Desc.Size = st.Size
-		inf.Desc.TimeSynced = opt.SyncTimes
+		inf.Desc.TimeSynced = opt.PS.Times
 	case syscall.S_IFDIR:
 		inf.Typ = core.Dir
 	case syscall.S_IFLNK:
@@ -184,14 +182,11 @@ func isSymlinkNow(root, p string) bool {
 // ignored reports whether path is ignored: matches `ignore` and not
 // `ignorenot` (globals.ml shouldIgnore).
 func ignored(opt *Options, path string) bool {
-	if opt == nil {
-		return false
-	}
 	return pred.Ignored(opt.Ignore, opt.IgnoreNot, path)
 }
 
 func prefixedPath(opt *Options, path string) string {
-	if opt != nil && opt.PathPrefix != "" && path != "" {
+	if opt.PathPrefix != "" && path != "" {
 		return opt.PathPrefix + "/" + path
 	}
 	return path
@@ -227,8 +222,8 @@ func Tree(root string, subpaths []string, opt *Options) (map[string]*Info, map[s
 		if err != nil {
 			return nil, nil, err
 		}
-		if opt.IgnoreCase {
-			sp, err = caseSubpath(root, sp, opt.Latin1)
+		if opt.Case != core.CaseSensitive {
+			sp, err = caseSubpath(root, sp, opt.Case)
 			if err != nil {
 				errs[sp] = err
 				continue
@@ -247,7 +242,7 @@ func Tree(root string, subpaths []string, opt *Options) (map[string]*Info, map[s
 }
 
 func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt *Options) error {
-	if opt.IgnoreCase && !opt.Latin1 && !core.ValidUnicodeFilename(rel) {
+	if opt.Case.BadEncoding(rel) {
 		errs[rel] = fmt.Errorf("filename is not valid Unicode: %q", rel)
 		return nil
 	}
@@ -275,7 +270,7 @@ func treeInto(res map[string]*Info, errs map[string]error, abs, rel string, opt 
 	}
 	// links=false: symlinks are silently skipped entirely
 	// (fileinfo.ml shouldIgnore; archive entries preserved).
-	if inf.Typ == core.Symlink && opt != nil && opt.LinksOff {
+	if inf.Typ == core.Symlink && opt.LinksOff {
 		return nil
 	}
 	res[rel] = inf
@@ -326,43 +321,31 @@ func Fingerprint(abs string) (core.Fingerprint, error) {
 // StampFor computes the detection stamp for a scanned file
 // (Fileinfo.stamp).
 func StampFor(inf *Info, opt *Options) (core.StampKind, int64) {
-	if opt.IgnoreInodeNumbers || !hasInodeNumbers() {
+	if opt.IgnoreInodeNumbers {
 		return core.StampNoStamp, 0
 	}
 	return core.StampInode, int64(inf.Desc.Inode)
 }
 
-// SameTime mirrors Props.same_time (props.ml:599-605). bothSynced is true
-// when both values are Time.Synced: truncated seconds then differ by at
-// most one. Otherwise a delta of exactly one hour is tolerated (DST).
-func SameTime(a, b int64, bothSynced bool) bool {
-	if bothSynced {
-		d := int64(core.FloatTime(a)) - int64(core.FloatTime(b))
-		return d >= -1 && d <= 1
-	}
-	d := core.FloatTime(a) - core.FloatTime(b)
-	return d == 0 || d == 3600 || d == -3600
-}
-
-// DataClearlyUnchanged mirrors Fpcache.dataClearlyUnchanged plus the
+// dataClearlyUnchanged mirrors Fpcache.dataClearlyUnchanged plus the
 // same-time guard in Fileinfo.unchanged: under fastcheck a file is
 // treated as unchanged when mtime, size and inode-stamp all match the
 // archive, and the mtime is not suspiciously equal to the scan start.
-func DataClearlyUnchanged(fastCheck bool, scanStart time.Time, inf *Info, archDesc core.Props, archStamp core.StampKind, archStampVal int64) bool {
-	if !fastCheck {
+func dataClearlyUnchanged(opt *Options, inf *Info, arch *state.Entry) bool {
+	if !opt.FastCheck {
 		return false
 	}
-	if !SameTime(inf.Desc.Mtime, archDesc.Mtime, inf.Desc.TimeSynced && archDesc.TimeSynced) || inf.Desc.Size != archDesc.Size {
+	if !core.SameTime(inf.Desc.Mtime, arch.Desc.Mtime, inf.Desc.TimeSynced && arch.Desc.TimeSynced) || inf.Desc.Size != arch.Desc.Size {
 		return false
 	}
 	// If the file was modified exactly at scan start it could still be
 	// being written; treat as changed (Fileinfo.unchanged's t0 check).
-	if inf.Desc.Mtime >= scanStart.UnixNano() {
+	if inf.Desc.Mtime >= opt.ScanStart.UnixNano() {
 		return false
 	}
-	switch archStamp {
+	switch arch.StampKind {
 	case core.StampInode:
-		return int64(inf.Desc.Inode) == archStampVal
+		return int64(inf.Desc.Inode) == arch.StampVal
 	case core.StampRescan:
 		return false
 	default:
@@ -371,8 +354,7 @@ func DataClearlyUnchanged(fastCheck bool, scanStart time.Time, inf *Info, archDe
 }
 
 // caseSubpath resolves user-requested path spelling on case-sensitive hosts.
-func caseSubpath(root, subpath string, latin1 ...bool) (string, error) {
-	latin := len(latin1) > 0 && latin1[0]
+func caseSubpath(root, subpath string, mode core.CaseMode) (string, error) {
 	if subpath == "" {
 		return "", nil
 	}
@@ -389,7 +371,7 @@ func caseSubpath(root, subpath string, latin1 ...bool) (string, error) {
 		}
 		match := ""
 		for _, entry := range entries {
-			if core.FoldCase(entry.Name(), latin) == core.FoldCase(part, latin) {
+			if mode.Fold(entry.Name()) == mode.Fold(part) {
 				if match != "" {
 					return subpath, fmt.Errorf("case-insensitive filename collision at %s", part)
 				}
