@@ -26,7 +26,7 @@ func PreferenceDocumentation(w io.Writer, format string) {
 		return
 	}
 	fmt.Fprintln(w, ".Bd -literal")
-	for _, line := range strings.Split(strings.TrimSuffix(text.String(), "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSuffix(text.String(), "\n"), "\n") {
 		// Literal backslashes must not become roff escapes, and lines beginning
 		// with a dot/apostrophe must not become requests or comments.
 		fmt.Fprintln(w, `\&`+strings.ReplaceAll(line, `\`, `\e`))

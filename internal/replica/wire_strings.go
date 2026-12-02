@@ -23,8 +23,8 @@ func wireStrings(value reflect.Value, encode bool) (reflect.Value, error) {
 			if !utf8.ValidString(s) || strings.HasPrefix(s, wireBytePrefix) {
 				s = wireBytePrefix + base64.StdEncoding.EncodeToString([]byte(s))
 			}
-		} else if strings.HasPrefix(s, wireBytePrefix) {
-			b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(s, wireBytePrefix))
+		} else if after, ok := strings.CutPrefix(s, wireBytePrefix); ok {
+			b, err := base64.StdEncoding.DecodeString(after)
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("invalid wire byte string: %w", err)
 			}

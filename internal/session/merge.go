@@ -10,26 +10,24 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
 	"github.com/aaronflorey/unison-rs/internal/prop"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/shell"
 	"github.com/aaronflorey/unison-rs/internal/state"
 	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
-func mergeQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
-
 // files.ml formatMergeCmd replaces longer tokens before their prefixes.
 func mergeCommand(template, path string, inputs, outputs [2]string, archive, newArchive string, batch bool) (string, error) {
-	template = strings.ReplaceAll(template, "CURRENT1", mergeQuote(inputs[0]))
-	template = strings.ReplaceAll(template, "CURRENT2", mergeQuote(inputs[1]))
+	template = strings.ReplaceAll(template, "CURRENT1", shell.Quote(inputs[0]))
+	template = strings.ReplaceAll(template, "CURRENT2", shell.Quote(inputs[1]))
 	optional := ""
 	if archive != "" {
-		optional = mergeQuote(archive)
+		optional = shell.Quote(archive)
 	}
 	template = strings.ReplaceAll(template, "CURRENTARCHOPT", optional)
 	if strings.Contains(template, "CURRENTARCH") && archive == "" {
@@ -39,14 +37,14 @@ func mergeCommand(template, path string, inputs, outputs [2]string, archive, new
 	for _, token := range []struct{ name, value string }{
 		{"NEW1", outputs[0]}, {"NEW2", outputs[1]}, {"NEWARCH", newArchive}, {"NEW", outputs[0]},
 	} {
-		template = strings.ReplaceAll(template, token.name, mergeQuote(token.value))
+		template = strings.ReplaceAll(template, token.name, shell.Quote(token.value))
 	}
 	mode := ""
 	if batch {
 		mode = "batch"
 	}
 	template = strings.ReplaceAll(template, "BATCHMODE", mode)
-	return strings.ReplaceAll(template, "PATH", mergeQuote(path)), nil
+	return strings.ReplaceAll(template, "PATH", shell.Quote(path)), nil
 }
 
 type mergeFile struct {
@@ -207,20 +205,16 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 			return err
 		}
 	}
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = time.Second
+	cmd := shell.Command(ctx, "/bin/sh", "-c", command)
 	log, commandErr := cmd.CombinedOutput()
 	if logger != nil {
 		status := "exited (0)"
 		if commandErr != nil {
 			status = commandErr.Error()
-			var exit *exec.ExitError
-			if errors.As(commandErr, &exit) {
+			if exit, ok := errors.AsType[*exec.ExitError](commandErr); ok {
 				if wait, ok := exit.Sys().(syscall.WaitStatus); ok {
 					if wait.Signaled() {
-						status = fmt.Sprintf("killed with signal %d", wait.Signal())
+						status = fmt.Sprintf("killed with signal %d", ocamlSignal(wait.Signal()))
 					} else {
 						status = fmt.Sprintf("exited (%d)", wait.ExitStatus())
 					}
@@ -261,8 +255,7 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 	}
 	results, common, err := mergeResults(in, out, newArch, [2]core.Fingerprint{infos[0].Fp, infos[1].Fp}, commandErr == nil)
 	if err != nil {
-		var invalidErr *invalidMergeOutputsError
-		if errors.As(err, &invalidErr) {
+		if _, ok := errors.AsType[*invalidMergeOutputsError](err); ok {
 			cleanup = false // Upstream's assertion bypasses its transient-error finalizer.
 		}
 		return err

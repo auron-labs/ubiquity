@@ -51,7 +51,7 @@ func diagnosticScenarios() []Scenario {
 				data = "updated payload"
 			}
 			if !tc.silent {
-				step.Expect.Items = decisionCount(items)
+				step.Expect.Items = new(items)
 			}
 			step.Checks = []FileCheck{{Side: 2, Path: "f", Kind: "file", Data: data}, {Side: 4, Path: "unison.log", Kind: "absent"}}
 			for _, module := range []string{"update", "update+", "recon", "copy"} {

@@ -147,7 +147,7 @@ print('PAGER_DONE', flush=True)
 				s.wait("PAGER_DONE")
 				data, err = os.ReadFile(pager + ".flags")
 				must(t, err)
-				for _, flags := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+				for flags := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 					if flags != "True True" {
 						t.Fatalf("pager terminal changed on continue: %q", data)
 					}

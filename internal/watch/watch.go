@@ -308,16 +308,16 @@ func (b *watchmanBackend) subscribe() (*watchmanStream, error) {
 		}
 		stream.cmd, stream.in, stream.dec = cmd, in, json.NewDecoder(bufio.NewReader(po))
 	}
-	sub := map[string]interface{}{
+	sub := map[string]any{
 		// All synchronizable types matter: empty directories and symlinks
 		// must schedule scans just as regular files do.
-		"expression": []interface{}{"not", []interface{}{"match", ".unison.*.unison.tmp", "basename", map[string]interface{}{"includedotfiles": true}}},
+		"expression": []any{"not", []any{"match", ".unison.*.unison.tmp", "basename", map[string]any{"includedotfiles": true}}},
 		"fields":     []string{"name"},
 	}
 	if wp.RelativePath != "" {
 		sub["relative_root"] = wp.RelativePath
 	}
-	line, _ := json.Marshal([]interface{}{"subscribe", wp.Watch, "unison-rs", sub})
+	line, _ := json.Marshal([]any{"subscribe", wp.Watch, "unison-rs", sub})
 	if _, err := stream.in.Write(append(line, '\n')); err != nil {
 		stream.close()
 		return nil, err

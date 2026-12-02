@@ -42,16 +42,16 @@ func moveGroupingScenarios() []Scenario {
 		}
 		step := Step{
 			Name: "candidate eligibility", Flags: f, Ops: []FileOp{{Op: "rename", Path: "old", Data: "new", Side: 1}},
-			Expect: Expect{Code: 0, Items: decisionCount(tc.items)},
+			Expect: Expect{Code: 0, Items: new(tc.items)},
 			Checks: []FileCheck{{Side: 2, Path: "old", Kind: "absent"}, {Side: 2, Path: path, Kind: kind, Data: data}},
 		}
 		if tc.items == 2 {
-			step.Expect.Moves = decisionCount(0)
+			step.Expect.Moves = new(0)
 		}
 		scenarios = append(scenarios, Scenario{Name: tc.name, Init: init, Steps: []Step{
 			{Name: "archive", Flags: f, Expect: Expect{Code: 0}},
 			step,
-			{Name: "history after propagation", Flags: f, Expect: Expect{Code: 0, Items: decisionCount(0)}},
+			{Name: "history after propagation", Flags: f, Expect: Expect{Code: 0, Items: new(0)}},
 		}})
 	}
 	for _, tc := range []struct {
@@ -85,10 +85,10 @@ func moveGroupingScenarios() []Scenario {
 		scenarios = append(scenarios, Scenario{Name: tc.name, Init: []FileOp{{Op: "write", Path: "old", Data: "original"}}, Steps: []Step{
 			{Name: "archive", Flags: flags, Expect: Expect{Code: 0}},
 			{
-				Name: "override applies to retained conflict only", Flags: f, Ops: ops, Expect: Expect{Code: 1, Items: decisionCount(items), Moves: decisionCount(0)},
+				Name: "override applies to retained conflict only", Flags: f, Ops: ops, Expect: Expect{Code: 1, Items: new(items), Moves: new(0)},
 				Checks: []FileCheck{{Side: 2, Path: "old", Kind: oldKind, Data: oldData}, {Side: 2, Path: "new", Kind: newKind, Data: newData}},
 			},
-			{Name: "reload unresolved history", Flags: f, Expect: Expect{Code: 1, Items: decisionCount(1), Moves: decisionCount(0)}},
+			{Name: "reload unresolved history", Flags: f, Expect: Expect{Code: 1, Items: new(1), Moves: new(0)}},
 		}})
 	}
 	return scenarios

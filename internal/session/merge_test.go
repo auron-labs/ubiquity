@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +13,10 @@ import (
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
+	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/replica"
+	"github.com/aaronflorey/unison-rs/internal/shell"
+	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
 func TestMergeCommands(t *testing.T) {
@@ -157,7 +161,7 @@ func TestMergeRejectsConcurrentEditsAndCancellation(t *testing.T) {
 			switch mode {
 			case "concurrent":
 				wantRight = "concurrent edit"
-				command += "; printf 'concurrent edit' > " + mergeQuote(filepath.Join(b, "f"))
+				command += "; printf 'concurrent edit' > " + shell.Quote(filepath.Join(b, "f"))
 			case "reject":
 				s.confirmMerge = func() (bool, error) { return false, nil }
 			default:
@@ -226,5 +230,29 @@ func TestMergeArchivesOnlySuccessfulReplacement(t *testing.T) {
 	second, _ := arch.Load(2)
 	if first["f"].Desc.Size != 6 || second["f"].Desc.Size != 4 {
 		t.Fatalf("archives not tied to successful operations: %+v %+v", first["f"], second["f"])
+	}
+}
+
+func TestMergeLogReportsOCamlSignalNumber(t *testing.T) {
+	a, b, st := setup(t)
+	writeFile(t, filepath.Join(a, "f"), "base")
+	if code, out := runSync(t, a, b, st, nil); code != core.ExitPerfect {
+		t.Fatalf("initial sync: %d %s", code, out)
+	}
+	writeFile(t, filepath.Join(a, "f"), "left")
+	writeFile(t, filepath.Join(b, "f"), "right")
+	logger := trace.New(st, io.Discard)
+	defer logger.Close()
+	ctx := trace.WithLogger(context.Background(), logger)
+	logfile := filepath.Join(st, "merge.log")
+	ov := prefs.CliOverrides{"batch": {"true"}, "fastcheck": {"false"}, "logfile": {logfile}, "merge": {"Name f -> kill -KILL $$"}}
+	s, err := Load(ctx, st, []string{a, b}, ov)
+	if err != nil {
+		t.Fatal(err)
+	}
+	Run(ctx, s, io.Discard, io.Discard)
+	// files.ml showStatus prints OCaml's portable number: SIGKILL is -7.
+	if got := readFile(t, logfile); !strings.Contains(got, "Merge result (killed with signal -7)") {
+		t.Errorf("merge log:\n%s", got)
 	}
 }

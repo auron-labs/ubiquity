@@ -40,8 +40,7 @@ func TestConvertPRFRoundTrip(t *testing.T) {
 		// Pkl decodes empty listings to non-nil slices.
 		for _, profile := range []*Profile{legacy, native} {
 			fields := reflect.ValueOf(profile).Elem()
-			for i := range fields.NumField() {
-				field := fields.Field(i)
+			for _, field := range fields.Fields() {
 				if field.Kind() == reflect.Slice && field.Len() == 0 {
 					field.SetZero()
 				}

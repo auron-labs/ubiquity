@@ -6,15 +6,13 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
-	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/aaronflorey/unison-rs/internal/shell"
 	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
@@ -101,10 +99,7 @@ func copyResumable(src, dst replica.Target, srcAbs, dstAbs string, source, expec
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		cmd := exec.CommandContext(ctx, args[0], append(args[1:], from, to)...)
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-		cmd.WaitDelay = time.Second
+		cmd := shell.Command(ctx, args[0], append(args[1:], from, to)...)
 		output, runErr := cmd.CombinedOutput()
 		if o.Output != nil && len(output) > 0 {
 			fmt.Fprintln(o.Output, string(output))

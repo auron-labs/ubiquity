@@ -127,9 +127,7 @@ func Loop(ctx context.Context, p Params, mk func() *session.Settings, out, errw 
 			backends = append(backends, b)
 			log.Info("watching root", "root", r.Canon, "backend", p.Backend)
 			ch := b.Events()
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				for {
 					select {
 					case e, ok := <-ch:
@@ -145,7 +143,7 @@ func Loop(ctx context.Context, p Params, mk func() *session.Settings, out, errw 
 						return
 					}
 				}
-			}()
+			})
 		}
 	}
 	defer func() {

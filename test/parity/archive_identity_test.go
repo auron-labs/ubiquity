@@ -185,7 +185,7 @@ func TestArchiveAliasValidation(t *testing.T) {
 		}
 		for _, value := range []string{"broken", "//x/a->//y/a", "//x/a -> //y/a -> //z/a"} {
 			t.Run(transport+"/"+value, func(t *testing.T) {
-				s := Scenario{Name: "invalid archive alias", Init: []FileOp{{Op: "write", Path: "f", Data: "base"}}, Steps: []Step{{Name: "reject invalid alias", Flags: []string{"-rootalias", value}, Expect: Expect{Code: 3, Items: decisionCount(0)}}}}
+				s := Scenario{Name: "invalid archive alias", Init: []FileOp{{Op: "write", Path: "f", Data: "base"}}, Steps: []Step{{Name: "reject invalid alias", Flags: []string{"-rootalias", value}, Expect: Expect{Code: 3, Items: new(0)}}}}
 				if remote {
 					RunSSH(t, s)
 				} else {

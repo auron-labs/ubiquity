@@ -50,7 +50,7 @@ func Backups(remote bool) []Scenario {
 	}}, Scenario{Name: "backups-2a-do-not-sync-backup-files", Steps: []Step{
 		{Name: "create", Flags: local, Ops: []FileOp{{Op: "write", Path: "foo", Data: "1", Side: 1, Mtime: 1000}}, Expect: Expect{Code: 0}},
 		{Name: "overwrite", Flags: local, Ops: []FileOp{{Op: "write", Path: "foo", Data: "2", Side: 1, Mtime: 2000}}, Expect: Expect{Code: 0}, Checks: []FileCheck{{Side: 1, Path: ".bak.0.foo", Kind: "absent"}, {Side: 2, Path: ".bak.0.foo", Kind: "file", Data: "1"}, {Side: 2, Path: "foo", Kind: "file", Data: "2"}}},
-		{Name: "restart still excludes backups", Flags: local, Expect: Expect{Code: 0, Items: count(0)}, Checks: []FileCheck{{Side: 1, Path: ".bak.0.foo", Kind: "absent"}, {Side: 2, Path: ".bak.0.foo", Kind: "file", Data: "1"}}},
+		{Name: "restart still excludes backups", Flags: local, Expect: Expect{Code: 0, Items: new(0)}, Checks: []FileCheck{{Side: 1, Path: ".bak.0.foo", Kind: "absent"}, {Side: 2, Path: ".bak.0.foo", Kind: "file", Data: "1"}}},
 	}})
 	for _, location := range []string{"local", "central"} {
 		for _, limit := range []int{1, 3} {

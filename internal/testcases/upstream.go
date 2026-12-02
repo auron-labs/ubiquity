@@ -25,8 +25,8 @@ func Upstream(remote bool) []Scenario {
 			ops = append(ops, FileOp{Op: "write", Path: item.path, Data: item.data, Side: item.side})
 		}
 		scenarios = append(scenarios, Scenario{Name: "propagation-threads-" + threads, Steps: []Step{
-			{Name: "empty archives", Flags: []string{"-maxthreads", threads}, Expect: Expect{Code: 0, Items: count(0)}},
-			{Name: "bidirectional tree union", Ops: ops, Flags: []string{"-maxthreads", threads}, Expect: Expect{Code: 0, Items: count(6)}, Checks: []FileCheck{
+			{Name: "empty archives", Flags: []string{"-maxthreads", threads}, Expect: Expect{Code: 0, Items: new(0)}},
+			{Name: "bidirectional tree union", Ops: ops, Flags: []string{"-maxthreads", threads}, Expect: Expect{Code: 0, Items: new(6)}, Checks: []FileCheck{
 				{Side: 1, Path: "d2/y", Kind: "file", Data: "y2"}, {Side: 2, Path: "d1/b", Kind: "file", Data: "b1"},
 			}},
 		}})

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 )
@@ -83,7 +84,7 @@ func TestArchiveDumpFailurePreventsPropagation(t *testing.T) {
 	if code, out := runSync(t, a, b, dir, nil); code != 0 {
 		t.Fatal(code, out)
 	}
-	names := [2]string{replica.ArchiveRootName(replica.CanonicalHostName(), a), replica.ArchiveRootName(replica.CanonicalHostName(), b)}
+	names := [2]string{replica.ArchiveRootName(core.CanonicalHostName(), a), replica.ArchiveRootName(core.CanonicalHostName(), b)}
 	_, hash := archiveNameRecord(names[0], names)
 	if err := os.Mkdir(filepath.Join(dir, "ar"+hash+".unison.dump"), 0o700); err != nil {
 		t.Fatal(err)

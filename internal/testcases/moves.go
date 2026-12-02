@@ -92,25 +92,25 @@ func Moves() []Scenario {
 			moves = []MoveCheck{{Side: 2, From: "x", To: "x"}, {Side: 2, From: "z", To: "z"}, {Side: 2, From: "d", To: "d"}}
 		}
 		scenarios = append(scenarios, Scenario{Name: name, Steps: []Step{
-			{Name: "seed", Flags: flags, Ops: append(append([]FileOp{}, seed...), FileOp{Op: "write", Path: "z", Data: "bah", Side: 1}), Expect: Expect{Code: 0, Items: count(5)}},
-			{Name: "three renames and one new file", Flags: multiFlags, Ops: []FileOp{{Op: "rename", Path: "z", Data: "o", Side: side}, {Op: "rename", Path: "x", Data: "c/x", Side: side}, {Op: "write", Path: "c/z", Data: "bar", Side: side}, {Op: "rename", Path: "d", Data: "e", Side: side}}, Expect: Expect{Code: 0, Items: count(4)}, Moves: moves, Checks: checks},
+			{Name: "seed", Flags: flags, Ops: append(append([]FileOp{}, seed...), FileOp{Op: "write", Path: "z", Data: "bah", Side: 1}), Expect: Expect{Code: 0, Items: new(5)}},
+			{Name: "three renames and one new file", Flags: multiFlags, Ops: []FileOp{{Op: "rename", Path: "z", Data: "o", Side: side}, {Op: "rename", Path: "x", Data: "c/x", Side: side}, {Op: "write", Path: "c/z", Data: "bar", Side: side}, {Op: "rename", Path: "d", Data: "e", Side: side}}, Expect: Expect{Code: 0, Items: new(4)}, Moves: moves, Checks: checks},
 		}})
 	}
 	scenarios = append(scenarios, Scenario{Name: "moves-1-non-rename", Steps: []Step{
-		{Name: "seed", Flags: flags, Ops: []FileOp{{Op: "write", Path: "y", Data: "bar", Side: 1}}, Expect: Expect{Code: 0, Items: count(1)}},
-		{Name: "different content is not a rename", Flags: flags, Ops: []FileOp{{Op: "rm", Path: "y", Side: 1}, {Op: "write", Path: "x", Data: "bah", Side: 1}}, Expect: Expect{Code: 0, Items: count(2)}, Checks: []FileCheck{{Side: 2, Path: "x", Kind: "file", Data: "bah"}, {Side: 2, Path: "y", Kind: "absent"}}},
+		{Name: "seed", Flags: flags, Ops: []FileOp{{Op: "write", Path: "y", Data: "bar", Side: 1}}, Expect: Expect{Code: 0, Items: new(1)}},
+		{Name: "different content is not a rename", Flags: flags, Ops: []FileOp{{Op: "rm", Path: "y", Side: 1}, {Op: "write", Path: "x", Data: "bah", Side: 1}}, Expect: Expect{Code: 0, Items: new(2)}, Checks: []FileCheck{{Side: 2, Path: "x", Kind: "file", Data: "bah"}, {Side: 2, Path: "y", Kind: "absent"}}},
 	}})
 	for i := range scenarios {
 		for j := range scenarios[i].Steps {
 			step := &scenarios[i].Steps[j]
-			step.Expect.Moves = count(len(step.Moves))
+			step.Expect.Moves = new(len(step.Moves))
 			step.Flags = append(append([]string{}, step.Flags...), "-log", "-logfile", "@STATE/move-audit.log")
 			if scenarios[i].Steps[j].Expect.Items == nil {
 				n := 1
 				if j == 0 {
 					n = 4
 				}
-				scenarios[i].Steps[j].Expect.Items = count(n)
+				scenarios[i].Steps[j].Expect.Items = new(n)
 			}
 		}
 	}

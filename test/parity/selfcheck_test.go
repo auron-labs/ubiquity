@@ -17,17 +17,17 @@ func TestMoveAuditCountsOnlyNewOperations(t *testing.T) {
 	defer db.Close()
 	_, err = db.Exec("CREATE TABLE ops(id INTEGER PRIMARY KEY,action TEXT,status TEXT); INSERT INTO ops VALUES(1,'move','ok')")
 	must(t, err)
-	check := captureMoveAudit(t, decisionCount(0), state, false)
+	check := captureMoveAudit(t, new(0), state, false)
 	_, err = db.Exec("INSERT INTO ops VALUES(2,'copy','ok')")
 	must(t, err)
 	check()
-	check = captureMoveAudit(t, decisionCount(1), state, false)
+	check = captureMoveAudit(t, new(1), state, false)
 	_, err = db.Exec("INSERT INTO ops VALUES(3,'move','ok'); INSERT INTO ops VALUES(4,'move','failed')")
 	must(t, err)
 	check()
 	log := filepath.Join(state, "move-audit.log")
 	must(t, os.WriteFile(log, []byte("[END] Moving/renaming file old\n"), 0o600))
-	check = captureMoveAudit(t, decisionCount(1), state, true)
+	check = captureMoveAudit(t, new(1), state, true)
 	f, err := os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0o600)
 	must(t, err)
 	_, err = f.WriteString("[END] Copying file copied\n[END] Moving/renaming file new\n")
@@ -48,8 +48,8 @@ func TestBackupEnvironmentDoesNotMaskDirectoryOption(t *testing.T) {
 	for _, flags := range [][]string{nil, {"-backupdir", "/explicit"}, {"-backupdir=/explicit"}} {
 		got := ""
 		for _, value := range runEnvironment(state, flags) {
-			if strings.HasPrefix(value, "UNISONBACKUPDIR=") {
-				got = strings.TrimPrefix(value, "UNISONBACKUPDIR=")
+			if after, ok := strings.CutPrefix(value, "UNISONBACKUPDIR="); ok {
+				got = after
 			}
 		}
 		want := ""

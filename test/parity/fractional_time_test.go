@@ -7,24 +7,24 @@ func fractionalTimeScenarios() []Scenario {
 	scenarios := []Scenario{
 		{Name: "fractional-second-tolerance", Init: []FileOp{{Op: "write", Side: 1, Path: "f", Data: "payload", Mtime: 1000, Nsec: 100000000}}, Steps: []Step{
 			{Name: "archive", Flags: flags, Expect: Expect{Code: 0}, SnapMtime: []string{"f"}},
-			{Name: "one truncated second apart", Flags: flags, Ops: []FileOp{{Op: "touch", Side: 1, Path: "f", Mtime: 1001, Nsec: 900000000}}, Expect: Expect{Code: 0, Items: decisionCount(0)}, SnapMtime: []string{"f"}},
-			{Name: "restart without changes", Flags: flags, Expect: Expect{Code: 0, Items: decisionCount(0)}, SnapMtime: []string{"f"}},
+			{Name: "one truncated second apart", Flags: flags, Ops: []FileOp{{Op: "touch", Side: 1, Path: "f", Mtime: 1001, Nsec: 900000000}}, Expect: Expect{Code: 0, Items: new(0)}, SnapMtime: []string{"f"}},
+			{Name: "restart without changes", Flags: flags, Expect: Expect{Code: 0, Items: new(0)}, SnapMtime: []string{"f"}},
 			{Name: "cross original archive boundary", Flags: flags, Ops: []FileOp{{Op: "touch", Side: 1, Path: "f", Mtime: 1002, Nsec: 100000000}}, Expect: Expect{Code: 0}, SnapMtime: []string{"f"}},
-			{Name: "settled", Flags: flags, Expect: Expect{Code: 0, Items: decisionCount(0)}, SnapMtime: []string{"f"}},
+			{Name: "settled", Flags: flags, Expect: Expect{Code: 0, Items: new(0)}, SnapMtime: []string{"f"}},
 		}},
 		{Name: "negative-time-tolerance", Init: []FileOp{{Op: "write", Path: "f", Data: "payload", Mtime: -2, Nsec: 100000000}}, Steps: []Step{
 			{Name: "archive", Flags: flags, Expect: Expect{Code: 0}, SnapMtime: []string{"f"}},
-			{Name: "truncate negative seconds toward zero", Flags: flags, Ops: []FileOp{{Op: "touch", Side: 1, Path: "f", Mtime: 0, Nsec: 100000000}}, Expect: Expect{Code: 0, Items: decisionCount(0)}, SnapMtime: []string{"f"}},
+			{Name: "truncate negative seconds toward zero", Flags: flags, Ops: []FileOp{{Op: "touch", Side: 1, Path: "f", Mtime: 0, Nsec: 100000000}}, Expect: Expect{Code: 0, Items: new(0)}, SnapMtime: []string{"f"}},
 		}},
 		{Name: "negative-time-write-failure", Init: []FileOp{{Op: "write", Side: 1, Path: "f", Data: "payload", Mtime: -2, Nsec: 100000000}}, Steps: []Step{
 			{Name: "fractional negative utimes fails", Flags: flags, Expect: Expect{Code: 2}, ReferenceTransferTemp: &FileCheck{Path: "f", Data: "payload"}, Checks: []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: "payload"}, {Side: 2, Path: "f", Kind: "absent"}}},
 			{Name: "retry retains original and absent destination", Flags: flags, Expect: Expect{Code: 2}, ReferenceTransferTemp: &FileCheck{Path: "f", Data: "payload"}, Checks: []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: "payload"}, {Side: 2, Path: "f", Kind: "absent"}}},
 			{Name: "recover with representable time", Flags: flags, Ops: []FileOp{{Op: "touch", Side: 1, Path: "f", Nsec: 100000000}}, Expect: Expect{Code: 0}, SnapMtime: []string{"f"}},
-			{Name: "settled", Flags: flags, Expect: Expect{Code: 0, Items: decisionCount(0)}, SnapMtime: []string{"f"}},
+			{Name: "settled", Flags: flags, Expect: Expect{Code: 0, Items: new(0)}, SnapMtime: []string{"f"}},
 		}},
 		{Name: "modern-epoch-time-write", Init: []FileOp{{Op: "write", Side: 1, Path: "f", Data: "payload", Mtime: 2000000000, Nsec: 300}}, Steps: []Step{
 			{Name: "copy through source timestamp precision", Flags: flags, Expect: Expect{Code: 0}, SnapMtime: []string{"f"}},
-			{Name: "settled", Flags: flags, Expect: Expect{Code: 0, Items: decisionCount(0)}, SnapMtime: []string{"f"}},
+			{Name: "settled", Flags: flags, Expect: Expect{Code: 0, Items: new(0)}, SnapMtime: []string{"f"}},
 		}},
 	}
 	for _, clock := range []struct {
@@ -41,7 +41,7 @@ func fractionalTimeScenarios() []Scenario {
 			{Op: "touch", Side: 1, Path: "f", Mtime: clock.sec, Nsec: clock.nsec},
 		}, Steps: []Step{
 			{Name: "copy timestamp", Flags: flags, Expect: Expect{Code: 0}, SnapMtime: []string{"f"}},
-			{Name: "settled", Flags: flags, Expect: Expect{Code: 0, Items: decisionCount(0)}, SnapMtime: []string{"f"}},
+			{Name: "settled", Flags: flags, Expect: Expect{Code: 0, Items: new(0)}, SnapMtime: []string{"f"}},
 		}})
 	}
 	for _, direction := range []string{"older", "newer"} {

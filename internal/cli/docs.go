@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"maps"
 	"sort"
 	"strings"
 
@@ -113,7 +114,7 @@ or -doc all for this manual, options and schema.`},
 func schemaDescriptions() map[string]string {
 	docs := map[string]string{}
 	var comment []string
-	for _, line := range strings.Split(profileschema.Profile, "\n") {
+	for line := range strings.SplitSeq(profileschema.Profile, "\n") {
 		if text, ok := strings.CutPrefix(line, "///"); ok {
 			comment = append(comment, strings.TrimSpace(text))
 			continue
@@ -135,7 +136,7 @@ func schemaDescriptions() map[string]string {
 func Help(w io.Writer) {
 	Usage(w)
 	docs := schemaDescriptions()
-	for name, text := range map[string]string{
+	maps.Copy(docs, map[string]string{
 		"version": "Print the application version and exit.", "doc": "Print a manual topic (topics, all, preferences).",
 		"ui": "Select text UI; graphical UI is unavailable.", "server": "Serve the Go protocol on standard input/output.",
 		"socket": "Unavailable: use SSH roots.", "listen": "Listener address for socket mode; inactive without socket mode.",
@@ -144,9 +145,7 @@ func Help(w io.Writer) {
 		"dumparchives": "Export loaded native history to private per-root dump files before scanning.", "source": "Apply a Source-style preference fragment from the state directory.",
 		"include": "Apply a Source-style fragment, trying the filename then its .prf suffix.", "prefsman": "Emit native mdoc preference documentation (short or full).",
 		"prefsdocs": "Emit native TeX preference documentation on stderr and exit.",
-	} {
-		docs[name] = text
-	}
+	})
 	fmt.Fprintln(w, "\nOptions (repeatable arguments append; see -doc preferences for defaults):")
 	for _, sp := range flagSpecs {
 		text, public := docs[strings.ToLower(sp.name)]

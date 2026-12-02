@@ -6,9 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/aaronflorey/unison-rs/internal/prefs/tristate"
+	"github.com/aaronflorey/unison-rs/internal/shell"
 )
 
 // Aliases maps accepted alternate spellings to canonical pref names
@@ -135,15 +137,15 @@ func readPreferenceFile(stateDir, path string, optional bool, active map[string]
 	lines := strings.Split(strings.TrimPrefix(string(data), "\xef\xbb\xbf"), "\n")
 	var reversed []filePreference
 	// prefs.ml parses the reversed lines before applying their assignments.
-	for i := len(lines) - 1; i >= 0; i-- {
-		line := strings.TrimSuffix(lines[i], "\r")
+	for i, line := range slices.Backward(lines) {
+		line := strings.TrimSuffix(line, "\r")
 		trimmed := strings.Trim(line, " \t\r\n")
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
 		directive, _, hasArgument := strings.Cut(line, " ")
 		if hasArgument && (directive == "include" || directive == "source" || directive == "include?" || directive == "source?") {
-			words := preferenceWords(line)
+			words := shell.SplitWords(line)
 			if len(words) != 2 {
 				return nil, fmt.Errorf("%s, line %d: garbled include directive", path, i+1)
 			}
@@ -152,8 +154,8 @@ func readPreferenceFile(stateDir, path string, optional bool, active map[string]
 			if err != nil {
 				return nil, fmt.Errorf("included from %s, line %d: %w", path, i+1, err)
 			}
-			for j := len(nested) - 1; j >= 0; j-- {
-				reversed = append(reversed, nested[j])
+			for _, n := range slices.Backward(nested) {
+				reversed = append(reversed, n)
 			}
 			continue
 		}
@@ -167,26 +169,4 @@ func readPreferenceFile(stateDir, path string, optional bool, active map[string]
 		reversed[i], reversed[j] = reversed[j], reversed[i]
 	}
 	return reversed, nil
-}
-
-func preferenceWords(line string) []string {
-	var words []string
-	for i := 0; i < len(line); {
-		if line[i] == ' ' {
-			i++
-			continue
-		}
-		var word strings.Builder
-		for i < len(line) && line[i] != ' ' {
-			if line[i] == '\\' {
-				i++
-			}
-			if i < len(line) {
-				word.WriteByte(line[i])
-				i++
-			}
-		}
-		words = append(words, word.String())
-	}
-	return words
 }

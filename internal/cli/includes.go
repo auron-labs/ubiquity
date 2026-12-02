@@ -1,6 +1,10 @@
 package cli
 
-import "github.com/aaronflorey/unison-rs/internal/prefs"
+import (
+	"maps"
+
+	"github.com/aaronflorey/unison-rs/internal/prefs"
+)
 
 type preferenceValue struct{ name, value string }
 
@@ -26,8 +30,6 @@ func (p *Parsed) ExpandFiles(stateDir string) error {
 		}
 	}
 	clear(p.Overrides)
-	for name, entries := range values {
-		p.Overrides[name] = entries
-	}
+	maps.Copy(p.Overrides, values)
 	return nil
 }

@@ -11,13 +11,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/apple/pkl-go/pkl"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/prefs/tristate"
-	"github.com/aaronflorey/unison-rs/internal/replica"
 )
 
 // CliOverrides holds raw values collected from the command line:
@@ -27,11 +28,6 @@ type CliOverrides map[string][]string
 type LoadOptions struct {
 	PrepareOverrides func() error
 	IgnoreProfile    bool
-}
-
-// StateDir is the Unison state directory ($UNISON or ~/.unison).
-func StateDir() string {
-	return replica.StateDirectory()
 }
 
 // ProfileNotFoundError is returned when a named profile is absent
@@ -86,7 +82,7 @@ func profileEvaluatorOptions(opts *pkl.EvaluatorOptions) {
 	if opts.Properties == nil {
 		opts.Properties = map[string]string{}
 	}
-	opts.Properties["unison.localCanonicalHostName"] = replica.CanonicalHostName()
+	opts.Properties["unison.localCanonicalHostName"] = core.CanonicalHostName()
 }
 
 // LoadProfile evaluates the profile file (if present) and applies
@@ -195,8 +191,8 @@ func LoadProfile(ctx context.Context, stateDir, profile string, cli CliOverrides
 }
 
 func applyFATDefaults(prof *Profile, overrides ...CliOverrides) {
-	for i := len(overrides) - 1; i >= 0; i-- {
-		if values := overrides[i]["fat"]; len(values) > 0 {
+	for _, override := range slices.Backward(overrides) {
+		if values := override["fat"]; len(values) > 0 {
 			if values[len(values)-1] == "true" {
 				prof.Perms, prof.Dontchmod, prof.Ignoreinodenumbers = 0, true, true
 				prof.Ignorecase, prof.Links = "true", "false"
@@ -210,7 +206,7 @@ func applyFATDefaults(prof *Profile, overrides ...CliOverrides) {
 // keep in sync with pkl/Unison.pkl.
 func DefaultProfile() Profile {
 	return Profile{
-		ClientHostName: replica.CanonicalHostName(),
+		ClientHostName: core.CanonicalHostName(),
 		Roots:          []string{}, Path: []string{},
 		Fastcheck: "default", Ignorecase: "default", Unicode: "default",
 		Links: "default", Rsrc: "default", Dumbtty: "default", Color: "default",
@@ -237,8 +233,7 @@ func DefaultProfile() Profile {
 // tags collide under case folding.
 func profileField(name string) (reflect.StructField, bool) {
 	t := reflect.TypeFor[Profile]()
-	for i := range t.NumField() {
-		field := t.Field(i)
+	for field := range t.Fields() {
 		if strings.EqualFold(field.Tag.Get("pkl"), name) {
 			return field, true
 		}
