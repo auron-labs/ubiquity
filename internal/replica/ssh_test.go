@@ -9,39 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/session"
 )
-
-// sshLocalhost reports whether `ssh -o BatchMode=yes localhost true`
-// works; the SSH tests skip otherwise (C-XFER-2 needs a real spawn).
-func sshLocalhost() bool {
-	cmd := exec.Command("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "localhost", "true")
-	return cmd.Run() == nil
-}
-
-// buildUnison compiles the real binary once per test binary run — the
-// spawned remote server must be this program (`-server` mode).
-var builtBin string
-
-func unisonBin(t *testing.T) string {
-	t.Helper()
-	if builtBin != "" {
-		return builtBin
-	}
-	wd, _ := os.Getwd()
-	root := filepath.Clean(filepath.Join(wd, "..", ".."))
-	out := filepath.Join(t.TempDir(), "unison")
-	cmd := exec.Command("go", "build", "-o", out, "./cmd/unison")
-	cmd.Dir = root
-	if o, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build unison binary: %v\n%s", err, o)
-	}
-	builtBin = out
-	return out
-}
 
 func writeFile(t *testing.T, p, data string) {
 	t.Helper()
@@ -62,99 +33,110 @@ func readFile(t *testing.T, p string) string {
 	return string(b)
 }
 
-// runSync runs one batch session: local dir <-> ssh://localhost<dir>.
-func runSync(t *testing.T, ra, rb, st string) (int, string) {
-	t.Helper()
-	bin := unisonBin(t)
-	ov := prefs.CliOverrides{
-		"batch":     {"true"},
-		"servercmd": {bin},
-		"sshargs":   {"-o BatchMode=yes"},
-	}
-	ctx := context.Background()
-	s, err := session.Load(ctx, st, []string{ra, "ssh://localhost" + rb}, ov)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	var buf bytes.Buffer
-	code := session.Run(ctx, s, &buf, &buf)
-	return code, buf.String()
-}
-
-// End-to-end: file created remotely over real ssh spawn, repeat run is
-// a no-op, and a remote-side update propagates back (both directions).
-func TestSSHSync(t *testing.T) {
-	if !sshLocalhost() {
-		t.Skip("ssh -o BatchMode=yes localhost unavailable; skipping SSH e2e")
-	}
-	base := t.TempDir()
-	ra := filepath.Join(base, "a")
-	rb := filepath.Join(base, "b")
-	st := filepath.Join(base, "state")
-	for _, dir := range []string{ra, rb, st} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	writeFile(t, filepath.Join(ra, "f.txt"), "over the wire\n")
-	writeFile(t, filepath.Join(ra, "d/deep.txt"), "nested\n")
-	if err := os.Symlink("f.txt", filepath.Join(ra, "lnk")); err != nil {
+// Both transports run the real binary as the server; the stdio one stands in
+// for ssh with a script, the OpenSSH one needs passwordless `ssh localhost`.
+func TestRemoteSync(t *testing.T) {
+	bin := buildUnison(t)
+	stdio := filepath.Join(t.TempDir(), "stdio-transport")
+	if err := os.WriteFile(stdio, []byte("#!/bin/sh\nshift 3\nexec \"$@\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// >256KiB to exercise chunked writeTemp/readFile frames.
-	big := strings.Repeat("0123456789abcdef", 40000) // 640KiB
-	writeFile(t, filepath.Join(ra, "big.bin"), big)
+	for _, transport := range []struct {
+		name, host string
+		prefs      prefs.CliOverrides
+	}{
+		{"stdio", "stdio.invalid", prefs.CliOverrides{"sshcmd": {stdio}, "servercmd": {bin}}},
+		{"openssh", "localhost", prefs.CliOverrides{"sshargs": {"-o BatchMode=yes"}, "servercmd": {bin}}},
+	} {
+		t.Run(transport.name, func(t *testing.T) {
+			if transport.name == "openssh" && exec.Command("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "localhost", "true").Run() != nil {
+				t.Skip("ssh -o BatchMode=yes localhost unavailable")
+			}
+			base := t.TempDir()
+			a, b, st := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
+			if err := os.MkdirAll(st, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			run := func() string {
+				t.Helper()
+				ov := prefs.CliOverrides{"batch": {"true"}, "follow": {"Name link"}, "ignore": {"Path target"}}
+				for k, v := range transport.prefs {
+					ov[k] = v
+				}
+				s, err := session.Load(context.Background(), st, []string{a, "ssh://" + transport.host + b}, ov)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var out bytes.Buffer
+				if code := session.Run(context.Background(), s, &out, &out); code != 0 {
+					t.Fatalf("sync %d: %s", code, &out)
+				}
+				return out.String()
+			}
+			big := strings.Repeat("0123456789abcdef", 40000) // several wire frames
+			writeFile(t, filepath.Join(a, "big"), big)
+			writeFile(t, filepath.Join(a, "d/child"), "nested")
+			writeFile(t, filepath.Join(a, "link"), "base")
+			if err := os.Symlink("big", filepath.Join(a, "lnk")); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(b, "target"), "base")
+			if err := os.Symlink("target", filepath.Join(b, "link")); err != nil {
+				t.Fatal(err)
+			}
+			run()
+			if readFile(t, filepath.Join(b, "big")) != big || readFile(t, filepath.Join(b, "d/child")) != "nested" {
+				t.Fatal("push failed")
+			}
+			if got, err := os.Readlink(filepath.Join(b, "lnk")); err != nil || got != "big" {
+				t.Fatalf("lnk -> %q (%v)", got, err)
+			}
+			if out := run(); !strings.Contains(out, "0 items will be synced") {
+				t.Fatalf("repeat run was not a no-op:\n%s", out)
+			}
 
-	code, out := runSync(t, ra, rb, st)
-	if code != core.ExitPerfect {
-		t.Fatalf("initial sync exit %d\n%s", code, out)
-	}
-	if got := readFile(t, filepath.Join(rb, "f.txt")); got != "over the wire\n" {
-		t.Fatalf("f.txt = %q", got)
-	}
-	if got := readFile(t, filepath.Join(rb, "d/deep.txt")); got != "nested\n" {
-		t.Fatalf("deep.txt = %q", got)
-	}
-	if got, err := os.Readlink(filepath.Join(rb, "lnk")); err != nil || got != "f.txt" {
-		t.Fatalf("lnk -> %q (%v)", got, err)
-	}
-	if got := readFile(t, filepath.Join(rb, "big.bin")); got != big {
-		t.Fatalf("big.bin corrupted (%d bytes)", len(got))
-	}
+			writeFile(t, filepath.Join(a, "link"), "new target content")
+			run()
+			if readFile(t, filepath.Join(b, "target")) != "new target content" {
+				t.Fatal("remote followed-target update failed")
+			}
+			if link, err := os.Readlink(filepath.Join(b, "link")); err != nil || link != "target" {
+				t.Fatal("remote symlink replaced", link, err)
+			}
 
-	// Repeat run must be a no-op.
-	code, out = runSync(t, ra, rb, st)
-	if code != core.ExitPerfect || !strings.Contains(out, "0 items will be synced") {
-		t.Fatalf("no-op run: exit %d\n%s", code, out)
-	}
-
-	// Reverse: edit + new file on the "remote" side propagates back.
-	writeFile(t, filepath.Join(rb, "f.txt"), "v2 remote\n")
-	writeFile(t, filepath.Join(rb, "newremote.txt"), "born on b\n")
-	code, out = runSync(t, ra, rb, st)
-	if code != core.ExitPerfect {
-		t.Fatalf("reverse sync exit %d\n%s", code, out)
-	}
-	if got := readFile(t, filepath.Join(ra, "f.txt")); got != "v2 remote\n" {
-		t.Fatalf("pulled f.txt = %q", got)
-	}
-	if got := readFile(t, filepath.Join(ra, "newremote.txt")); got != "born on b\n" {
-		t.Fatalf("pulled newremote.txt = %q", got)
-	}
-
-	// Deletion on the remote side propagates back too.
-	os.Remove(filepath.Join(rb, "newremote.txt"))
-	code, out = runSync(t, ra, rb, st)
-	if code != core.ExitPerfect {
-		t.Fatalf("delete sync exit %d\n%s", code, out)
-	}
-	if _, err := os.Stat(filepath.Join(ra, "newremote.txt")); !os.IsNotExist(err) {
-		t.Fatal("delete did not propagate back")
+			writeFile(t, filepath.Join(b, "big"), "reverse data")
+			writeFile(t, filepath.Join(b, "born"), "on b")
+			run()
+			if readFile(t, filepath.Join(a, "big")) != "reverse data" || readFile(t, filepath.Join(a, "born")) != "on b" {
+				t.Fatal("pull failed")
+			}
+			if err := os.Remove(filepath.Join(b, "born")); err != nil {
+				t.Fatal(err)
+			}
+			run()
+			if _, err := os.Stat(filepath.Join(a, "born")); !os.IsNotExist(err) {
+				t.Fatal("remote deletion did not propagate")
+			}
+		})
 	}
 }
 
-// ParseRoot sanity: ssh:// URI structure.
+// buildUnison compiles cmd/unison, whose -server mode the transports start.
+func buildUnison(t *testing.T) string {
+	t.Helper()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "unison")
+	cmd := exec.Command("go", "build", "-o", out, "./cmd/unison")
+	cmd.Dir = filepath.Join(wd, "..", "..")
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build unison binary: %v\n%s", err, o)
+	}
+	return out
+}
+
 func TestParseRoot(t *testing.T) {
 	r, err := replica.ParseRoot("ssh://user@host.example:2222/some/dir")
 	if err != nil {
