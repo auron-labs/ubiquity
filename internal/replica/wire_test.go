@@ -13,11 +13,11 @@ func TestIdentityWireRoundTrip(t *testing.T) {
 		t.Fatalf("identities lost: %+v", got)
 	}
 	for _, numeric := range []bool{false, true} {
-		s, err := ScanOptsFromWire(ScanOptsToWire(&scan.Options{SyncOwner: true, SyncGroup: true, NumericIDs: numeric}))
-		if err != nil || s.NumericIDs != numeric || !s.SyncOwner || !s.SyncGroup {
+		s, err := ScanOptsFromWire(ScanOptsToWire(&scan.Options{PS: core.PropsSync{Owner: true, Group: true, NumericIDs: numeric}}))
+		if err != nil || s.PS.NumericIDs != numeric || !s.PS.Owner || !s.PS.Group {
 			t.Fatal(s, err)
 		}
-		p, err := PropOptsFromWire(PropOptsToWire(&PropOpts{PS: scan.PropsSync{Owner: true, Group: true, NumericIDs: numeric}}))
+		p, err := PropOptsFromWire(PropOptsToWire(&PropOpts{PS: core.PropsSync{Owner: true, Group: true, NumericIDs: numeric}}))
 		if err != nil || p.PS.NumericIDs != numeric || !p.PS.Owner || !p.PS.Group {
 			t.Fatal(p, err)
 		}
@@ -40,8 +40,8 @@ func TestTimeSyncedWireRoundTrip(t *testing.T) {
 	if got := PropsFromWire(PropsToWire(&p)); *got != p {
 		t.Fatalf("synced time lost: %+v", got)
 	}
-	s, err := ScanOptsFromWire(ScanOptsToWire(&scan.Options{SyncTimes: true}))
-	if err != nil || !s.SyncTimes {
+	s, err := ScanOptsFromWire(ScanOptsToWire(&scan.Options{PS: core.PropsSync{Times: true}}))
+	if err != nil || !s.PS.Times {
 		t.Fatal(s, err)
 	}
 }

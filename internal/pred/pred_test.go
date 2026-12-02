@@ -1,34 +1,39 @@
 package pred
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/core"
+)
 
 func TestByteWildcardsAndCaseModes(t *testing.T) {
 	for _, tc := range []struct {
-		pattern, path      string
-		fold, latin1, want bool
+		pattern, path string
+		mode          core.CaseMode
+		want          bool
 	}{
-		{"Name ??", "é", false, false, true},
-		{"Name ?", "é", false, false, false},
-		{"Name ???", "É", true, false, true},
-		{"Name ??", "É", true, false, false},
-		{"Name ä", "Ä", true, false, true},
-		{"Name ä", "Ä", true, true, false},
-		{"Name \xe0", "\xc0", true, true, true},
-		{"Name é", "e\u0301", true, false, true},
+		{"Name ??", "é", core.CaseSensitive, true},
+		{"Name ?", "é", core.CaseSensitive, false},
+		{"Name ???", "É", core.CaseUnicodeInsensitive, true},
+		{"Name ??", "É", core.CaseUnicodeInsensitive, false},
+		{"Name ä", "Ä", core.CaseUnicodeInsensitive, true},
+		{"Name ä", "Ä", core.CaseInsensitive, false},
+		{"Name \xe0", "\xc0", core.CaseInsensitive, true},
+		{"Name é", "e\u0301", core.CaseUnicodeInsensitive, true},
 	} {
-		m, err := NewMatcher([]string{tc.pattern}, tc.fold, tc.latin1)
+		m, err := NewMatcher([]string{tc.pattern}, tc.mode)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := m.Test(tc.path); got != tc.want {
-			t.Errorf("%q on %q (fold=%v Latin1=%v): %v", tc.pattern, tc.path, tc.fold, tc.latin1, got)
+			t.Errorf("%q on %q (mode %d): %v", tc.pattern, tc.path, tc.mode, got)
 		}
 	}
 }
 
 func matcher(t *testing.T, specs ...string) *Matcher {
 	t.Helper()
-	m, err := NewMatcher(specs, false)
+	m, err := NewMatcher(specs, core.CaseSensitive)
 	if err != nil {
 		t.Fatalf("compile %v: %v", specs, err)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 )
 
@@ -20,10 +21,10 @@ func TestFATDefaultsRespectExplicitCLIValues(t *testing.T) {
 			t.Fatal(err)
 		}
 		if override {
-			if s.PS.PermMask != 511 || s.Prop.DontChmod || s.LinksOff || s.IgnoreCase || s.Prof.Ignoreinodenumbers {
+			if s.PS.PermMask != 511 || s.Prop.DontChmod || s.LinksOff || s.Case != core.CaseSensitive || s.Prof.Ignoreinodenumbers {
 				t.Fatalf("FAT replaced explicit CLI values: %+v", s)
 			}
-		} else if s.PS.PermMask != 0 || !s.Prop.DontChmod || !s.LinksOff || !s.IgnoreCase || !s.Prof.Ignoreinodenumbers {
+		} else if s.PS.PermMask != 0 || !s.Prop.DontChmod || !s.LinksOff || s.Case == core.CaseSensitive || !s.Prof.Ignoreinodenumbers {
 			t.Fatalf("FAT defaults not applied: %+v", s)
 		}
 	}

@@ -191,7 +191,7 @@ func propagateMove(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 		return result
 	}
 	propertyAbs := toAbs
-	if !plan.reverting && s.IgnoreCase && !s.Latin1 {
+	if !plan.reverting && s.Case == core.CaseUnicodeInsensitive {
 		// Source moveLocal normalizes the new physical basename, but setProp
 		// still translates the original global spelling. For an NFD basename
 		// this lookup fails after the rename; retain the completed history.

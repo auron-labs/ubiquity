@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
 	"golang.org/x/sys/unix"
 )
@@ -39,10 +40,10 @@ func Compile(s Specs) (Options, error) {
 	s.Ignore = ignore
 	o := Options{Specs: s}
 	var err error
-	if o.ignore, err = pred.NewMatcher(s.Ignore, s.IgnoreCase, s.Latin1); err != nil {
+	if o.ignore, err = pred.NewMatcher(s.Ignore, core.NewCaseMode(s.IgnoreCase, !s.Latin1)); err != nil {
 		return o, err
 	}
-	if o.not, err = pred.NewMatcher(s.IgnoreNot, s.IgnoreCase, s.Latin1); err != nil {
+	if o.not, err = pred.NewMatcher(s.IgnoreNot, core.NewCaseMode(s.IgnoreCase, !s.Latin1)); err != nil {
 		return o, err
 	}
 	return o, nil

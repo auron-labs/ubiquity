@@ -140,7 +140,11 @@ type regexProgram struct {
 
 var regexRuntime sync.Mutex
 
-// Source's process-wide epsilon cache fixes BOL at its first evaluation.
+// rx.ml:197-213 contains_epsilon memoizes in one process-global table keyed
+// by the hash-consed node, ignoring pos, so the shared Bol node keeps the
+// nullability of its first evaluation in any pattern for the whole process.
+// After `Regex a^b` is tested, `Regex ^b` no longer matches "b"; upstream
+// behaves the same way.
 var regexBOL struct{ set, value bool }
 
 type regexDFAState struct {

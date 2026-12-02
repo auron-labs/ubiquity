@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/scan"
 )
 
 type measuredRemote struct {
@@ -63,7 +63,7 @@ func TestBuiltinResumeVerifiesPrefix(t *testing.T) {
 				t.Fatal(err)
 			}
 			var output bytes.Buffer
-			options := &Options{CopyThreshold: -1, DebugCopy: true, Output: &output, PS: scan.PropsSync{PermMask: 0o1777}}
+			options := &Options{CopyThreshold: -1, DebugCopy: true, Output: &output, PS: core.PropsSync{PermMask: 0o1777}}
 			if _, err := CopyFile(src, dst, source, final, info, options, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -117,7 +117,7 @@ func TestExternalCopyRetainsPartialAndSelectsResumeProgram(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	options := &Options{CopyProg: interrupt, CopyProgRest: resume, CopyThreshold: 0, PS: scan.PropsSync{PermMask: 0o1777}}
+	options := &Options{CopyProg: interrupt, CopyProgRest: resume, CopyThreshold: 0, PS: core.PropsSync{PermMask: 0o1777}}
 	if _, err := CopyFile(src, dst, source, final, info, options, nil); err == nil {
 		t.Fatal("incomplete external transfer accepted")
 	}

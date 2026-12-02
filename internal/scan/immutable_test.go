@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
@@ -21,12 +20,12 @@ func TestImmutableRetainsArchiveWithoutHashing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	opt := &Options{Perms: 0o777}
+	opt := &Options{PS: core.PropsSync{PermMask: 0o777}}
 	snap, errs, err := Tree(root, nil, opt)
 	if err != nil || len(errs) != 0 {
 		t.Fatalf("scan: %v %v", err, errs)
 	}
-	Detect(root, nil, snap, errs, map[string]*state.Entry{}, false, time.Now(), opt, PropsSync{PermMask: 0o777})
+	Detect(root, snap, errs, map[string]*state.Entry{}, opt)
 	arch := map[string]*state.Entry{}
 	for p, inf := range snap {
 		arch[p] = &state.Entry{Path: p, Typ: inf.Typ, Desc: inf.Desc, Fp: inf.Fp, Link: inf.Link}
@@ -39,7 +38,7 @@ func TestImmutableRetainsArchiveWithoutHashing(t *testing.T) {
 	if err := os.Remove(filepath.Join(root, "d/deleted")); err != nil {
 		t.Fatal(err)
 	}
-	opt.Immutable, err = pred.NewMatcher([]string{"Path d"}, false)
+	opt.Immutable, err = pred.NewMatcher([]string{"Path d"}, core.CaseSensitive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +48,7 @@ func TestImmutableRetainsArchiveWithoutHashing(t *testing.T) {
 	}
 	var hashed []string
 	opt.Fingerprint = func(abs string) (core.Fingerprint, error) { hashed = append(hashed, abs); return Fingerprint(abs) }
-	r := Detect(root, nil, snap, errs, arch, false, time.Now(), opt, PropsSync{PermMask: 0o777})
+	r := Detect(root, snap, errs, arch, opt)
 	if len(hashed) != 1 || hashed[0] != filepath.Join(root, "d/new") {
 		t.Fatalf("hashed immutable contents: %q", hashed)
 	}

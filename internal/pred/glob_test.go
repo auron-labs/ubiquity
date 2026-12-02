@@ -1,6 +1,10 @@
 package pred
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/core"
+)
 
 func TestSourceGlobComponentStarts(t *testing.T) {
 	for _, tc := range []struct {
@@ -20,7 +24,7 @@ func TestSourceGlobComponentStarts(t *testing.T) {
 		{`Name {a\,b\{c\}}`, "a,b{c}", true},
 		{`Name {a\,b\{c\}}`, "a", false},
 	} {
-		m, err := NewMatcher([]string{tc.spec}, false)
+		m, err := NewMatcher([]string{tc.spec}, core.CaseSensitive)
 		if err != nil {
 			t.Fatal(err)
 		}

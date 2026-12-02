@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 )
@@ -29,7 +30,7 @@ func TestSetPropsAppliesOnlyDissimilarTimes(t *testing.T) {
 			if err := os.Chtimes(path, time.Unix(1700000000, 100_000_000), time.Unix(1700000000, 100_000_000)); err != nil {
 				t.Fatal(err)
 			}
-			opt := &scan.Options{SyncTimes: true}
+			opt := &scan.Options{PS: core.PropsSync{Times: true}}
 			current, err := scan.StatFor(path, opt)
 			if err != nil {
 				t.Fatal(err)
@@ -39,7 +40,7 @@ func TestSetPropsAppliesOnlyDissimilarTimes(t *testing.T) {
 			}
 			src := current.Desc
 			src.Mtime = tc.src.UnixNano()
-			o := &Options{PS: scan.PropsSync{Times: true}}
+			o := &Options{PS: core.PropsSync{Times: true}}
 			if _, err := SetProps(dst, path, "f", src, o, current); err != nil {
 				t.Fatal(err)
 			}

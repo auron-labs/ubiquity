@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 	"github.com/aaronflorey/unison-rs/internal/xattr"
@@ -64,7 +65,7 @@ func TestCopyRejectsConcurrentXattrChanges(t *testing.T) {
 					t.Fatal(err)
 				}
 			}}
-			_, err = CopyFile(changing, dst, src.Abs("f"), dst.Abs("f"), source, &Options{PS: scan.PropsSync{Xattrs: true}, Scan: opt, CopyThreshold: -1}, previous)
+			_, err = CopyFile(changing, dst, src.Abs("f"), dst.Abs("f"), source, &Options{PS: core.PropsSync{Xattrs: true}, Scan: opt, CopyThreshold: -1}, previous)
 			if err == nil {
 				t.Fatal("overwrote concurrent attribute change")
 			}

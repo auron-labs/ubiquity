@@ -127,7 +127,7 @@ func parseSSHRoot(s string) (Root, error) {
 // (prop.Options subset that must cross the wire).
 type PropOpts struct {
 	Xattrs    xattr.Options
-	PS        scan.PropsSync
+	PS        core.PropsSync
 	DontChmod bool
 }
 

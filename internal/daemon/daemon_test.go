@@ -64,29 +64,25 @@ func waitFor(t *testing.T, timeout time.Duration, cond func() bool, msg string) 
 	t.Fatalf("timed out (%s) waiting for: %s", timeout, msg)
 }
 
-// mkSettings returns a mk func building batch-mode settings for the
-// two roots (default profile — no pkl evaluator needed).
-func mkSettings(t *testing.T, st, ra, rb string) func() *session.Settings {
+// settings builds batch-mode settings for the two roots (default
+// profile — no pkl evaluator needed).
+func settings(t *testing.T, st, ra, rb string) *session.Settings {
 	t.Helper()
-	ov := prefs.CliOverrides{"batch": {"true"}}
-	return func() *session.Settings {
-		s, err := session.Load(context.Background(), st, []string{ra, rb}, ov)
-		if err != nil {
-			t.Logf("session.Load: %v", err)
-			return nil
-		}
-		return s
+	s, err := session.Load(context.Background(), st, []string{ra, rb}, prefs.CliOverrides{"batch": {"true"}})
+	if err != nil {
+		t.Fatal(err)
 	}
+	return s
 }
 
 // startDaemon launches Loop in the background and returns a stop func
 // that cancels and waits for the return code.
-func startDaemon(t *testing.T, p Params, mk func() *session.Settings) (stop func() int, logs *bytes.Buffer) {
+func startDaemon(t *testing.T, p Params, s *session.Settings) (stop func() int, logs *bytes.Buffer) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	var buf bytes.Buffer
 	done := make(chan int, 1)
-	go func() { done <- Loop(ctx, p, mk, &buf, &buf) }()
+	go func() { done <- Loop(ctx, p, s, &buf, &buf) }()
 	return func() int {
 		cancel()
 		select {
@@ -105,13 +101,12 @@ func startDaemon(t *testing.T, p Params, mk func() *session.Settings) (stop func
 func TestDaemonWatchDriven(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "seed"), "v0")
-	mk := mkSettings(t, st, ra, rb)
+	s := settings(t, st, ra, rb)
 	stop, logs := startDaemon(t, Params{
-		Backend:  "fsnotify",
-		Poll:     time.Hour,
-		Debounce: 50 * time.Millisecond,
-		Rescan:   0,
-	}, mk)
+		Backend: "fsnotify",
+		Poll:    time.Hour,
+		Rescan:  0,
+	}, s)
 
 	// Startup run must sync the seed file.
 	waitFor(t, 15*time.Second, func() bool { return fileEq(filepath.Join(rb, "seed"), "v0") }, "initial sync")
@@ -132,7 +127,7 @@ func TestDaemonWatchDriven(t *testing.T) {
 func TestDaemonPollOnly(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "seed"), "v0")
-	mk := mkSettings(t, st, ra, rb)
+	s := settings(t, st, ra, rb)
 	poll, err := ParseRepeat("1")
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +135,7 @@ func TestDaemonPollOnly(t *testing.T) {
 	stop, logs := startDaemon(t, Params{
 		Backend: "none",
 		Poll:    poll,
-	}, mk)
+	}, s)
 	waitFor(t, 15*time.Second, func() bool { return fileEq(filepath.Join(rb, "seed"), "v0") }, "initial sync")
 
 	writeFile(t, filepath.Join(ra, "polled.txt"), "tick")
@@ -161,12 +156,11 @@ func TestDaemonWatchmanBackend(t *testing.T) {
 	}
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "seed"), "v0")
-	mk := mkSettings(t, st, ra, rb)
+	s := settings(t, st, ra, rb)
 	stop, logs := startDaemon(t, Params{
-		Backend:  "watchman",
-		Poll:     time.Hour,
-		Debounce: 50 * time.Millisecond,
-	}, mk)
+		Backend: "watchman",
+		Poll:    time.Hour,
+	}, s)
 	waitFor(t, 15*time.Second, func() bool { return fileEq(filepath.Join(rb, "seed"), "v0") }, "initial sync")
 
 	// Give watchman's subscription a moment to settle before writing.
@@ -186,12 +180,11 @@ func TestDaemonWatchmanBackend(t *testing.T) {
 func TestDaemonStats(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "stat.txt"), "data")
-	mk := mkSettings(t, st, ra, rb)
+	s := settings(t, st, ra, rb)
 	stop, logs := startDaemon(t, Params{
-		Backend:  "none",
-		Poll:     time.Hour,
-		Debounce: 50 * time.Millisecond,
-	}, mk)
+		Backend: "none",
+		Poll:    time.Hour,
+	}, s)
 	waitFor(t, 15*time.Second, func() bool { return fileEq(filepath.Join(rb, "stat.txt"), "data") }, "sync")
 	r1, err := session.ParseRoot(ra)
 	if err != nil {
@@ -260,7 +253,7 @@ func TestDebounceCoalescesAndStale(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	p := Params{Debounce: 60 * time.Millisecond}
+	p := Params{}
 	go func() {
 		schedule(ctx, p, events, false, run, slog.New(slog.DiscardHandler))
 		close(done)

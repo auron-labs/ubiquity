@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/aaronflorey/unison-rs/internal/core"
 )
 
 func TestSourceRegexGrammar(t *testing.T) {
@@ -40,7 +42,7 @@ func TestSourceRegexGrammar(t *testing.T) {
 
 func TestSourceRegexValidation(t *testing.T) {
 	for _, spec := range []string{`Regex \d`, `Regex \bf\b`, `Regex \]`, "Regex (?:f)", "Regex (?i)f", "Regex ()", "Regex f|", "Regex [[:alpha:]]", "Regex f??", "Regex f{x}", "Regex f{,2}", "Regex f{4,2}", "Regex f{4611686018427387904}", "Regex \\", "Regex [f", " Path f", "-> root"} {
-		if _, err := NewMatcher([]string{spec}, false); err == nil {
+		if _, err := NewMatcher([]string{spec}, core.CaseSensitive); err == nil {
 			t.Errorf("accepted invalid Source pattern %q", spec)
 		}
 	}

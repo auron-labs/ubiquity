@@ -110,7 +110,7 @@ func TestPropertyUpdateRetainsPseudoContentVersion(t *testing.T) {
 	previous := unsafeTestInfo(t, target, true)
 	wanted := previous.Desc
 	wanted.Perm = 0o600
-	post, err := SetProps(target, target.Abs("f"), "f", wanted, &Options{PS: scan.PropsSync{PermMask: 0o777}}, previous)
+	post, err := SetProps(target, target.Abs("f"), "f", wanted, &Options{PS: core.PropsSync{PermMask: 0o777}}, previous)
 	if err != nil {
 		t.Fatal(err)
 	}

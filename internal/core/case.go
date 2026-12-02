@@ -4,14 +4,40 @@
 package core
 
 import (
+	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 )
 
-// FoldCase matches Case.Insensitive/UnicodeInsensitive, including the pinned
+// CaseMode is Case.mode (case.ml) without UnicodeSensitive, which only
+// applies to Mac OS X hosts.
+type CaseMode int
+
+const (
+	CaseSensitive CaseMode = iota
+	// CaseInsensitive folds Latin-1 bytes (unicode=false).
+	CaseInsensitive
+	CaseUnicodeInsensitive
+)
+
+// NewCaseMode selects the mode from the ignorecase and unicode preferences.
+func NewCaseMode(ignoreCase, unicode bool) CaseMode {
+	switch {
+	case !ignoreCase:
+		return CaseSensitive
+	case unicode:
+		return CaseUnicodeInsensitive
+	default:
+		return CaseInsensitive
+	}
+}
+
+// Fold returns the comparison form of a name under m, using the pinned
 // Unicode tables rather than the host runtime's newer Unicode definitions.
-func FoldCase(s string, latin1 bool) string {
-	if latin1 {
+func (m CaseMode) Fold(s string) string {
+	switch m {
+	case CaseInsensitive:
 		b := []byte(s)
 		for i, c := range b {
 			if c >= 'A' && c <= 'Z' || c >= 0xc0 && c <= 0xd6 || c >= 0xd8 && c <= 0xde {
@@ -19,7 +45,31 @@ func FoldCase(s string, latin1 bool) string {
 			}
 		}
 		return string(b)
+	case CaseUnicodeInsensitive:
+		return unicodeFold(s)
 	}
+	return s
+}
+
+// Compose mirrors normalizeFilename for newly created names: Unicode mode
+// composes each component; existing names retain their physical spelling.
+func (m CaseMode) Compose(p string) string {
+	if m != CaseUnicodeInsensitive {
+		return p
+	}
+	parts := strings.Split(p, "/")
+	for i := range parts {
+		parts[i] = composeFilename(parts[i])
+	}
+	return strings.Join(parts, "/")
+}
+
+// BadEncoding mirrors badEncoding: Unicode mode rejects invalid UTF-8 names.
+func (m CaseMode) BadEncoding(s string) bool {
+	return m == CaseUnicodeInsensitive && !validUnicodeFilename(s)
+}
+
+func unicodeFold(s string) string {
 	var out []byte
 	for i := 0; i < len(s); {
 		v, n, ok := unicodeScalar(s[i:])
@@ -151,13 +201,14 @@ func orderUnicode(s string) string {
 	if !ok {
 		return s
 	}
-	for i := 1; i < len(chars); i++ {
-		if chars[i].class == 0 {
-			continue
+	// Canonical ordering stably sorts each run of combining marks by class.
+	for i := 0; i < len(chars); {
+		j := i
+		for j < len(chars) && chars[j].class != 0 {
+			j++
 		}
-		for j := i; j > 0 && chars[j-1].class > chars[j].class; j-- {
-			chars[j-1], chars[j] = chars[j], chars[j-1]
-		}
+		slices.SortStableFunc(chars[i:j], func(a, b unicodeCharacter) int { return a.class - b.class })
+		i = j + 1
 	}
 	return joinUnicode(chars)
 }
@@ -171,18 +222,9 @@ func unicodeCombinable(r rune) bool {
 }
 
 func compositionLookup(table []uint32, start, count int, value rune) uint32 {
-	end := start + count
-	limit := end
-	for start < end {
-		middle := (start + end) / 2
-		if table[middle*2] < uint32(value) {
-			start = middle + 1
-		} else {
-			end = middle
-		}
-	}
-	if start < limit && table[start*2] == uint32(value) {
-		return table[start*2+1]
+	i := start + sort.Search(count, func(i int) bool { return table[(start+i)*2] >= uint32(value) })
+	if i < start+count && table[i*2] == uint32(value) {
+		return table[i*2+1]
 	}
 	return 0
 }
@@ -204,9 +246,8 @@ func combineUnicode(base, mark rune) rune {
 	return rune(compositionLookup(unicodeCompositionDestinations[:], int(position&0xffff), int(position>>16), base))
 }
 
-// ComposeFilename matches Unicode.compose for newly created case-insensitive
-// Unicode names; existing names retain their physical spelling.
-func ComposeFilename(s string) string {
+// composeFilename matches Unicode.compose.
+func composeFilename(s string) string {
 	chars, ok := unicodeCharacters(s)
 	if !ok {
 		return s
@@ -227,15 +268,7 @@ func ComposeFilename(s string) string {
 	return joinUnicode(out)
 }
 
-func ComposePath(s string) string {
-	parts := strings.Split(s, "/")
-	for i := range parts {
-		parts[i] = ComposeFilename(parts[i])
-	}
-	return strings.Join(parts, "/")
-}
-
-func ValidUnicodeFilename(s string) bool {
+func validUnicodeFilename(s string) bool {
 	for len(s) > 0 {
 		r, n, ok := unicodeScalar(s)
 		if !ok || r == 0 || r >= 0xd800 && r <= 0xdfff || r == 0xfffe || r == 0xffff {
@@ -244,14 +277,4 @@ func ValidUnicodeFilename(s string) bool {
 		s = s[n:]
 	}
 	return true
-}
-
-// ByteString gives the byte-oriented upstream pattern engine a one-rune-per-byte
-// representation when executing patterns with Go's rune-oriented regexp package.
-func ByteString(s string) string {
-	var b strings.Builder
-	for i := range len(s) {
-		b.WriteRune(rune(s[i]))
-	}
-	return b.String()
 }

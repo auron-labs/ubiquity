@@ -51,12 +51,11 @@ type Settings struct {
 	DumbTTY                                            bool
 	color                                              bool
 	Fastcheck                                          bool
-	IgnoreCase                                         bool
-	Latin1                                             bool
+	Case                                               core.CaseMode
 	Times                                              bool
 	Owner                                              bool
 	Group                                              bool
-	PS                                                 scan.PropsSync
+	PS                                                 core.PropsSync
 	Matcher                                            *pred.Matcher // ignore/ignorenot combined
 	IgnoreNot                                          *pred.Matcher
 	sortFirst, sortLast                                *pred.Matcher
@@ -187,7 +186,8 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	fc := prefs.Tristate(prof.Fastcheck, true) // unix default = true
 	ic := prefs.Tristate(prof.Ignorecase, false)
 	links := prefs.Tristate(prof.Links, true)
-	latin1 := !prefs.Tristate(prof.Unicode, true)
+	unicode := prefs.Tristate(prof.Unicode, true)
+	mode := core.NewCaseMode(ic, unicode)
 	dumb := prefs.Tristate(prof.Dumbtty, os.Getenv("EMACS") != "")
 	batch := prof.Batch || prof.Silent || prof.Repeat != "" || prof.Daemon
 	terse := prof.Terse || prof.Silent
@@ -234,17 +234,17 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		if len(specs) == 0 {
 			return nil
 		}
-		m, err := pred.NewMatcher(specs, ic, latin1)
+		m, err := pred.NewMatcher(specs, mode)
 		if err != nil {
 			panic(err)
 		}
 		return m
 	}
 	var ig, ign *pred.Matcher
-	if ig, err = pred.NewMatcher(prof.Ignore, ic, latin1); err != nil {
+	if ig, err = pred.NewMatcher(prof.Ignore, mode); err != nil {
 		return nil, err
 	}
-	if ign, err = pred.NewMatcher(prof.Ignorenot, ic, latin1); err != nil {
+	if ign, err = pred.NewMatcher(prof.Ignorenot, mode); err != nil {
 		return nil, err
 	}
 	s := &Settings{
@@ -252,11 +252,11 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		Prof:    prof, ProfileName: profile, StateDir: stateDir,
 		Root1: r1, Root2: r2, R1: R1, R2: R2, Subpaths: prof.Path,
 		Batch: batch, Auto: prof.Auto, Silent: prof.Silent, Terse: terse,
-		DumbTTY: dumb, Fastcheck: fc, IgnoreCase: ic, Latin1: latin1,
+		DumbTTY: dumb, Fastcheck: fc, Case: mode,
 		Times: prof.Times, Owner: prof.Owner, Group: prof.Group,
 		ConfirmBigDel: prof.Confirmbigdel,
 		LinksOff:      !links,
-		PS: scan.PropsSync{
+		PS: core.PropsSync{
 			PermMask: uint32(prof.Perms), Times: prof.Times,
 			Owner: prof.Owner, Group: prof.Group,
 			NumericIDs: prof.Numericids,
@@ -267,7 +267,7 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		Merge:     mk(prof.Merge),
 	}
 	s.Matcher = ig // pred.Ignored(s.Matcher, s.IgnoreNot, p) at use sites
-	s.Xattrs, err = xattr.Compile(xattr.Specs{Enabled: prof.Xattrs, Ignore: prof.Xattrignore, IgnoreNot: prof.Xattrignorenot, IgnoreCase: ic, Latin1: latin1})
+	s.Xattrs, err = xattr.Compile(xattr.Specs{Enabled: prof.Xattrs, Ignore: prof.Xattrignore, IgnoreNot: prof.Xattrignorenot, IgnoreCase: ic, Latin1: !unicode})
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +286,7 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		if len(entry.specs) == 0 {
 			continue
 		}
-		if *entry.dst, err = pred.NewMatcher(entry.specs, ic, latin1); err != nil {
+		if *entry.dst, err = pred.NewMatcher(entry.specs, mode); err != nil {
 			return nil, err
 		}
 	}
@@ -303,17 +303,16 @@ func load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 		NoUpdatePartial:   mk(prof.Noupdatepartial),
 		NoCreationPartial: mk(prof.Nocreationpartial),
 		MaxSizeThreshold:  int64(prof.Maxsizethreshold),
-		IgnoreCase:        ic,
-		Latin1:            latin1,
+		Case:              mode,
 		Root:              recon.Roots{Root1: r1, Root2: r2, Raw1: R1.Raw, Raw2: R2.Raw, Host1: R1.Host, Host2: R2.Host},
 	}
 	if err := recon.ValidateOptions(s.Recon); err != nil {
 		return nil, err
 	}
-	if s.sortFirst, err = pred.NewMatcher(prof.Sortfirst, ic, latin1); err != nil {
+	if s.sortFirst, err = pred.NewMatcher(prof.Sortfirst, mode); err != nil {
 		return nil, err
 	}
-	if s.sortLast, err = pred.NewMatcher(prof.Sortlast, ic, latin1); err != nil {
+	if s.sortLast, err = pred.NewMatcher(prof.Sortlast, mode); err != nil {
 		return nil, err
 	}
 	s.Prop = &prop.Options{
@@ -397,7 +396,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	s = &resolved
 	if s.ignores != nil {
 		var err error
-		s.Matcher, err = pred.NewMatcher(s.ignoreSpecs(), s.IgnoreCase, s.Latin1)
+		s.Matcher, err = pred.NewMatcher(s.ignoreSpecs(), s.Case)
 		if err != nil {
 			fmt.Fprintln(errw, err)
 			return core.ExitFatal
@@ -500,13 +499,11 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	scanStart := time.Now()
 	opt := &scan.Options{
 		IgnoreInodeNumbers: s.Prof.Ignoreinodenumbers,
-		Perms:              s.PS.PermMask,
-		SyncOwner:          s.Owner,
-		SyncGroup:          s.Group,
-		SyncTimes:          s.PS.Times,
-		NumericIDs:         s.Prof.Numericids,
-		IgnoreCase:         s.IgnoreCase,
-		Latin1:             s.Latin1,
+		PS:                 s.PS,
+		Case:               s.Case,
+		Subpaths:           s.Subpaths,
+		FastCheck:          s.Fastcheck,
+		ScanStart:          scanStart,
 	}
 	opt.Ignore = s.Matcher
 	opt.UnsafeNewFiles = s.Prof.FastercheckUNSAFE
@@ -593,8 +590,8 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	o1.Fingerprint = t1.Fingerprint
 	o2 := *opt
 	o2.Fingerprint = t2.Fingerprint
-	det1 := scan.Detect(t1.Abs(""), s.Subpaths, snap1, errs1, arch1, s.Fastcheck, scanStart, &o1, s.PS)
-	det2 := scan.Detect(t2.Abs(""), s.Subpaths, snap2, errs2, arch2, s.Fastcheck, scanStart, &o2, s.PS)
+	det1 := scan.Detect(t1.Abs(""), snap1, errs1, arch1, &o1)
+	det2 := scan.Detect(t2.Abs(""), snap2, errs2, arch2, &o2)
 	traceUpdates(logger, t1, det1)
 	traceUpdates(logger, t2, det2)
 	finishScanTimer()
@@ -711,7 +708,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		return func(sp string) bool {
 			inf, present := snap[sp]
 			if !present {
-				return arch[sp] != nil || hasArchiveBelow(arch, sp, s.IgnoreCase, s.Latin1)
+				return arch[sp] != nil || hasArchiveBelow(arch, sp, s.Case)
 			}
 			if inf.Typ != core.Dir || inf.HasEntries {
 				return false
@@ -722,7 +719,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 			}
 			hadChildren := false
 			for p := range arch {
-				if p == sp || strings.Count(p, "/")+1 != childDepth || !core.UnderFold(p, sp, s.IgnoreCase, s.Latin1) {
+				if p == sp || strings.Count(p, "/")+1 != childDepth || !core.UnderFold(p, sp, s.Case) {
 					continue
 				}
 				hadChildren = true
@@ -741,7 +738,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		known := true
 		for _, errs := range []map[string]error{errs1, errs2} {
 			for p := range errs {
-				if core.UnderFold(sp, p, s.IgnoreCase, s.Latin1) {
+				if core.UnderFold(sp, p, s.Case) {
 					known = false
 				}
 			}
@@ -1273,7 +1270,7 @@ func preserveConflict(t replica.Target, abs string, dstInfo *scan.Info) error {
 		// The conflict copy keeps the original file's permission bits
 		// (files.ml keeps the copied temp's props).
 		_, _ = t.SetProps(tmp, core.Props{Perm: dstInfo.Desc.Perm},
-			&replica.PropOpts{PS: scan.PropsSync{PermMask: 0o7777}})
+			&replica.PropOpts{PS: core.PropsSync{PermMask: 0o7777}})
 	}
 	return t.Rename(tmp, dst)
 }
@@ -1304,7 +1301,7 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 			paths = append(paths, p)
 		}
 	}
-	sort.Slice(paths, func(i, j int) bool { return core.Compare(paths[i], paths[j], false) < 0 })
+	core.SortPaths(paths, core.CaseSensitive)
 	stagedPath := func(p string) string {
 		if p == dir {
 			return stage
@@ -1313,10 +1310,7 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 		if dir != "" {
 			rel = strings.TrimPrefix(p, dir+"/")
 		}
-		if s.IgnoreCase && !s.Latin1 {
-			rel = core.ComposePath(rel)
-		}
-		return filepath.Join(stage, filepath.FromSlash(rel))
+		return filepath.Join(stage, filepath.FromSlash(s.Case.Compose(rel)))
 	}
 	for _, p := range paths {
 		inf := srcSnap[p]
@@ -1370,10 +1364,7 @@ func copySubtree(s *Settings, dir, dstDir string, srcT, dstT replica.Target,
 		}
 		for _, p := range paths {
 			inf := srcSnap[p]
-			rel := strings.TrimPrefix(p, dir)
-			if s.IgnoreCase && !s.Latin1 {
-				rel = core.ComposePath(rel)
-			}
+			rel := s.Case.Compose(strings.TrimPrefix(p, dir))
 			dp := dstDir + rel
 			postAbs := filepath.Join(dstRoot, filepath.FromSlash(strings.TrimPrefix(rel, "/")))
 			post, err := dstT.Lstat(postAbs)
@@ -1486,9 +1477,9 @@ func subpathsOrDefault(sp []string) []string {
 }
 
 // hasArchiveBelow reports whether the archive records any path strictly below dir.
-func hasArchiveBelow(arch map[string]*state.Entry, dir string, fold, latin1 bool) bool {
+func hasArchiveBelow(arch map[string]*state.Entry, dir string, mode core.CaseMode) bool {
 	for p := range arch {
-		if p != dir && core.UnderFold(p, dir, fold, latin1) {
+		if p != dir && core.UnderFold(p, dir, mode) {
 			return true
 		}
 	}

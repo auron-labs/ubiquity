@@ -269,7 +269,7 @@ func selfTestOps(targets [2]replica.Target, ops []testcases.FileOp) error {
 				}
 				if op.Op == "chmod" {
 					info.Desc.Perm = uint32(op.Mode)
-					_, err = target.SetProps(abs, info.Desc, &replica.PropOpts{PS: scan.PropsSync{PermMask: 0o7777}})
+					_, err = target.SetProps(abs, info.Desc, &replica.PropOpts{PS: core.PropsSync{PermMask: 0o7777}})
 				}
 			default:
 				return fmt.Errorf("unknown selftest operation %q", op.Op)
@@ -283,7 +283,7 @@ func selfTestOps(targets [2]replica.Target, ops []testcases.FileOp) error {
 					return err
 				}
 				info.Desc.Mtime = op.Mtime*1e9 + op.Nsec
-				if _, err := target.SetProps(abs, info.Desc, &replica.PropOpts{PS: scan.PropsSync{Times: true}}); err != nil {
+				if _, err := target.SetProps(abs, info.Desc, &replica.PropOpts{PS: core.PropsSync{Times: true}}); err != nil {
 					return err
 				}
 			}
@@ -368,9 +368,9 @@ func selfTestTrees(targets [2]replica.Target, s *Settings) error {
 	var trees [2]map[string]*scan.Info
 	for i, target := range targets {
 		infos, errors, err := target.Tree(nil, &scan.Options{
-			Ignore: s.Matcher, IgnoreNot: s.IgnoreNot, LinksOff: s.LinksOff, Follow: s.Follow, Perms: s.PS.PermMask,
-			IgnoreSpecs: s.ignoreSpecs(), IgnoreNotSpecs: s.Prof.Ignorenot, FollowSpecs: s.Prof.Follow, IgnoreCase: s.IgnoreCase, Latin1: s.Latin1,
-			SyncOwner: s.Owner, SyncGroup: s.Group, SyncTimes: s.Times, Xattrs: s.Xattrs,
+			Ignore: s.Matcher, IgnoreNot: s.IgnoreNot, LinksOff: s.LinksOff, Follow: s.Follow,
+			IgnoreSpecs: s.ignoreSpecs(), IgnoreNotSpecs: s.Prof.Ignorenot, FollowSpecs: s.Prof.Follow, Case: s.Case,
+			PS: core.PropsSync{PermMask: s.PS.PermMask, Owner: s.Owner, Group: s.Group, Times: s.Times}, Xattrs: s.Xattrs,
 		})
 		if err != nil {
 			return err

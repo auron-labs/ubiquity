@@ -178,37 +178,21 @@ type ReconItem struct {
 	Move             *Move
 }
 
-// IsDifferent reports whether this item needs propagation.
-func (r *ReconItem) IsDifferent() bool { return r.Problem == "" }
-
-// Action is the executable consequence of a ReconItem after direction
-// resolution: what propagate must do to the destination replica.
+// ActionKind is what propagation must do to the destination replica.
 type ActionKind int
 
 const (
-	ActNothing  ActionKind = iota
-	ActCopy                // file/dir/symlink content copy (incl. props)
-	ActDelete              // delete on destination
-	ActSetProps            // only metadata differs: set props on destination
+	ActCopy     ActionKind = iota // file/dir/symlink content copy (incl. props)
+	ActDelete                     // delete on destination
+	ActSetProps                   // only metadata differs: set props on destination
 )
-
-type Action struct {
-	Path     string
-	Kind     ActionKind
-	Dir      Direction // Replica1ToReplica2 or Replica2ToReplica1
-	New      Content   // source side's new content (Copy/SetProps)
-	OldType  Type      // destination's current type (for replace)
-	Conflict string    // non-empty => item is a conflict, not propagated
-	Reason   string
-}
 
 // Exit codes (uicommon.ml: perfectExit/skippyExit/failedExit/fatalExit).
 const (
-	ExitPerfect  = 0 // everything's okay
-	ExitSkippy   = 1 // some items skipped, no failure
-	ExitFailed   = 2 // non-fatal failure
-	ExitFatal    = 3 // fatal failure
-	ExitNoStdout = 37
+	ExitPerfect = 0 // everything's okay
+	ExitSkippy  = 1 // some items skipped, no failure
+	ExitFailed  = 2 // non-fatal failure
+	ExitFatal   = 3 // fatal failure
 )
 
 func (r ReconItem) PathFor(side int) string {
