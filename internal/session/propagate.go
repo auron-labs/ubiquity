@@ -186,7 +186,13 @@ func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem) (re
 
 	switch action {
 	case core.ActDelete:
-		if err := prop.Delete(dstT, dstAbs, dstInfo); err != nil {
+		// Ignored children are not part of the approved state; like
+		// upstream, they go with the directory.
+		if err := prop.Verify(dstT, dstAbs, dstPath, dstInfo, r.Prop.Scan); err != nil {
+			res.Err = err
+			return res
+		}
+		if err := dstT.RemoveAll(dstAbs); err != nil {
 			res.Err = err
 			return res
 		}
