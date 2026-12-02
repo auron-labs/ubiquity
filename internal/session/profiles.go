@@ -7,11 +7,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/aaronflorey/unison-rs/internal/prefs"
+	"github.com/aaronflorey/unison-rs/internal/terminal"
 )
 
 type profileChoice struct {
@@ -26,25 +28,21 @@ func LoadInteractive(ctx context.Context, stateDir string, ov prefs.CliOverrides
 	if err := prefs.ApplyCLI(&cli, ov); err != nil {
 		return nil, err
 	}
-	dumb := prefs.Tristate(cli.Dumbtty, os.Getenv("EMACS") != "")
-	in, restore := newTextInput(ctx, out, !dumb)
-	defer restore()
-	name, err := in.chooseProfile(ctx, stateDir, prefs.Tristate(cli.Color, terminalColors(out, os.Stderr, dumb)))
+	dumb := dumbTTY(&cli)
+	in := terminal.Stdin
+	restore := in.Open(ctx, out, !dumb)
+	name, err := chooseProfile(ctx, in, out, stateDir, colors(&cli, dumb, out, os.Stderr))
+	restore()
 	if err != nil || name == "" {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	s, err := load(ctx, stateDir, nil, ov, name, options...)
-	if err != nil {
-		return nil, err
-	}
-	s.input = in
-	return s, nil
+	return load(ctx, stateDir, name, nil, ov, options...)
 }
 
-func (in *textInput) chooseProfile(ctx context.Context, stateDir string, color bool) (string, error) {
+func chooseProfile(ctx context.Context, in *terminal.Input, out io.Writer, stateDir string, color bool) (string, error) {
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return "", err
 	}
@@ -69,7 +67,7 @@ func (in *textInput) chooseProfile(ctx context.Context, stateDir string, color b
 		path := prefs.ProfilePath(stateDir, name)
 		profile, err := prefs.LoadProfile(ctx, stateDir, name, nil)
 		if err != nil {
-			fmt.Fprintf(in.out, "Warning: Error when reading list of profiles.\nSkipping file with error: %s\n\n%v\n\n", path, err)
+			fmt.Fprintf(out, "Warning: Error when reading list of profiles.\nSkipping file with error: %s\n\n%v\n\n", path, err)
 			continue
 		}
 		if profile.Key != "" {
@@ -88,47 +86,41 @@ func (in *textInput) chooseProfile(ctx context.Context, stateDir string, color b
 		return "default", nil
 	}
 	if len(profiles) > 10 {
-		fmt.Fprintf(in.out, "You have too many profiles in %s for interactive selection. Please specify profile or roots on command line.\nThe profile names are:\n", stateDir)
+		fmt.Fprintf(out, "You have too many profiles in %s for interactive selection. Please specify profile or roots on command line.\nThe profile names are:\n", stateDir)
 		for _, profile := range profiles {
-			fmt.Fprintln(in.out, "  "+profile.name)
+			fmt.Fprintln(out, "  "+profile.name)
 		}
 		return "default", nil
 	}
 	assignProfileKeys(profiles, reserved)
-	styled := func(value, code string) string {
-		if color {
-			return "\x1b[" + code + "m" + value + "\x1b[0m"
-		}
-		return value
-	}
-	fmt.Fprintln(in.out, "Available profiles:\n key:  profilename         label")
+	fmt.Fprintln(out, "Available profiles:\n key:  profilename         label")
 	for _, profile := range profiles {
-		fmt.Fprintf(in.out, "  %s :  %s  %s\n", styled(profile.key, "1"), styled(fmt.Sprintf("%-18s", profile.name), "1"), styled(profile.label, "1;34"))
+		fmt.Fprintf(out, "  %s :  %s  %s\n", terminal.Style(color, "1", profile.key), terminal.Style(color, "1", fmt.Sprintf("%-18s", profile.name)), terminal.Style(color, "1;34", profile.label))
 		for i, root := range profile.roots {
-			fmt.Fprintf(in.out, "         root %d = %s\n", i+1, root)
+			fmt.Fprintf(out, "         root %d = %s\n", i+1, root)
 		}
 	}
 	for {
-		fmt.Fprint(in.out, "Select a profile [n] ")
-		key, err := in.key()
+		fmt.Fprint(out, "Select a profile [n] ")
+		key, err := in.Key()
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprintln(in.out, key)
+		fmt.Fprintln(out, key)
 		switch key {
 		case "", "n", "/":
-			fmt.Fprintln(in.out, "\nNo profile selected")
+			fmt.Fprintln(out, "\nNo profile selected")
 			return "", nil
 		case "q":
 			return "", errors.New("Interrupted!")
 		}
 		for _, profile := range profiles {
 			if key == profile.key {
-				fmt.Fprintf(in.out, "\nProfile %s selected\n\n", profile.name)
+				fmt.Fprintf(out, "\nProfile %s selected\n\n", profile.name)
 				return profile.name, nil
 			}
 		}
-		fmt.Fprintln(in.out, "Choose a listed key, n for no profile, or q to quit.")
+		fmt.Fprintln(out, "Choose a listed key, n for no profile, or q to quit.")
 	}
 }
 
@@ -151,8 +143,6 @@ func assignProfileKeys(profiles []profileChoice, reserved map[int64]string) {
 		}
 	}
 	// The source reverses profile order before its stable sort by key.
-	for a, b := 0, len(profiles)-1; a < b; a, b = a+1, b-1 {
-		profiles[a], profiles[b] = profiles[b], profiles[a]
-	}
+	slices.Reverse(profiles)
 	sort.SliceStable(profiles, func(i, j int) bool { return profiles[i].key < profiles[j].key })
 }

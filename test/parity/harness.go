@@ -24,20 +24,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/testcases"
+	"github.com/aaronflorey/unison-rs/internal/selftest"
 
 	"golang.org/x/sys/unix"
 )
 
 // ---- Scenario DSL ---------------------------------------------------------
 
-type FileOp = testcases.FileOp
+type FileOp = selftest.FileOp
 
-type RunSpec = testcases.RunSpec
+type RunSpec = selftest.RunSpec
 
-type Expect = testcases.Expect
+type Expect = selftest.Expect
 
-type Step = testcases.Step
+type Step = selftest.Step
 
 func checkReferenceTransferTemp(t *testing.T, tree map[string]string, check *FileCheck) {
 	checkTransferTemp(t, tree, check, `[0-9a-f]{32}`, "600", "reference")
@@ -64,7 +64,7 @@ func checkTransferTemp(t *testing.T, tree map[string]string, check *FileCheck, s
 	}
 }
 
-type OutputCheck = testcases.OutputCheck
+type OutputCheck = selftest.OutputCheck
 
 func checkOutput(t *testing.T, checks []OutputCheck, output, engine string) {
 	t.Helper()
@@ -77,15 +77,15 @@ func checkOutput(t *testing.T, checks []OutputCheck, output, engine string) {
 	}
 }
 
-type MoveCheck = testcases.MoveCheck
+type MoveCheck = selftest.MoveCheck
 
 // FileCheck supplies an independent expected result, in addition to differential comparison.
-type FileCheck = testcases.FileCheck
+type FileCheck = selftest.FileCheck
 
-type Scenario = testcases.Scenario
+type Scenario = selftest.Scenario
 
 // Profiles express equivalent native configuration files for the two engines.
-type ProfileFixture = testcases.ProfileFixture
+type ProfileFixture = selftest.ProfileFixture
 
 func prepareProfiles(t *testing.T, fixture *ProfileFixture, ra, rb, state string) {
 	t.Helper()

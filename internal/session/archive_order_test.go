@@ -1,8 +1,6 @@
 package session
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,13 +16,8 @@ func TestReversedRootsPreserveDeletionHistory(t *testing.T) {
 				t.Fatalf("seed %d: %s", code, out)
 			}
 			if legacy {
-				h := sha256.Sum256([]byte(b + "\x00" + a))
-				old := filepath.Join(st, "db", "ar"+hex.EncodeToString(h[:8])+".db")
-				current := ArchivePath(st, b, a)
-				if old != current {
-					if err := os.Rename(current, old); err != nil {
-						t.Fatal(err)
-					}
+				if err := os.Rename(archivePath(t, st, b, a), orderedArchivePath(st, b, a)); err != nil {
+					t.Fatal(err)
 				}
 			}
 			os.Remove(filepath.Join(a, "f"))

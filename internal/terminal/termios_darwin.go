@@ -1,6 +1,6 @@
-//go:build darwin || freebsd || netbsd || openbsd || dragonfly
+//go:build darwin
 
-package session
+package terminal
 
 import "golang.org/x/sys/unix"
 

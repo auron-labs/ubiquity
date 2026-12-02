@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"runtime"
 	"syscall"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/daemon"
 	"github.com/aaronflorey/unison-rs/internal/prefs"
+	"github.com/aaronflorey/unison-rs/internal/selftest"
 	"github.com/aaronflorey/unison-rs/internal/server"
 	"github.com/aaronflorey/unison-rs/internal/session"
 	"github.com/aaronflorey/unison-rs/internal/trace"
@@ -77,40 +77,20 @@ func run() int {
 	var s *session.Settings
 	testValues, testPresent := early["selftest"]
 	runTests := len(testValues) > 0 && testValues[len(testValues)-1] == "true"
-	var testDirectories []string
-	defer func() {
-		for _, dir := range testDirectories {
-			os.RemoveAll(dir)
-		}
-	}()
+	var fixtures selftest.Fixtures
+	defer fixtures.Remove()
 	loadOptions := prefs.LoadOptions{IgnoreProfile: testPresent, PrepareOverrides: func() (prefs.CliOverrides, error) {
 		overrides, err := parsed.ExpandFiles(stateDir)
 		if err != nil {
 			return nil, err
 		}
 		parsed.Overrides = overrides
-		if !runTests {
-			return overrides, nil
-		}
-		dir, err := os.MkdirTemp("", "unisontest-")
-		if err != nil {
-			return nil, err
-		}
-		testDirectories = append(testDirectories, dir)
-		if len(parsed.Positionals) < 2 && len(parsed.Overrides["root"]) == 0 {
-			parsed.Overrides["root"] = []string{filepath.Join(dir, "a"), filepath.Join(dir, "b")}
-			parsed.Overrides["logfile"] = []string{filepath.Join(dir, "unison.log")}
-		}
-		backups := parsed.Overrides["backupdir"]
-		if len(backups) == 0 || backups[len(backups)-1] == "" {
-			backup := dir + "-backup"
-			if err := os.Mkdir(backup, 0o700); err != nil {
+		if runTests {
+			if err := fixtures.Provide(overrides, len(parsed.Positionals)); err != nil {
 				return nil, err
 			}
-			testDirectories = append(testDirectories, backup)
-			parsed.Overrides["backupdir"] = []string{backup}
 		}
-		return parsed.Overrides, nil
+		return overrides, nil
 	}}
 	if _, interactive := early["i"]; interactive && len(parsed.Positionals) == 0 {
 		s, err = session.LoadInteractive(ctx, stateDir, parsed.Overrides, os.Stdout, loadOptions)
@@ -141,7 +121,7 @@ func run() int {
 		return session.Run(ctx, s, os.Stdout, os.Stderr)
 	}
 	if runTests {
-		return session.RunSelfTests(ctx, s, parsed.Overrides, os.Stdout, os.Stderr)
+		return selftest.Run(ctx, s, parsed.Overrides, os.Stdout, os.Stderr)
 	}
 	if s.Prof.Daemon || s.Prof.Repeat != "" {
 		poll, err := daemon.ParseRepeat(s.Prof.Repeat)

@@ -1,25 +1,23 @@
 package parity
 
 import (
-	"database/sql"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	_ "modernc.org/sqlite"
+	"github.com/aaronflorey/unison-rs/internal/state"
 )
 
 // Normalize the engines' own audit formats without requiring a shared archive.
-func captureMoveAudit(t *testing.T, want *int, state string, reference bool) func() {
+func captureMoveAudit(t *testing.T, want *int, stateDir string, reference bool) func() {
 	t.Helper()
 	if want == nil {
 		return func() {}
 	}
 	if reference {
 		read := func() int {
-			data, err := os.ReadFile(filepath.Join(state, "move-audit.log"))
+			data, err := os.ReadFile(filepath.Join(stateDir, "move-audit.log"))
 			if os.IsNotExist(err) {
 				return 0
 			}
@@ -34,7 +32,7 @@ func captureMoveAudit(t *testing.T, want *int, state string, reference bool) fun
 		}
 	}
 	read := func(after int64) (int64, int) {
-		files, err := filepath.Glob(filepath.Join(state, "db", "ar*.db"))
+		files, err := filepath.Glob(filepath.Join(stateDir, "db", "ar*.db"))
 		must(t, err)
 		if len(files) == 0 {
 			return 0, 0
@@ -42,14 +40,8 @@ func captureMoveAudit(t *testing.T, want *int, state string, reference bool) fun
 		if len(files) != 1 {
 			t.Fatalf("expected one operation archive, got %v", files)
 		}
-		u := url.URL{Scheme: "file", Path: files[0], RawQuery: "mode=ro"}
-		db, err := sql.Open("sqlite", u.String())
+		last, _, moved, err := state.AuditOps(files[0], after)
 		must(t, err)
-		defer db.Close()
-		var last int64
-		var moved int
-		must(t, db.QueryRow("SELECT coalesce(max(id),0) FROM ops").Scan(&last))
-		must(t, db.QueryRow("SELECT count(*) FROM ops WHERE id > ? AND action='move' AND status='ok'", after).Scan(&moved))
 		return last, moved
 	}
 	before, _ := read(0)

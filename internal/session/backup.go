@@ -1,9 +1,10 @@
 package session
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
@@ -12,7 +13,7 @@ import (
 )
 
 // files.ml stashes current versions only once their synchronization succeeds.
-func stashCurrent(s *Settings, target replica.Target, abs, path string) error {
+func (s *Settings) stashCurrent(target replica.Target, abs, path string) error {
 	if !pred.Ignored(s.BackupCurrent, s.BackupCurrentNot, path) {
 		return nil
 	}
@@ -31,12 +32,7 @@ func stashCurrent(s *Settings, target replica.Target, abs, path string) error {
 	for _, err := range errs {
 		return err
 	}
-	paths := make([]string, 0, len(infos))
-	for p := range infos {
-		paths = append(paths, p)
-	}
-	sort.Strings(paths)
-	for _, p := range paths {
+	for _, p := range slices.Sorted(maps.Keys(infos)) {
 		info := infos[p]
 		logical := filepath.ToSlash(filepath.Join(path, p))
 		if logical == "." {

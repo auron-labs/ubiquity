@@ -6,11 +6,11 @@ package parity
 import (
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/testcases"
+	"github.com/aaronflorey/unison-rs/internal/selftest"
 )
 
 func upstreamMoveScenarios() []Scenario {
-	return testcases.Moves()
+	return selftest.Moves()
 }
 
 func TestUpstreamMoves(t *testing.T) {

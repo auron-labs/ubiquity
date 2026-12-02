@@ -37,18 +37,16 @@ func TestMetadataPropagationPreservesConcurrentContent(t *testing.T) {
 			if err := os.Chmod(filepath.Join(a, "f"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			s, at, bt, sa, sb, arch, items := preparePropagation(t, a, b, st)
+			run, items := prepareRun(t, a, b, st, nil)
 			if len(items) != 1 {
 				t.Fatalf("items: %+v", items)
 			}
-			var target replica.Target = bt
 			if phase == "before" {
 				writeFile(t, filepath.Join(b, "f"), "independent edit")
 			} else {
-				target = &editDuringProps{bt}
+				run.targets[1] = &editDuringProps{run.targets[1].(*replica.Local)}
 			}
-			result := propagateItem(context.Background(), s, at, target, items[0], sa, sb, arch)
-			arch.Close()
+			result := run.propagateItem(context.Background(), items[0])
 			if result.Err == nil {
 				t.Fatal("metadata action accepted and archived concurrently changed content")
 			}

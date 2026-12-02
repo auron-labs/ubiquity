@@ -1,6 +1,6 @@
 //go:build linux
 
-package session
+package terminal
 
 import "golang.org/x/sys/unix"
 

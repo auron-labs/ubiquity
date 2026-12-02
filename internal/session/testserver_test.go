@@ -22,11 +22,12 @@ func TestConnectionOnlyPreservesFilesAndHistory(t *testing.T) {
 			writeFile(t, filepath.Join(a, "f"), "original")
 			writeFile(t, filepath.Join(a, "keep"), "keep")
 			var before []byte
-			archive := ArchivePath(st, a, b)
+			var archive string
 			if existing {
 				if code, out := runSync(t, a, b, st, nil); code != 0 {
 					t.Fatal(code, out)
 				}
+				archive = archivePath(t, st, a, b)
 				var err error
 				before, err = os.ReadFile(archive)
 				if err != nil {

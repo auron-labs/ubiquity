@@ -1,18 +1,17 @@
-// Package state is the SQLite archive: one DB per root-pair, WAL mode,
+// Package state is the SQLite archive: one DB per root pair, WAL mode,
 // outside the synchronized roots. Replaces Unison's marshalled ar* files.
 //
-// Schema:
+// Tables:
 //
-//	meta(key TEXT PRIMARY KEY, value TEXT)
-//	    schema_version, root1, root2, created
-//	entries(replica INT, path TEXT, typ INT, perm INT, uid INT, gid INT,
-//	    mtime_ns INT, time_synced INT, ctime_ns INT, size INT, inode INT, fp BLOB,
-//	    stamp_kind INT, stamp_val INT, link TEXT,
-//	    PRIMARY KEY(replica, path))
+//	meta     schema_version, root1, root2 (stable replica order),
+//	         initialized, directoryRoots
+//	entries  one row per replica per path, mirroring Unison's per-root
+//	         archives: each side records its own synced props (e.g. local
+//	         mtimes when times=false)
+//	ops      one row per propagated, skipped or failed item
+//	runs     one row per completed run
 //
-// One row per replica per path, mirroring Unison's per-root archives
-// (each side records ITS OWN synced props — e.g. local mtimes when
-// times=false).
+// Archives created by earlier versions may also contain an unused stats table.
 package state
 
 import (
@@ -21,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"sync"
 
 	_ "modernc.org/sqlite"
@@ -90,10 +90,6 @@ CREATE TABLE IF NOT EXISTS ops(
   bytes INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS stats(
-  key TEXT PRIMARY KEY,
-  value INTEGER NOT NULL
-);
 CREATE TABLE IF NOT EXISTS runs(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts INTEGER NOT NULL,
@@ -107,19 +103,29 @@ CREATE TABLE IF NOT EXISTS runs(
 CREATE INDEX IF NOT EXISTS ops_ts ON ops(ts);
 `
 
-// Open opens (or creates) the archive DB at path.
-func Open(path string, ignoreLocks ...bool) (*Archive, error) {
-	ignore := len(ignoreLocks) > 0 && ignoreLocks[0]
+const (
+	metaInitialized    = "initialized"
+	metaDirectoryRoots = "directoryRoots"
+)
+
+// dsn escapes path so URI syntax in it ('?', '#', '%') stays part of the file name.
+func dsn(path, query string) string {
+	return (&url.URL{Scheme: "file", Path: path, RawQuery: query}).String()
+}
+
+// Open opens or creates the archive at path and migrates its schema while
+// holding the archive lock, unless ignoreLocks.
+func Open(path string, ignoreLocks bool) (*Archive, error) {
 	lockTarget, err := archiveLockTarget(path)
 	if err != nil {
 		return nil, err
 	}
-	unlock, err := acquireArchiveLock(lockTarget, ignore)
+	unlock, err := acquireArchiveLock(lockTarget, ignoreLocks)
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
-	db, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)")
+	db, err := sql.Open("sqlite", dsn(path, ""))
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +133,7 @@ func Open(path string, ignoreLocks ...bool) (*Archive, error) {
 		db.Close()
 		return nil, fmt.Errorf("archive schema: %w", err)
 	}
-	a := &Archive{db: db, path: lockTarget, ignoreLocks: ignore, opening: true}
+	a := &Archive{db: db, path: lockTarget, ignoreLocks: ignoreLocks, opening: true}
 	var v string
 	err = db.QueryRow(`SELECT value FROM meta WHERE key='schema_version'`).Scan(&v)
 	switch {
@@ -181,17 +187,28 @@ func Open(path string, ignoreLocks ...bool) (*Archive, error) {
 
 func (a *Archive) Close() error { return a.db.Close() }
 
-// SetMeta records a meta key.
-func (a *Archive) SetMeta(k, v string) error {
-	return a.Tx(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO meta(key,value) VALUES(?,?)
-		  ON CONFLICT(key) DO UPDATE SET value=excluded.value`, k, v)
-		return err
-	})
+func setMeta(tx *sql.Tx, k, v string) error {
+	_, err := tx.Exec(`INSERT INTO meta(key,value) VALUES(?,?)
+	  ON CONFLICT(key) DO UPDATE SET value=excluded.value`, k, v)
+	return err
 }
 
-// Meta reads a meta key ("" if absent).
-func (a *Archive) Meta(k string) (string, error) {
+// MarkInitialized records that a synchronization has checkpointed this archive.
+func (a *Archive) MarkInitialized(tx *sql.Tx) error { return setMeta(tx, metaInitialized, "true") }
+
+// MarkDirectoryRoots records that directory roots have their own rows;
+// older archives omitted them.
+func (a *Archive) MarkDirectoryRoots(tx *sql.Tx) error {
+	return setMeta(tx, metaDirectoryRoots, "true")
+}
+
+func (a *Archive) DirectoryRootsRecorded() (bool, error) {
+	v, err := a.meta(metaDirectoryRoots)
+	return v != "", err
+}
+
+// meta reads a meta key ("" if absent).
+func (a *Archive) meta(k string) (string, error) {
 	var v string
 	err := a.db.QueryRow(`SELECT value FROM meta WHERE key=?`, k).Scan(&v)
 	if err == sql.ErrNoRows {
@@ -236,7 +253,8 @@ func (a *Archive) load(replica int, query archiveQuery) (map[string]*Entry, erro
 	return res, rows.Err()
 }
 
-// Tx wraps fn in a transaction.
+// Tx runs fn in one transaction while holding the cross-process archive
+// lock, which every write takes for its own duration only.
 func (a *Archive) Tx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	if !a.opening {
 		a.writes.Lock()
@@ -258,8 +276,7 @@ func (a *Archive) Tx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// PutEntry upserts one archive row.
-func PutEntry(tx *sql.Tx, e *Entry) error {
+func putEntry(tx *sql.Tx, e *Entry) error {
 	_, err := tx.Exec(
 		`INSERT INTO entries(replica,path,typ,perm,uid,gid,mtime_ns,time_synced,ctime_ns,
 		     size,inode,fp,stamp_kind,stamp_val,link,xattrs,fp_pseudo,uid_name,gid_name)
@@ -286,14 +303,12 @@ func fpOrNil(fp core.Fingerprint) []byte {
 	return fp[:]
 }
 
-// DeleteEntry removes the archive row for (replica, path).
-func DeleteEntry(tx *sql.Tx, replica int, path string) error {
+func deleteEntry(tx *sql.Tx, replica int, path string) error {
 	_, err := tx.Exec(`DELETE FROM entries WHERE replica=? AND path=?`, replica, path)
 	return err
 }
 
-// DeleteUnder removes archive rows at-and-below dir for replica.
-func DeleteUnder(tx *sql.Tx, replica int, dir string) error {
+func deleteUnder(tx *sql.Tx, replica int, dir string) error {
 	_, err := tx.Exec(
 		`DELETE FROM entries WHERE replica=? AND
           (?='' OR path=? OR substr(path,1,length(?)+1)=? || '/')`,
@@ -301,18 +316,7 @@ func DeleteUnder(tx *sql.Tx, replica int, dir string) error {
 	return err
 }
 
-// EntryFrom builds an archive entry for a successfully synced path.
-// desc is the POST-SYNC props of that replica (synced fields copied from
-// the source; unsynced fields are the replica's own values).
-func EntryFrom(replica int, path string, typ core.Type, desc core.Props, fp core.Fingerprint, sk core.StampKind, sv int64, link string) *Entry {
-	return &Entry{
-		Replica: replica, Path: path, Typ: typ, Desc: desc,
-		Fp: fp, StampKind: sk, StampVal: sv, Link: link,
-	}
-}
-
-// LogOp records one propagation operation in the ops table
-// (statistics observability; see plan §6).
+// LogOp records one propagation operation in the ops table.
 func (a *Archive) LogOp(ts int64, action, path, dir string, bytes int64, status string) error {
 	return a.Tx(context.Background(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(
@@ -322,7 +326,7 @@ func (a *Archive) LogOp(ts int64, action, path, dir string, bytes int64, status 
 	})
 }
 
-// LogRun records one completed sync run (plan §6 statistics).
+// LogRun records one completed sync run.
 func (a *Archive) LogRun(ts, durationMs, files, bytes, conflicts, errs, exitCode int64) error {
 	return a.Tx(context.Background(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(
@@ -343,32 +347,9 @@ func (a *Archive) Snapshot(ctx context.Context) (entries [2]map[string]*Entry, i
 				return err
 			}
 		}
-		return tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM meta WHERE key='initialized' AND value<>'') OR EXISTS(SELECT 1 FROM runs)`).Scan(&initialized)
+		return tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM meta WHERE key=? AND value<>'') OR EXISTS(SELECT 1 FROM runs)`, metaInitialized).Scan(&initialized)
 	})
 	return
-}
-
-// RecentRuns returns up to n most recent runs, newest first.
-func (a *Archive) RecentRuns(n int) ([]map[string]int64, error) {
-	rows, err := a.db.Query(
-		`SELECT ts,duration_ms,files,bytes,conflicts,errors,exit_code
-		 FROM runs ORDER BY id DESC LIMIT ?`, n)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var res []map[string]int64
-	for rows.Next() {
-		var ts, dur, files, bytes, conf, errs, code int64
-		if err := rows.Scan(&ts, &dur, &files, &bytes, &conf, &errs, &code); err != nil {
-			return nil, err
-		}
-		res = append(res, map[string]int64{
-			"ts": ts, "duration_ms": dur, "files": files, "bytes": bytes,
-			"conflicts": conf, "errors": errs, "exit_code": code,
-		})
-	}
-	return res, rows.Err()
 }
 
 // BindRoots maps this run's display order onto the archive's stable replicas.
@@ -418,8 +399,10 @@ func (a *Archive) BindRoots(root1, root2 string, legacy ...string) error {
 	return err
 }
 
+// ReadRoots returns the root names stored in the archive at path without
+// taking the archive lock.
 func ReadRoots(path string) (string, string, error) {
-	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: path}).String()+"?mode=ro")
+	db, err := sql.Open("sqlite", dsn(path, "mode=ro"))
 	if err != nil {
 		return "", "", err
 	}
@@ -454,13 +437,29 @@ func (a *Archive) replica(side int) int {
 func (a *Archive) PutEntry(tx *sql.Tx, entry *Entry) error {
 	cp := *entry
 	cp.Replica = a.replica(entry.Replica)
-	return PutEntry(tx, &cp)
+	return putEntry(tx, &cp)
 }
 
 func (a *Archive) DeleteEntry(tx *sql.Tx, side int, path string) error {
-	return DeleteEntry(tx, a.replica(side), path)
+	return deleteEntry(tx, a.replica(side), path)
 }
 
 func (a *Archive) DeleteUnder(tx *sql.Tx, side int, path string) error {
-	return DeleteUnder(tx, a.replica(side), path)
+	return deleteUnder(tx, a.replica(side), path)
+}
+
+// AuditOps summarizes the ops rows with id > after in the archive at path:
+// the highest id, the row count and the completed native moves. A missing
+// archive has none.
+func AuditOps(path string, after int64) (last int64, items, moves int, err error) {
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return 0, 0, 0, nil
+	}
+	db, err := sql.Open("sqlite", dsn(path, "mode=ro"))
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	defer db.Close()
+	err = db.QueryRow(`SELECT COALESCE(MAX(id),0), COUNT(*), COALESCE(SUM(action='move' AND status='ok'),0) FROM ops WHERE id > ?`, after).Scan(&last, &items, &moves)
+	return last, items, moves, err
 }

@@ -30,20 +30,11 @@ func (order *sortOrder) length(it core.ReconItem) int64 {
 	if it.Move != nil {
 		return it.MoveLength()
 	}
-	props := func(rc core.ReplicaContent) bool {
-		return rc.Status == core.Unchanged || rc.Status == core.PropsChanged
-	}
-	if it.Problem != "" || props(it.Rc1) && props(it.Rc2) {
+	if it.Problem != "" || it.Rc1.ContentUnchanged() && it.Rc2.ContentUnchanged() || !it.Propagates() {
 		return 0
 	}
-	side, rc := 0, it.Rc1
-	switch it.Direction {
-	case core.Replica1ToReplica2:
-	case core.Replica2ToReplica1:
-		side, rc = 1, it.Rc2
-	default:
-		return 0
-	}
+	src, _ := it.Sides()
+	side, rc := src-1, it.Content(src)
 	if rc.Typ == core.File {
 		return rc.Desc.Size
 	}

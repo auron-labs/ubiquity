@@ -5,70 +5,145 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
-	"golang.org/x/sys/unix"
+	"github.com/aaronflorey/unison-rs/internal/terminal"
 )
 
-func terminalColors(out, errw io.Writer, dumb bool) bool {
-	_, noColor := os.LookupEnv("NO_COLOR")
-	terminal := func(w io.Writer) bool {
-		f, ok := w.(*os.File)
-		if !ok {
-			return false
+func report(w io.Writer, items []core.ReconItem, silent, color bool) {
+	synced := 0
+	skipped := 0
+	for _, it := range items {
+		if it.Problem != "" {
+			fmt.Fprintln(w, decisionLine(color, it))
+			skipped++
+			continue
 		}
-		_, err := unix.IoctlGetTermios(int(f.Fd()), tcGetAttr)
-		return err == nil
+		if silent && it.Direction != core.Conflict {
+			continue
+		}
+		fmt.Fprintln(w, decisionLine(color, it))
+		if it.Direction == core.Conflict {
+			skipped++
+		} else {
+			synced++
+		}
 	}
-	return !dumb && !noColor && os.Getenv("TERM") != "dumb" && terminal(out) && terminal(errw)
+	if !silent {
+		fmt.Fprintf(w, "\n%d items will be synced, %d skipped\n", synced, skipped)
+	}
 }
 
-func decisionLine(s *Settings, it core.ReconItem) string {
-	if it.Problem != "" {
-		label := "error"
-		if s.color {
-			label = "\x1b[31merror\x1b[0m"
-		}
-		return fmt.Sprintf("  %s: %s: %s", label, it.Path, it.Problem)
+func statusWord(rc core.ReplicaContent) string {
+	if rc.Status == core.Unchanged {
+		return ""
 	}
-	arrow, color := "<-?->", "1;35"
+	if rc.Status == core.MovedIn || rc.Status == core.MovedOut {
+		if rc.Typ == core.Dir {
+			return "rnmd dir"
+		}
+		return "renamed"
+	}
+	t := "file"
+	switch rc.Typ {
+	case core.Dir:
+		t = "dir"
+	case core.Symlink:
+		t = "link"
+	case core.Absent:
+		t = "deleted"
+	}
+	switch rc.Status {
+	case core.Created:
+		return "new " + t
+	case core.Deleted:
+		return "deleted"
+	case core.PropsChanged:
+		return "props"
+	case core.Modified:
+		switch rc.Typ {
+		case core.Dir:
+			return "chgd dir"
+		case core.Symlink:
+			return "chgd lnk"
+		default:
+			return "changed"
+		}
+	}
+	return t
+}
+
+func displayPath(it core.ReconItem) string {
+	if it.Move == nil {
+		return it.Path
+	}
+	rc := it.Content(it.Move.Side)
+	if rc.Status == core.MovedIn {
+		return it.Path + " (<-- previous name: " + it.Move.Other.Path + ")"
+	}
+	path := it.Path + " (--> new name: " + it.Move.Other.Path + ")"
+	other := it.Move.Other.Content(3 - it.Move.Side)
+	if other.Typ != core.Absent {
+		path += " <will overwrite a " + other.Typ.String() + " in the other replica>"
+	}
+	return path
+}
+
+// livePath and liveContent refer to the current object when a moved-out row
+// is displayed at its old name. Diff and detail commands use the new object.
+func livePath(it core.ReconItem, side int) string {
+	if it.Move != nil && it.Content(side).Status == core.MovedOut {
+		return it.Move.Other.PathFor(side)
+	}
+	return it.PathFor(side)
+}
+
+func liveContent(it core.ReconItem, side int) core.ReplicaContent {
+	if it.Move != nil && it.Content(side).Status == core.MovedOut {
+		return it.Move.Other.Content(side)
+	}
+	return it.Content(side)
+}
+
+func decisionLine(color bool, it core.ReconItem) string {
+	if it.Problem != "" {
+		return fmt.Sprintf("  %s: %s: %s", terminal.Style(color, "31", "error"), it.Path, it.Problem)
+	}
+	arrow, code := "<-?->", "1;35"
 	switch it.Direction {
 	case core.Replica1ToReplica2:
-		arrow, color = "---->", "1;32"
+		arrow, code = "---->", "1;32"
 	case core.Replica2ToReplica1:
-		arrow, color = "<----", "1;34"
+		arrow, code = "<----", "1;34"
 	case core.MergeDir:
-		arrow, color = "<-M->", "1;36"
+		arrow, code = "<-M->", "1;36"
 	}
 	if len(it.Errors1)+len(it.Errors2) > 0 {
 		if it.Direction == core.Replica1ToReplica2 {
-			arrow, color = "--?->", "1;33"
+			arrow, code = "--?->", "1;33"
 		}
 		if it.Direction == core.Replica2ToReplica1 {
-			arrow, color = "<-?--", "1;33"
+			arrow, code = "<-?--", "1;33"
 		}
 	}
 	if it.Direction != it.DefaultDirection {
 		arrow = strings.ReplaceAll(arrow, "-", "=")
 	}
-	if s.color {
-		arrow = "\x1b[" + color + "m" + arrow + "\x1b[0m"
-	}
-	return fmt.Sprintf("%-8s %s %-8s   %s", statusWord(it.Rc1), arrow, statusWord(it.Rc2), it.DisplayPath())
+	return fmt.Sprintf("%-8s %s %-8s   %s", statusWord(it.Rc1), terminal.Style(color, code, arrow), statusWord(it.Rc2), displayPath(it))
 }
 
 func displayDetails(out io.Writer, it core.ReconItem) {
-	fmt.Fprintf(out, "  %s\n", it.DisplayPath())
+	fmt.Fprintf(out, "  %s\n", displayPath(it))
 	if it.Problem != "" {
 		fmt.Fprintln(out, "  "+it.Problem)
 		return
 	}
-	for i, rc := range []core.ReplicaContent{it.LiveContent(1), it.LiveContent(2)} {
+	for i, rc := range []core.ReplicaContent{liveContent(it, 1), liveContent(it, 2)} {
 		fmt.Fprintf(out, "  root %d: %s", i+1, rc.Typ)
 		if rc.Typ != core.Absent {
 			fmt.Fprintf(out, ", permissions %04o, %d bytes, modified %s", rc.Desc.Perm, rc.Desc.Size, time.Unix(0, rc.Desc.Mtime).Format(time.RFC3339Nano))
@@ -94,8 +169,10 @@ func displayDetails(out io.Writer, it core.ReconItem) {
 	}
 }
 
-func (in *textInput) reconcile(ctx context.Context, items []core.ReconItem, s *Settings, ordering *sortOrder, diff func(core.ReconItem) error) ([]core.ReconItem, error) {
-	auto := s.Auto
+// reconcile lets the user review and override the planned items.
+func (r *syncRun) reconcile(ctx context.Context, items []core.ReconItem, ordering *sortOrder) ([]core.ReconItem, error) {
+	in, out := r.ui, r.out
+	auto := r.Auto
 	var matching selectionStack
 	shared := map[string]bool{}
 	shareChoice := func(item core.ReconItem) {
@@ -122,12 +199,12 @@ func (in *textInput) reconcile(ctx context.Context, items []core.ReconItem, s *S
 			if !updates {
 				return items, nil
 			}
-			fmt.Fprint(in.out, "Proceed with propagating updates? [yn] ")
-			key, err := in.key()
+			fmt.Fprint(out, "Proceed with propagating updates? [yn] ")
+			key, err := in.Key()
 			if err != nil {
 				return nil, err
 			}
-			fmt.Fprintln(in.out, key)
+			fmt.Fprintln(out, key)
 			switch key {
 			case "y", "g":
 				return items, nil
@@ -147,25 +224,23 @@ func (in *textInput) reconcile(ctx context.Context, items []core.ReconItem, s *S
 				ordering.current = ordering.defaults
 				ordering.sort(items, false)
 			case "R":
-				for a, b := 0, len(items)-1; a < b; a, b = a+1, b-1 {
-					items[a], items[b] = items[b], items[a]
-				}
+				slices.Reverse(items)
 			case "q", "\x1b":
 				return nil, errors.New("Synchronization aborted")
 			default:
-				fmt.Fprintln(in.out, "y: proceed; n: review; N/S: sort name/size; W: toggle new first; D: default sort; R: reverse; q: quit")
+				fmt.Fprintln(out, "y: proceed; n: review; N/S: sort name/size; W: toggle new first; D: default sort; R: reverse; q: quit")
 			}
 			continue
 		}
 		it := &items[i]
 		if it.Problem != "" {
-			fmt.Fprintln(in.out, decisionLine(s, *it))
+			fmt.Fprintln(out, decisionLine(r.color, *it))
 			i++
 			continue
 		}
-		fmt.Fprint(in.out, decisionLine(s, *it), "  ")
+		fmt.Fprint(out, decisionLine(r.color, *it), "  ")
 		if auto && it.Direction != core.Conflict {
-			fmt.Fprintln(in.out)
+			fmt.Fprintln(out)
 			i++
 			continue
 		}
@@ -173,35 +248,35 @@ func (in *textInput) reconcile(ctx context.Context, items []core.ReconItem, s *S
 		if it.Direction == core.Conflict {
 			prompt = "[] "
 		}
-		fmt.Fprint(in.out, prompt)
-		key, err := in.key()
+		fmt.Fprint(out, prompt)
+		key, err := in.Key()
 		if err != nil {
 			return nil, err
 		}
-		fmt.Fprintln(in.out, key)
+		fmt.Fprintln(out, key)
 		if key == "I" || key == "E" || key == "N" {
-			if err := in.ignore(ctx, s, key, it.PathFor(1)); err != nil {
+			if err := r.ignore(ctx, key, it.PathFor(1)); err != nil {
 				return nil, err
 			}
 			kept := make([]core.ReconItem, 0, len(items)+1)
 			for _, item := range items[:i+1] {
-				if !pred.Ignored(s.Matcher, s.IgnoreNot, item.PathFor(1)) {
+				if !pred.Ignored(r.Matcher, r.IgnoreNot, item.PathFor(1)) {
 					kept = append(kept, item)
 				}
 			}
 			next := len(kept)
-			if !pred.Ignored(s.Matcher, s.IgnoreNot, it.PathFor(1)) {
+			if !pred.Ignored(r.Matcher, r.IgnoreNot, it.PathFor(1)) {
 				shared[it.Path] = true
 			}
 			for _, item := range items[i:] {
-				if !pred.Ignored(s.Matcher, s.IgnoreNot, item.PathFor(1)) {
+				if !pred.Ignored(r.Matcher, r.IgnoreNot, item.PathFor(1)) {
 					kept = append(kept, item)
 				}
 			}
 			items, i = kept, next
 			continue
 		}
-		if matching.command(key, in.out) {
+		if matching.command(key, out) {
 			continue
 		}
 		if key == "-" && len(matching) > 0 {
@@ -233,7 +308,7 @@ func (in *textInput) reconcile(ctx context.Context, items []core.ReconItem, s *S
 			switch key {
 			case "", " ", "f":
 				if it.Direction == core.Conflict {
-					fmt.Fprintln(in.out, "No default action [type '?' for help]")
+					fmt.Fprintln(out, "No default action [type '?' for help]")
 				} else {
 					i++
 				}
@@ -258,9 +333,7 @@ func (in *textInput) reconcile(ctx context.Context, items []core.ReconItem, s *S
 			case "6", "\x1b[5~":
 				i -= (i + 1) / 2
 			case "R":
-				for a, b := 0, len(items)-1; a < b; a, b = a+1, b-1 {
-					items[a], items[b] = items[b], items[a]
-				}
+				slices.Reverse(items)
 				i = len(items) - 1 - i
 			case ">", ".", "\x1b[C":
 				it.Direction, changed = core.Replica1ToReplica2, true
@@ -284,7 +357,7 @@ func (in *textInput) reconcile(ctx context.Context, items []core.ReconItem, s *S
 					it.Direction, changed = core.Replica1ToReplica2, true
 				default:
 					if !bulk {
-						fmt.Fprintln(in.out, "Cannot invert direction")
+						fmt.Fprintln(out, "Cannot invert direction")
 					}
 				}
 			case "]", "\"", "[", "'":
@@ -315,7 +388,6 @@ func (in *textInput) reconcile(ctx context.Context, items []core.ReconItem, s *S
 				if left {
 					it.Direction = core.Replica1ToReplica2
 				}
-				changed = true
 			case "c":
 				if it.Rc1.Status == core.Modified && it.Rc2.Status == core.PropsChanged {
 					it.Direction, changed = core.Replica1ToReplica2, true
@@ -324,7 +396,7 @@ func (in *textInput) reconcile(ctx context.Context, items []core.ReconItem, s *S
 					it.Direction, changed = core.Replica2ToReplica1, true
 				}
 				if !changed && !bulk {
-					fmt.Fprintln(in.out, "Cannot set direction")
+					fmt.Fprintln(out, "Cannot set direction")
 				}
 			case "%":
 				for j := i + 1; j < len(items); j++ {
@@ -344,29 +416,29 @@ func (in *textInput) reconcile(ctx context.Context, items []core.ReconItem, s *S
 			case "q", "\x1b":
 				return nil, errors.New("Synchronization aborted")
 			case "d":
-				if err := diff(*it); err != nil {
-					fmt.Fprintln(in.out, err)
+				if err := r.showDiff(ctx, *it); err != nil {
+					fmt.Fprintln(out, err)
 				}
 			case "x":
-				displayDetails(in.out, *it)
+				displayDetails(out, *it)
 			case "l", "L":
 				for _, item := range items[i:] {
 					if !matching.matches(item) {
 						continue
 					}
-					fmt.Fprintln(in.out, decisionLine(s, item))
+					fmt.Fprintln(out, decisionLine(r.color, item))
 					if key == "l" {
-						displayDetails(in.out, item)
+						displayDetails(out, item)
 					}
 				}
 			default:
-				fmt.Fprintln(in.out, "f: follow recommendation; n/p: next/previous; >/<: choose direction; /: skip; r: revert; m: merge; d: diff; x: details; I/E/N: permanently ignore path/extension/name; A/1/2/C/P/M: match following items; X: invert match; &/|: combine; D: pop; U: clear; -: discard; s: proceed menu; g: propagate; q: quit")
+				fmt.Fprintln(out, "f: follow recommendation; n/p: next/previous; >/<: choose direction; /: skip; r: revert; m: merge; d: diff; x: details; I/E/N: permanently ignore path/extension/name; A/1/2/C/P/M: match following items; X: invert match; &/|: combine; D: pop; U: clear; -: discard; s: proceed menu; g: propagate; q: quit")
 			}
 			if changed || key == "\x7f" || key == "\b" || key == "\x1b[3~" {
 				shareChoice(*it)
 			}
 			if changed && !bulk {
-				fmt.Fprintln(in.out, decisionLine(s, *it))
+				fmt.Fprintln(out, decisionLine(r.color, *it))
 				i++
 			}
 		}

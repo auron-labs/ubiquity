@@ -17,14 +17,16 @@ import (
 
 func restoreLegacyArchive(t *testing.T, current, legacy, first, second string) {
 	t.Helper()
-	archive, err := state.Open(current)
+	stored1, stored2, err := state.ReadRoots(current)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for key, value := range map[string]string{"root1": first, "root2": second} {
-		if err := archive.SetMeta(key, value); err != nil {
-			t.Fatal(err)
-		}
+	archive, err := state.Open(current, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := archive.BindRoots(first, second, stored1, stored2); err != nil {
+		t.Fatal(err)
 	}
 	if err := archive.Close(); err != nil {
 		t.Fatal(err)
@@ -46,7 +48,7 @@ func runArchiveAliases(t *testing.T, a, b, st string, aliases []string) (int, st
 }
 
 func TestRelocatedLegacyArchiveKeepsOpenDatabase(t *testing.T) {
-	for moved := 1; moved <= 3; moved++ {
+	for moved := range 4 {
 		for _, reversed := range []bool{false, true} {
 			t.Run(fmt.Sprintf("moved-%d/reversed-%t", moved, reversed), func(t *testing.T) {
 				a, b, st := setup(t)
@@ -55,13 +57,13 @@ func TestRelocatedLegacyArchiveKeepsOpenDatabase(t *testing.T) {
 				if code, out := runSync(t, a, b, st, nil); code != 0 {
 					t.Fatal(code, out)
 				}
-				current, legacy := ArchivePath(st, a, b), orderedArchivePath(st, a, b)
+				current, legacy := archivePath(t, st, a, b), orderedArchivePath(st, a, b)
 				restoreLegacyArchive(t, current, legacy, a, b)
 				before, err := os.Stat(legacy)
 				if err != nil {
 					t.Fatal(err)
 				}
-				observer, err := state.Open(legacy)
+				observer, err := state.Open(legacy, false)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -112,7 +114,7 @@ func TestCrossedLegacyAliasesPreserveReplicaOrientation(t *testing.T) {
 	if code, out := runSync(t, a, b, st, nil); code != 0 {
 		t.Fatal(code, out)
 	}
-	current := ArchivePath(st, a, b)
+	current := archivePath(t, st, a, b)
 	restoreLegacyArchive(t, current, orderedArchivePath(st, a, b), a, b)
 	first := replica.ArchiveRootName(core.CanonicalHostName(), a)
 	second := replica.ArchiveRootName(core.CanonicalHostName(), b)
@@ -131,7 +133,7 @@ func TestRelocatedLegacyDuplicatesFailBeforeChangingHistory(t *testing.T) {
 	if code, out := runSync(t, a, b, st, nil); code != 0 {
 		t.Fatal(code, out)
 	}
-	current, legacy := ArchivePath(st, a, b), orderedArchivePath(st, a, b)
+	current, legacy := archivePath(t, st, a, b), orderedArchivePath(st, a, b)
 	restoreLegacyArchive(t, current, legacy, a, b)
 	data, err := os.ReadFile(legacy)
 	if err != nil {

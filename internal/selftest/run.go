@@ -1,9 +1,10 @@
-package session
+// Package selftest runs the -selftest scenarios (adapted from the source's
+// test.ml) against two replicas whose roots name themselves as test roots.
+package selftest
 
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"fmt"
 	"io"
 	"os"
@@ -17,27 +18,56 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/testcases"
+	"github.com/aaronflorey/unison-rs/internal/session"
+	"github.com/aaronflorey/unison-rs/internal/state"
 	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
-// RunSelfTests clears the approved test roots and runs the shared upstream cases.
-func RunSelfTests(ctx context.Context, s *Settings, overrides prefs.CliOverrides, out, errw io.Writer) int {
-	if !s.Silent && !s.Terse && !s.Prof.Contactquietly {
-		fmt.Fprintln(out, "Contacting server")
+// Fixtures are the temporary roots and backup directory created when the
+// command line names none.
+type Fixtures struct{ dirs []string }
+
+// Provide fills in missing roots, log file and backup directory in
+// overrides; positionals counts the command line's positional arguments.
+func (f *Fixtures) Provide(overrides prefs.CliOverrides, positionals int) error {
+	dir, err := os.MkdirTemp("", "unisontest-")
+	if err != nil {
+		return err
 	}
-	options := replica.SSHOptions{SSHCmd: s.Prof.Sshcmd, SSHArgs: s.Prof.Sshargs, ServerCmd: s.Prof.Servercmd, AddVersionNo: s.Prof.Addversionno}
-	var targets [2]replica.Target
-	for i, root := range []replica.Root{s.R1, s.R2} {
-		target, err := replica.Open(ctx, root, options)
-		if err != nil {
-			fmt.Fprintln(errw, err)
-			return core.ExitFatal
+	f.dirs = append(f.dirs, dir)
+	if positionals < 2 && len(overrides["root"]) == 0 {
+		overrides["root"] = []string{filepath.Join(dir, "a"), filepath.Join(dir, "b")}
+		overrides["logfile"] = []string{filepath.Join(dir, "unison.log")}
+	}
+	backups := overrides["backupdir"]
+	if len(backups) == 0 || backups[len(backups)-1] == "" {
+		backup := dir + "-backup"
+		if err := os.Mkdir(backup, 0o700); err != nil {
+			return err
 		}
-		targets[i] = target
-		defer target.Close()
+		f.dirs = append(f.dirs, backup)
+		overrides["backupdir"] = []string{backup}
 	}
-	if _, err := archiveIdentities(s, targets[0], targets[1]); err != nil {
+	return nil
+}
+
+func (f *Fixtures) Remove() {
+	for _, dir := range f.dirs {
+		os.RemoveAll(dir)
+	}
+}
+
+// Run clears the approved test roots and runs the shared upstream cases.
+func Run(ctx context.Context, s *session.Settings, overrides prefs.CliOverrides, out, errw io.Writer) int {
+	t1, t2, err := s.Connect(ctx, out)
+	if err != nil {
+		fmt.Fprintln(errw, err)
+		return core.ExitFatal
+	}
+	defer t1.Close()
+	defer t2.Close()
+	targets := [2]replica.Target{t1, t2}
+	if _, err := session.ArchiveNames(s, t1, t2); err != nil {
 		fmt.Fprintln(errw, err)
 		return core.ExitFatal
 	}
@@ -68,7 +98,7 @@ func RunSelfTests(ctx context.Context, s *Settings, overrides prefs.CliOverrides
 	}
 	defer os.RemoveAll(stateDir)
 	remote := s.R1.Kind == replica.SSHKind || s.R2.Kind == replica.SSHKind
-	cases := testcases.All(remote)
+	cases := All(remote)
 	failures := 0
 	for i, scenario := range cases {
 		if err := ctx.Err(); err != nil {
@@ -76,7 +106,7 @@ func RunSelfTests(ctx context.Context, s *Settings, overrides prefs.CliOverrides
 			return core.ExitFatal
 		}
 		fmt.Fprintf(out, "%s...\n", scenario.Name)
-		if err := runSelfTestCase(ctx, s, overrides, targets, backups, filepath.Join(stateDir, strconv.Itoa(i)), scenario); err != nil {
+		if err := runCase(ctx, s, overrides, targets, backups, filepath.Join(stateDir, strconv.Itoa(i)), scenario); err != nil {
 			fmt.Fprintf(errw, "%s: %v\n", scenario.Name, err)
 			failures++
 		}
@@ -89,7 +119,7 @@ func RunSelfTests(ctx context.Context, s *Settings, overrides prefs.CliOverrides
 	return core.ExitPerfect
 }
 
-func runSelfTestCase(ctx context.Context, s *Settings, baseline prefs.CliOverrides, targets [2]replica.Target, backups [2]string, stateDir string, scenario testcases.Scenario) error {
+func runCase(ctx context.Context, s *session.Settings, baseline prefs.CliOverrides, targets [2]replica.Target, backups [2]string, stateDir string, scenario Scenario) error {
 	for i, target := range targets {
 		if err := target.RemoveAll(target.Abs("")); err != nil {
 			return err
@@ -104,7 +134,7 @@ func runSelfTestCase(ctx context.Context, s *Settings, baseline prefs.CliOverrid
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return err
 	}
-	if err := selfTestOps(targets, scenario.Init); err != nil {
+	if err := applyOps(targets, scenario.Init); err != nil {
 		return err
 	}
 	for _, step := range scenario.Steps {
@@ -116,7 +146,7 @@ func runSelfTestCase(ctx context.Context, s *Settings, baseline prefs.CliOverrid
 			}
 			identities[i] = info.Desc.Inode
 		}
-		if err := selfTestOps(targets, step.Ops); err != nil {
+		if err := applyOps(targets, step.Ops); err != nil {
 			return fmt.Errorf("%s: %w", step.Name, err)
 		}
 		parsed, err := cli.Parse(step.Flags)
@@ -142,7 +172,7 @@ func runSelfTestCase(ctx context.Context, s *Settings, baseline prefs.CliOverrid
 		logger := trace.New(stateDir, io.Discard)
 		defer logger.Close()
 		stepCtx := trace.WithLogger(ctx, logger)
-		settings, loadErr := Load(stepCtx, stateDir, []string{s.R1.Raw, s.R2.Raw}, overrides, prefs.LoadOptions{IgnoreProfile: true})
+		settings, loadErr := session.Load(stepCtx, stateDir, []string{s.R1.Raw, s.R2.Raw}, overrides, prefs.LoadOptions{IgnoreProfile: true})
 		code, items, moves := core.ExitFatal, 0, 0
 		if loadErr != nil {
 			fmt.Fprintln(&output, loadErr)
@@ -150,20 +180,20 @@ func runSelfTestCase(ctx context.Context, s *Settings, baseline prefs.CliOverrid
 			// The internal test API bypasses the text UI's retry policy.
 			settings.Prof.Retry = 0
 			settings.DumpArchives = s.DumpArchives
-			names, err := archiveIdentities(settings, targets[0], targets[1])
+			names, err := session.ArchiveNames(settings, targets[0], targets[1])
 			if err != nil {
 				return err
 			}
-			archivePath, _, err := identityArchivePath(settings, names)
+			archivePath, _, err := session.LocateArchive(settings, names)
 			if err != nil {
 				return err
 			}
-			watermark, _, _, err := selfTestAudit(archivePath, 0)
+			watermark, _, _, err := state.AuditOps(archivePath, 0)
 			if err != nil {
 				return err
 			}
-			code = Run(stepCtx, settings, &output, &output)
-			_, items, moves, err = selfTestAudit(archivePath, watermark)
+			code = session.Run(stepCtx, settings, &output, &output)
+			_, items, moves, err = state.AuditOps(archivePath, watermark)
 			if err != nil {
 				return err
 			}
@@ -187,7 +217,7 @@ func runSelfTestCase(ctx context.Context, s *Settings, baseline prefs.CliOverrid
 			}
 		}
 		for _, check := range step.Checks {
-			if err := selfTestFile(targets, backups, stateDir, check); err != nil {
+			if err := checkFile(targets, backups, stateDir, check); err != nil {
 				return fmt.Errorf("%s: %w", step.Name, err)
 			}
 		}
@@ -201,7 +231,7 @@ func runSelfTestCase(ctx context.Context, s *Settings, baseline prefs.CliOverrid
 			}
 		}
 		if code == 0 {
-			if err := selfTestTrees(targets, settings); err != nil {
+			if err := compareTrees(targets, settings); err != nil {
 				return fmt.Errorf("%s: %w", step.Name, err)
 			}
 		}
@@ -209,20 +239,7 @@ func runSelfTestCase(ctx context.Context, s *Settings, baseline prefs.CliOverrid
 	return nil
 }
 
-func selfTestAudit(path string, after int64) (last int64, items, moves int, err error) {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return 0, 0, 0, nil
-	}
-	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?mode=ro")
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	defer db.Close()
-	err = db.QueryRow(`SELECT COALESCE(MAX(id),0), COUNT(*), COALESCE(SUM(action='move' AND status='ok'),0) FROM ops WHERE id > ?`, after).Scan(&last, &items, &moves)
-	return
-}
-
-func selfTestOps(targets [2]replica.Target, ops []testcases.FileOp) error {
+func applyOps(targets [2]replica.Target, ops []FileOp) error {
 	for _, op := range ops {
 		for i, target := range targets {
 			if op.Side != 0 && op.Side != i+1 {
@@ -241,7 +258,7 @@ func selfTestOps(targets [2]replica.Target, ops []testcases.FileOp) error {
 			case "write", "append":
 				data := op.Data
 				if op.Op == "append" {
-					old, err := selfTestRead(target, abs)
+					old, err := readFile(target, abs)
 					if err != nil {
 						return err
 					}
@@ -292,7 +309,7 @@ func selfTestOps(targets [2]replica.Target, ops []testcases.FileOp) error {
 	return nil
 }
 
-func selfTestRead(target replica.Target, path string) ([]byte, error) {
+func readFile(target replica.Target, path string) ([]byte, error) {
 	file, err := target.ReadFileAt(path, 0)
 	if err != nil {
 		return nil, err
@@ -305,7 +322,7 @@ func selfTestRead(target replica.Target, path string) ([]byte, error) {
 	return data, closeErr
 }
 
-func selfTestFile(targets [2]replica.Target, backups [2]string, stateDir string, check testcases.FileCheck) error {
+func checkFile(targets [2]replica.Target, backups [2]string, stateDir string, check FileCheck) error {
 	var target replica.Target
 	var path string
 	switch check.Side {
@@ -345,7 +362,7 @@ func selfTestFile(targets [2]replica.Target, backups [2]string, stateDir string,
 		if info.Typ != core.File {
 			break
 		}
-		data, err := selfTestRead(target, path)
+		data, err := readFile(target, path)
 		if err != nil {
 			return err
 		}
@@ -364,14 +381,13 @@ func selfTestFile(targets [2]replica.Target, backups [2]string, stateDir string,
 	return fmt.Errorf("%s does not match expected %s %q", path, check.Kind, check.Data)
 }
 
-func selfTestTrees(targets [2]replica.Target, s *Settings) error {
+// compareTrees checks that both replicas converged, scanning them as the
+// run did.
+func compareTrees(targets [2]replica.Target, s *session.Settings) error {
 	var trees [2]map[string]*scan.Info
+	options := s.ScanOptions()
 	for i, target := range targets {
-		infos, errors, err := target.Tree(nil, &scan.Options{
-			Ignore: s.Matcher, IgnoreNot: s.IgnoreNot, LinksOff: s.LinksOff, Follow: s.Follow,
-			IgnoreSpecs: s.ignoreSpecs(), IgnoreNotSpecs: s.Prof.Ignorenot, FollowSpecs: s.Prof.Follow, Case: s.Case,
-			PS: core.PropsSync{PermMask: s.PS.PermMask, Owner: s.Owner, Group: s.Group, Times: s.Times}, Xattrs: s.Xattrs,
-		})
+		infos, errors, err := target.Tree(nil, options)
 		if err != nil {
 			return err
 		}
@@ -405,7 +421,7 @@ func selfTestTrees(targets [2]replica.Target, s *Settings) error {
 					return err
 				}
 			}
-			if left != right || (s.Times && !s.PS.Similar(a.Desc, b.Desc)) {
+			if left != right || (s.PS.Times && !s.PS.Similar(a.Desc, b.Desc)) {
 				return fmt.Errorf("replica contents/properties differ at %q", path)
 			}
 		}
