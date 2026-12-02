@@ -11,9 +11,11 @@ from parity import main
 
 
 class ReportTest(unittest.TestCase):
-    def test_invalid_suite_timeout_fails_before_creating_evidence(self):
-        for timeout in ("0m", "-1h", "1.5m", "forever"):
-            with patch("sys.argv", ["parity.py", "--timeout=" + timeout]), contextlib.redirect_stderr(io.StringIO()):
+    def test_invalid_arguments_fail_before_creating_evidence(self):
+        for argument in ("--timeout=0m", "--timeout=-1h", "--timeout=1.5m", "--timeout=forever",
+                         "--random-seeds=", "--random-seeds=1,,2", "--random-seeds=x", "--random-seeds=" + str(2**63),
+                         "--random-rounds=0", "--random-rounds=10001"):
+            with patch("sys.argv", ["parity.py", argument]), contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit) as error:
                     main()
                 self.assertEqual(error.exception.code, 2)

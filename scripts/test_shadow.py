@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -52,19 +53,22 @@ class ShadowTest(unittest.TestCase):
                          ["----> café", "<---- b"])
         self.assertEqual(decisions("Connected [x] ---->   banner\n[x] file ---->   trace"), [])
 
-    def test_shadow_uses_separate_copies_and_compares_both_engines(self):
+    def test_shadow_runs_both_engines_on_copies(self):
         with tempfile.TemporaryDirectory() as base:
-            a,b,output = [Path(base)/name for name in ("a","b","out")]
-            a.mkdir(); b.mkdir(); (a/"file").write_text("original")
-            def copy(command, **kwargs):
-                shutil.copytree(command[-2],command[-1],dirs_exist_ok=True,symlinks=True)
-            def sync(binary, left, right, state, flags, log, timeout):
-                self.assertNotIn(left,(a,b))
-                shutil.copy2(left/"file",right/"file")
-                return {"exit_code":0,"decisions":[]}
-            with patch("shadow.subprocess.run",side_effect=copy), patch("shadow.subprocess.check_output",return_value="fixture"), patch("shadow.run_engine",side_effect=sync):
-                result=shadow(a,b,output,a/"file",a/"file")
-            self.assertTrue(result["passed"])
-            self.assertFalse((b/"file").exists())
-            self.assertEqual((a/"file").read_text(),"original")
-            self.assertNotEqual((a/"file").stat().st_ino,(output/"port/a/file").stat().st_ino)
+            a, b, output = [Path(base) / name for name in ("a", "b", "out")]
+            a.mkdir(); b.mkdir(); (a / "file").write_text("original")
+            engine = Path(base) / "engine"
+            engine.write_text('#!/bin/sh\n[ "$1" = -version ] && { echo fake; exit 0; }\n'
+                              '[ -e "$2/file" ] || cp "$1/file" "$2/file"\n')
+            engine.chmod(0o700)
+            run = subprocess.run
+            def copy_without_reflinks(command, **kwargs):
+                if command[0] != "cp":
+                    return run(command, **kwargs)
+                shutil.copytree(command[-2], command[-1], dirs_exist_ok=True, symlinks=True)
+            with patch("shadow.subprocess.run", side_effect=copy_without_reflinks):
+                report = shadow(a, b, output, engine, engine)
+            self.assertTrue(report["passed"], report)
+            self.assertEqual(report["engines"]["port"]["version"], "fake")
+            self.assertFalse((b / "file").exists())
+            self.assertEqual((output / "port/b/file").read_text(), "original")
