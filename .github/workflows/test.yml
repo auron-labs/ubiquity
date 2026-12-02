@@ -25,6 +25,7 @@ jobs:
           echo "3180b62da95c0cad1d904e9bb6c5f4a8f9032413c21e53194bb91ff1ee5f3211  /tmp/pkl" | sha256sum -c -
           sudo install -m 755 /tmp/pkl /usr/local/bin/pkl
       - run: go test -race ./internal/... ./cmd/...
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
   parity:
     runs-on: ubuntu-24.04

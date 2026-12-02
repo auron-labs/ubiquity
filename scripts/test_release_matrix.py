@@ -1,23 +1,21 @@
-import argparse
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
 
-from release_matrix import filesystem
+from release_matrix import mount_record
 
 
-class FilesystemTest(unittest.TestCase):
-    def test_checks_real_type_and_readonly_mount(self):
+class MountTest(unittest.TestCase):
+    def test_checks_the_actual_mount_type(self):
         with tempfile.TemporaryDirectory() as directory:
-            def record(kind, options):
-                return json.dumps({"filesystems": [{"target":directory,"fstype":kind,"options":options}]})
-            with patch("release_matrix.subprocess.check_output", return_value=record("ext4","rw,relatime")):
-                self.assertEqual(filesystem("ext4="+directory)[:2], ("ext4",Path(directory)))
-            for kind, options in (("overlay","rw"),("ext4","ro")):
-                with patch("release_matrix.subprocess.check_output", return_value=record(kind,options)):
-                    with self.assertRaises(argparse.ArgumentTypeError):
-                        filesystem("ext4="+directory)
-            with self.assertRaises(argparse.ArgumentTypeError):
-                filesystem("unknown="+directory)
+            path = Path(directory)
+            actual = json.loads(subprocess.check_output(["findmnt", "-J", "-T", directory, "-o", "FSTYPE"], text=True))
+            kind = actual["filesystems"][0]["fstype"]
+            self.assertEqual(mount_record(kind, path)["fstype"], kind)
+            other = "vfat" if kind != "vfat" else "ext4"
+            with self.assertRaisesRegex(ValueError, "expected a writable " + other):
+                mount_record(other, path)
+            with self.assertRaisesRegex(ValueError, "findmnt failed"):
+                mount_record(kind, path / "missing")

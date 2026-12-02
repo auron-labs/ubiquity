@@ -2,8 +2,8 @@ import unittest
 from pathlib import Path
 import tempfile
 from unittest.mock import patch
+from common import checksum_errors
 from qualification import main
-from qualification import checksum_errors
 
 
 class CanaryCheckTest(unittest.TestCase):

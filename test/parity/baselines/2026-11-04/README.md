@@ -33,8 +33,8 @@ docker run --rm --init --network=none unison-parity:2.53.8 \
 The image ID in `summary.json` was verified unchanged between shards. Source
 SHA-256 digests are of **uncompressed** event bytes; gzip timestamps are zero.
 `full-attempt.events.jsonl.gz` and `remaining.events.jsonl.gz` retain the actual
-streams, not a rewritten green transcript. `summary.json` and the mismatch
-ledger explicitly distinguish completed corpus coverage from the initial
+streams, not a rewritten green transcript. `summary.json` and this
+README explicitly distinguish completed corpus coverage from the initial
 runner's FAIL/INCOMPLETE status.
 
 Reproduce the coverage/count check from the repository root:
@@ -44,7 +44,7 @@ python3 - <<'PY'
 import gzip, hashlib, json, sys
 from pathlib import Path
 sys.path.insert(0, 'scripts')
-from parity import summarize
+from common import summarize
 base = Path('test/parity/baselines/2026-11-04')
 summary = json.loads((base / 'summary.json').read_text())
 streams = []

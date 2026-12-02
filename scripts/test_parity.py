@@ -6,7 +6,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from parity import summarize, write_report, load_expected_failures, main
+from common import load_expected_failures, summarize, write_report
+from parity import main
 
 
 class ReportTest(unittest.TestCase):
@@ -62,7 +63,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(result["tests"][0]["status"], "fail")
         result["environment"] = {}
         with tempfile.TemporaryDirectory() as directory:
-            write_report(Path(directory), result)
+            write_report(Path(directory), result, [])
             report = (Path(directory) / "report.md").read_text()
             self.assertIn("Raw parity: FAIL", report)
             self.assertIn("FAIL — expected failure (C-DET-7)", report)
@@ -98,7 +99,7 @@ class ReportTest(unittest.TestCase):
         result["environment"] = {"reference": "fixture"}
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
-            write_report(output, result)
+            write_report(output, result, [])
             self.assertEqual(json.loads((output / "report.json").read_text()), result)
             report = (output / "report.md").read_text()
             self.assertIn("FAIL / INCOMPLETE", report)
