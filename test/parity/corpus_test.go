@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// Starter corpus for plan §3 parity checks. Rules referenced from
-// CONTRACTS.md.
+// C-* rule names refer to docs/CONTRACTS.md.
 var corpus = []Scenario{
 	{
 		Name: "create-one-file",
