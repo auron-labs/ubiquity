@@ -346,7 +346,6 @@ func applyOverrides(items []core.ReconItem, opt *Options) error {
 	return nil
 }
 
-// rootChoice is the result of root2direction.
 type rootChoice int
 
 const (

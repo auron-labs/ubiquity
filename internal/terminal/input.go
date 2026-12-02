@@ -32,7 +32,6 @@ type Input struct {
 	resumeTerm  func()
 }
 
-// Stdin reads the process's standard input.
 var Stdin = NewInput(os.Stdin)
 
 func NewInput(r io.Reader) *Input {
@@ -243,7 +242,6 @@ func Colors(out, errw io.Writer, dumb bool) bool {
 	return !dumb && !noColor && os.Getenv("TERM") != "dumb" && terminal(out) && terminal(errw)
 }
 
-// Style wraps s in the ANSI SGR code when on.
 func Style(on bool, code, s string) string {
 	if !on {
 		return s

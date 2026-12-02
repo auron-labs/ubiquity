@@ -1,5 +1,5 @@
-// Package watch provides filesystem event backends for daemon mode
-// (plan §6). Backends emit notifications only — they schedule scans,
+// Package watch provides filesystem event backends for daemon mode.
+// Backends emit notifications only — they schedule scans,
 // never authorize operations. A missed/broken stream yields a Stale
 // event forcing a full rescan.
 package watch

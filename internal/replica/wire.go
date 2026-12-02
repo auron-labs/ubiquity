@@ -201,7 +201,6 @@ func wireError(r *WireResponse) error {
 	}
 }
 
-// WireErrCode maps a local error to a wire code.
 func WireErrCode(err error) string {
 	switch {
 	case errors.Is(err, syscall.EXDEV):

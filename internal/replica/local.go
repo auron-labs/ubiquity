@@ -58,7 +58,6 @@ func (l *Local) Tree(subpaths []string, opt *scan.Options) (map[string]*scan.Inf
 	return scan.Tree(l.RootPath, subpaths, opt)
 }
 
-// Lstat stats one absolute path (all attributes recorded).
 func (l *Local) Lstat(abs string) (*scan.Info, error) {
 	return scan.StatFor(abs, statOpts)
 }

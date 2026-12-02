@@ -70,7 +70,6 @@ var preferencesByName = func() map[string]Preference {
 	return m
 }()
 
-// Lookup returns the schema preference with the given canonical name.
 func Lookup(name string) (Preference, bool) {
 	pref, ok := preferencesByName[name]
 	return pref, ok

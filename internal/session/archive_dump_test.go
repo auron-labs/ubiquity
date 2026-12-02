@@ -35,7 +35,6 @@ type archiveDump struct {
 	} `json:"entries"`
 }
 
-// readDumps decodes every archive dump in dir, keyed by file path.
 func readDumps(t *testing.T, dir string) map[string]archiveDump {
 	t.Helper()
 	paths, err := filepath.Glob(filepath.Join(dir, "ar*.unison.dump"))

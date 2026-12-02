@@ -94,7 +94,7 @@ func startDaemon(t *testing.T, p Params, s *session.Settings) (stop func() int, 
 
 // A file written on side A must reach side B via watcher events, long
 // before the (hour-long) poll interval would fire — proof the run was
-// watch-driven (plan §6).
+// watch-driven.
 func TestDaemonWatchDriven(t *testing.T) {
 	ra, rb, st := setup(t)
 	writeFile(t, filepath.Join(ra, "seed"), "v0")
@@ -146,7 +146,7 @@ func TestDaemonPollOnly(t *testing.T) {
 }
 
 // The watchman backend drives the same loop; skipped when the binary
-// is absent (plan §6 — optional backend).
+// is absent.
 func TestDaemonWatchmanBackend(t *testing.T) {
 	if _, err := exec.LookPath("watchman"); err != nil {
 		t.Skip("watchman not installed")

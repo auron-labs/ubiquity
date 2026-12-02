@@ -1,6 +1,6 @@
 // Package replica abstracts one replica root — a local directory or an
 // ssh:// remote directory reached by spawning this binary's `-server`
-// mode over OpenSSH pipes (plan §6 SSH slice; C-XFER-2).
+// mode over OpenSSH pipes (C-XFER-2).
 //
 // The initiator keeps all smarts (scan-driving, reconcile, archive);
 // the remote side is a thin filesystem-access layer speaking the gob
@@ -219,7 +219,6 @@ func Open(ctx context.Context, r Root, o SSHOptions) (Target, error) {
 	return nil, fmt.Errorf("unknown root kind for %q", r.Raw)
 }
 
-// IsLocal reports whether t is a local-directory target.
 func IsLocal(t Target) bool { return t.Root().Kind == LocalKind }
 
 // tempInfix is the ".<hash>." fragment identifying temps owned by one
