@@ -1,7 +1,6 @@
 package parity
 
 import (
-	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 )
 
 func TestNativeSelftest(t *testing.T) {
+	port := engine{name: "port", bin: goBin(t)}
 	for _, lane := range []string{"automatic-roots", "local", "ssh"} {
 		t.Run(lane, func(t *testing.T) {
 			base := t.TempDir()
@@ -23,28 +23,28 @@ func TestNativeSelftest(t *testing.T) {
 					must(t, os.Mkdir(root, 0o700))
 					must(t, os.WriteFile(filepath.Join(root, "sentinel"), []byte("cleared by requested tests"), 0o600))
 				}
-				uri := b
+				l := localLane
 				if lane == "ssh" {
-					uri = "ssh://localhost" + b
-					out, code := runOneSSH(t, goBin(t), a, uri, state, goBin(t), []string{"-selftest=false", "-testserver"})
+					l = sshLane
+					out, code := l.runOne(t, port, a, b, state, []string{"-selftest=false", "-testserver"})
 					if code != 0 {
 						t.Fatalf("prepare SSH connection: %d %s", code, out)
 					}
 					args = append(args, "-servercmd", filepath.Join(state, "remote-server"), "-sshargs", "-o BatchMode=yes -o ConnectTimeout=5")
 				}
-				args = append(args, a, uri)
+				args = append(args, a, l.root(port, b))
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-			defer cancel()
-			cmd := exec.CommandContext(ctx, goBin(t), args...)
+			cmd := exec.Command(port.bin, args...)
 			cmd.Dir = state
 			cmd.Env = append(runEnvironment(state, args), "PKL_EXEC=/selftest-must-not-evaluate-profiles")
-			cmd.WaitDelay = time.Second
-			out, err := cmd.CombinedOutput()
-			if err != nil || !strings.Contains(string(out), "Success :-)") || !strings.Contains(string(out), "fastercheckUNSAFE-1") || !strings.Contains(string(out), "moves-1-non-rename") {
-				t.Fatalf("native %s selftest: %v\n%s", lane, err, out)
+			var output strings.Builder
+			cmd.Stdout, cmd.Stderr = &output, &output
+			code := runCommand(t, cmd, 3*time.Minute)
+			out := output.String()
+			if code != 0 || !strings.Contains(out, "Success :-)") || !strings.Contains(out, "fastercheckUNSAFE-1") || !strings.Contains(out, "moves-1-non-rename") {
+				t.Fatalf("native %s selftest: exit %d\n%s", lane, code, out)
 			}
-			if lane == "ssh" && !strings.Contains(string(out), "rpc-merge") {
+			if lane == "ssh" && !strings.Contains(out, "rpc-merge") {
 				t.Fatal("remote suite did not execute RPC cases")
 			}
 			if _, err := os.Stat(filepath.Join(state, "default.pkl")); !os.IsNotExist(err) {
@@ -62,7 +62,7 @@ func TestNativeSelftest(t *testing.T) {
 }
 
 func TestSelftestStartup(t *testing.T) {
-	for _, engine := range []struct{ name, bin, ext string }{{"reference", refBin(t), "prf"}, {"port", goBin(t), "pkl"}} {
+	for _, engine := range engines(t) {
 		for _, scenario := range []string{"false-skips-profile", "last-false-syncs", "named-profile-skipped", "false-no-roots", "testserver-priority", "unsafe-roots", "unsafe-backup", "missing-profile", "version-priority"} {
 			t.Run(engine.name+"/"+scenario, func(t *testing.T) {
 				base := t.TempDir()

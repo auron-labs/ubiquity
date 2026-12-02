@@ -27,18 +27,18 @@ func TestTextInputInitialization(t *testing.T) {
 					{Name: "initialized archive needs no input", Flags: interactive, Expect: Expect{Code: 0}, OutputChecks: []OutputCheck{{Pattern: "No archive files were found", Absent: true}}},
 				}
 				if transport == "ssh" {
-					RunSSH(t, s)
+					sshLane.run(t, s)
 				} else {
-					Run(t, s)
+					localLane.run(t, s)
 				}
 			})
 		}
 		t.Run(transport+"/ignorearchives", func(t *testing.T) {
 			s := Scenario{Name: "ignore archives", Steps: []Step{{Name: "no startup confirmation", Flags: []string{"-batch=false", "-ignorearchives"}, Expect: Expect{Code: 0}, OutputChecks: []OutputCheck{{Pattern: "No archive files were found", Absent: true}}}}}
 			if transport == "ssh" {
-				RunSSH(t, s)
+				sshLane.run(t, s)
 			} else {
-				Run(t, s)
+				localLane.run(t, s)
 			}
 		})
 		for _, mode := range []string{"conflicts-only", "equal-and-conflicts", "ignored-conflicts-only", "ignored-equal-and-conflicts", "interactive-conflicts"} {
@@ -61,9 +61,9 @@ func TestTextInputInitialization(t *testing.T) {
 					s.Steps[0].Expect.Code = 3
 				}
 				if transport == "ssh" {
-					RunSSH(t, s)
+					sshLane.run(t, s)
 				} else {
-					Run(t, s)
+					localLane.run(t, s)
 				}
 			})
 		}
@@ -105,9 +105,9 @@ func TestTextInputBufferedMerge(t *testing.T) {
 					}})
 				}
 				if transport == "ssh" {
-					RunSSH(t, s)
+					sshLane.run(t, s)
 				} else {
-					Run(t, s)
+					localLane.run(t, s)
 				}
 			})
 		}

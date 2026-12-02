@@ -3,7 +3,7 @@ package parity
 import "testing"
 
 func TestSSHServerCommandArguments(t *testing.T) {
-	RunSSH(t, Scenario{Name: "server-command-argv", Steps: []Step{{
+	sshLane.run(t, Scenario{Name: "server-command-argv", Steps: []Step{{
 		Name:  "wrapper receives source ordering and literal quote tokens",
 		Flags: []string{"-sshcmd", "@SSH", "-servercmd", "env PARITY_SERVER_MARKER='two words' @SERVER"},
 		Ops:   []FileOp{{Op: "write", Path: "f", Data: "payload", Side: 1}}, Expect: Expect{Code: 0},
@@ -38,7 +38,7 @@ func TestSSHServerCommandLanguage(t *testing.T) {
 			if tc.versioned {
 				flags = append(flags, "-addversionno")
 			}
-			RunSSH(t, Scenario{Name: tc.name, Steps: []Step{{
+			sshLane.run(t, Scenario{Name: tc.name, Steps: []Step{{
 				Name: "execute configured command through remote shell", Flags: flags,
 				Ops: []FileOp{{Op: "write", Path: "f", Data: "payload", Side: 1}}, Expect: Expect{Code: tc.code},
 				Checks: []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: "payload"}, {Side: 2, Path: "f", Kind: kind, Data: "payload"}},
@@ -63,7 +63,7 @@ func TestSSHArgumentTokenization(t *testing.T) {
 			if tc.code != 0 {
 				kind = "absent"
 			}
-			RunSSH(t, Scenario{Name: tc.name, Steps: []Step{{
+			sshLane.run(t, Scenario{Name: tc.name, Steps: []Step{{
 				Name: "argument tokenization reaches OpenSSH", Flags: []string{"-sshargs", tc.args},
 				Ops: []FileOp{{Op: "write", Path: "f", Data: "payload", Side: 1}}, Expect: Expect{Code: tc.code},
 				Checks: []FileCheck{{Side: 2, Path: "f", Kind: kind, Data: "payload"}},
@@ -73,7 +73,7 @@ func TestSSHArgumentTokenization(t *testing.T) {
 }
 
 func TestSSHVersionedServer(t *testing.T) {
-	RunSSH(t, Scenario{Name: "versioned-server", Steps: []Step{
+	sshLane.run(t, Scenario{Name: "versioned-server", Steps: []Step{
 		{
 			Name: "select versioned executable", Flags: []string{"-addversionno"},
 			Ops: []FileOp{{Op: "write", Path: "f", Data: "original", Side: 1}}, Expect: Expect{Code: 0},

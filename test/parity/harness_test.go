@@ -1,13 +1,12 @@
-// Package parity is the shared scenario corpus and dual-runner harness
-// (plan.md §3). Each scenario runs identically against the reference
-// Unison binary and this port, then compares: exit codes, reconcile
-// decisions (normalized listing lines), and the resulting file trees
-// (contents + modes + symlink targets + dir structure). Missing
-// reference binary or fixture FAILS — never skips.
+// Package parity runs each scenario against the reference Unison binary and
+// this port, then compares exit codes, reconcile decisions (normalized listing
+// lines) and the resulting file trees (contents, modes, symlink targets and
+// directory structure). A missing reference binary or fixture fails the test.
+// Checks that need loopback SSH skip when it is unavailable; scripts/parity.py
+// reports any skip as an incomplete run.
 package parity
 
 import (
-	"context"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -21,6 +20,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,18 +29,81 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// ---- Scenario DSL ---------------------------------------------------------
-
 type FileOp = selftest.FileOp
-
-type RunSpec = selftest.RunSpec
 
 type Expect = selftest.Expect
 
 type Step = selftest.Step
 
-func checkReferenceTransferTemp(t *testing.T, tree map[string]string, check *FileCheck) {
-	checkTransferTemp(t, tree, check, `[0-9a-f]{32}`, "600", "reference")
+type OutputCheck = selftest.OutputCheck
+
+type MoveCheck = selftest.MoveCheck
+
+// FileCheck supplies an independent expected result, in addition to differential comparison.
+type FileCheck = selftest.FileCheck
+
+type Scenario = selftest.Scenario
+
+// Profiles express equivalent native configuration files for the two engines.
+type ProfileFixture = selftest.ProfileFixture
+
+// engine is one implementation under comparison; ext is its native profile extension.
+type engine struct {
+	name, bin, ext string
+}
+
+func engines(t *testing.T) []engine {
+	return []engine{{"reference", refBin(t), "prf"}, {"port", goBin(t), "pkl"}}
+}
+
+// sshURI addresses the absolute path p on host. Upstream reads ssh://host/path
+// as relative to the remote home and needs ssh://host//path; the port reads
+// ssh://host/path as absolute.
+func (e engine) sshURI(host, p string) string {
+	if e.name == "reference" {
+		return "ssh://" + host + "/" + p
+	}
+	return "ssh://" + host + p
+}
+
+// lane says where replica b lives: a local directory, or the same directory
+// reached through each engine's own server over loopback SSH.
+type lane struct {
+	name   string
+	remote bool
+}
+
+var (
+	localLane = lane{"local", false}
+	sshLane   = lane{"ssh", true}
+	lanes     = []lane{localLane, sshLane}
+)
+
+func (l lane) root(e engine, b string) string {
+	if l.remote {
+		return e.sshURI("localhost", b)
+	}
+	return b
+}
+
+// runOne runs e once with replica a local and replica b reached over l.
+func (l lane) runOne(t *testing.T, e engine, a, b, st string, flags []string, input ...string) (string, int) {
+	t.Helper()
+	if l.remote {
+		return runOneSSH(t, e.bin, a, l.root(e, b), st, e.bin, flags, input...)
+	}
+	return runOne(t, e.bin, a, b, st, flags, input...)
+}
+
+var sshAvailable = sync.OnceValue(func() bool {
+	return exec.Command("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "localhost", "true").Run() == nil
+})
+
+func requireSSH(t *testing.T) {
+	t.Helper()
+	if !sshAvailable() {
+		t.Skip("loopback SSH unavailable (ssh -o BatchMode=yes localhost true failed)")
+	}
 }
 
 func checkTransferTemp(t *testing.T, tree map[string]string, check *FileCheck, suffix, mode, engine string) {
@@ -64,8 +127,6 @@ func checkTransferTemp(t *testing.T, tree map[string]string, check *FileCheck, s
 	}
 }
 
-type OutputCheck = selftest.OutputCheck
-
 func checkOutput(t *testing.T, checks []OutputCheck, output, engine string) {
 	t.Helper()
 	for _, check := range checks {
@@ -77,42 +138,34 @@ func checkOutput(t *testing.T, checks []OutputCheck, output, engine string) {
 	}
 }
 
-type MoveCheck = selftest.MoveCheck
-
-// FileCheck supplies an independent expected result, in addition to differential comparison.
-type FileCheck = selftest.FileCheck
-
-type Scenario = selftest.Scenario
-
-// Profiles express equivalent native configuration files for the two engines.
-type ProfileFixture = selftest.ProfileFixture
+// repoRoot is found from this source file, so a compiled test binary run from
+// another directory still finds the schema and the command sources.
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	_, source, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("cannot locate repository root")
+	}
+	return filepath.Join(filepath.Dir(source), "..", "..")
+}
 
 func prepareProfiles(t *testing.T, fixture *ProfileFixture, ra, rb, state string) {
 	t.Helper()
 	if fixture == nil {
 		return
 	}
-	_, source, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("cannot locate profile schema")
-	}
-	schema := filepath.Join(filepath.Dir(source), "..", "..", "pkl", "Unison.pkl")
+	schema := filepath.Join(repoRoot(t), "pkl", "Unison.pkl")
 	expand := strings.NewReplacer("@A", ra, "@B", rb)
 	must(t, os.WriteFile(filepath.Join(state, "default.prf"), []byte(expand.Replace(fixture.Reference)), 0o600))
 	must(t, os.WriteFile(filepath.Join(state, "default.pkl"), []byte("amends "+strconv.Quote(filepath.Clean(schema))+"\n"+expand.Replace(fixture.Port)), 0o600))
 }
 
-// ---- Runner ---------------------------------------------------------------
-
-// refBin locates the reference binary. Missing => fatal (no skips).
 func refBin(t *testing.T) string {
 	t.Helper()
 	if v := os.Getenv("UNISON_REF_BIN"); v != "" {
 		return v
 	}
-	// repo root = ../../.. from this file
-	wd, _ := os.Getwd()
-	p := filepath.Clean(filepath.Join(wd, "..", "..", ".ref", "unison-src", "src", "unison"))
+	p := filepath.Join(repoRoot(t), ".ref", "unison-src", "src", "unison")
 	if _, err := os.Stat(p); err != nil {
 		t.Fatalf("reference binary missing at %s (build .ref/unison-src first)", p)
 	}
@@ -127,17 +180,14 @@ func goBin(t *testing.T) string {
 	p := filepath.Join(os.TempDir(), "unison-parity-go")
 	// Always rebuild (go build cache makes this near-free): a stale
 	// binary must never silently pass.
-	wd, _ := os.Getwd()
-	root := filepath.Clean(filepath.Join(wd, "..", ".."))
 	cmd := exec.Command("go", "build", "-o", p, "./cmd/unison")
-	cmd.Dir = root
+	cmd.Dir = repoRoot(t)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build go binary: %v\n%s", err, out)
 	}
 	return p
 }
 
-// applyOp performs one filesystem edit.
 func applyOp(t *testing.T, root string, op FileOp) {
 	t.Helper()
 	p := filepath.Join(root, filepath.FromSlash(op.Path))
@@ -273,6 +323,7 @@ func snapshot(t *testing.T, root string, mtimes map[string]bool) map[string]stri
 // run (or empty when that replica is unchanged — the column is left
 // blank). The right status is a fixed-width column, separated from
 // the path by at least two spaces in both text UIs.
+// scripts/common.py keeps a copy; testdata/normalization.json holds both to the same results.
 var (
 	decisionRe = regexp.MustCompile(`^[ \t]*(?:\S+[ \t]+)*?(<[-=M?]+>?|[-=M?]+>)[ \t]+?(?:\S+(?: \S+)*?)?[ \t]{2,}(.+?)\s*$`)
 	ansiRe     = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
@@ -328,8 +379,8 @@ func runEnvironment(state string, flags []string) []string {
 	return append(env, "UNISON="+state, "UNISONLOCALHOSTNAME=parity")
 }
 
-// runOne executes binary on roots, returns stdout+stderr and exit code.
-// Flag tokens "@A"/"@B" expand to that binary's root paths.
+// runOne runs bin on local roots ra and rb. Flag tokens @A, @B, @STATE and
+// @BACKUP expand to those roots, the state directory and its backup directory.
 func runOne(t *testing.T, bin, ra, rb, st string, flags []string, input ...string) (string, int) {
 	t.Helper()
 	exp := make([]string, len(flags))
@@ -343,35 +394,84 @@ func runOne(t *testing.T, bin, ra, rb, st string, flags []string, input ...strin
 	return runCLI(t, bin, st, args, input...)
 }
 
+// runOneSSH runs bin with root A local and root B the ssh:// URI remoteURI.
+// serverCmd is the server executable; a wrapper in st/remote-server gives it
+// its own state and backup directories. Besides runOne's placeholders, @SERVER
+// expands to that wrapper and @SSH to a recording ssh client in st/ssh-client.
+func runOneSSH(t *testing.T, bin, ra, remoteURI, st, serverCmd string, flags []string, input ...string) (string, int) {
+	t.Helper()
+	requireSSH(t)
+	// Loopback servers need their own state and backup paths; SSH does not
+	// forward the client's UNISON environment by default.
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
+	remoteState := filepath.Join(st, "remote-state")
+	must(t, os.MkdirAll(remoteState, 0o700))
+	wrapper := filepath.Join(st, "remote-server")
+	backupEnv := "export UNISONBACKUPDIR=" + quote(filepath.Join(st, "remote-backup"))
+	if hasBackupDir(flags) {
+		backupEnv = "unset UNISONBACKUPDIR"
+	}
+	must(t, os.WriteFile(wrapper, []byte("#!/bin/sh\nexport UNISON="+quote(remoteState)+"\n"+backupEnv+"\nprintf '%s\\n' \"$0\" > \"$UNISON/server-command\"\nexec "+quote(serverCmd)+" \"$@\"\n"), 0o700))
+	sshClient := filepath.Join(st, "ssh-client")
+	if slices.Contains(flags, "@SSH") {
+		must(t, os.WriteFile(sshClient, []byte("#!/bin/sh\nprintf started > \"$0.started\"\nprintf '%s\\n' \"$@\" > \"$0.args\"\nexec ssh \"$@\"\n"), 0o700))
+	}
+	for _, flag := range flags {
+		if flag == "-addversionno" || flag == "-addversionno=true" {
+			version, err := exec.Command(bin, "-version").Output()
+			must(t, err)
+			match := regexp.MustCompile(`version ([0-9]+\.[0-9]+)`).FindSubmatch(version)
+			if match == nil {
+				t.Fatalf("cannot parse server version: %s", version)
+			}
+			if err := os.Symlink(wrapper, wrapper+"-"+string(match[1])); err != nil && !os.IsExist(err) {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
+	exp := []string{"-servercmd", wrapper, "-sshargs", "-o BatchMode=yes -o ConnectTimeout=5"}
+	for _, f := range flags {
+		exp = append(exp, strings.NewReplacer("@A", ra, "@B", remoteURI, "@STATE", st, "@BACKUP", filepath.Join(st, "backup"), "@SERVER", wrapper, "@SSH", sshClient).Replace(f))
+	}
+	return runCLI(t, bin, st, append([]string{ra, remoteURI, "-batch", "-ui", "text", "-dumbtty"}, exp...), input...)
+}
+
+// runCLI runs bin with args in state directory st and returns its combined
+// output and exit code.
 func runCLI(t *testing.T, bin, st string, args []string, input ...string) (string, int) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := exec.Command(bin, args...)
 	if len(input) > 0 {
 		cmd.Stdin = strings.NewReader(input[0])
 	}
 	cmd.Dir = st
-	cmd.WaitDelay = time.Second
 	cmd.Env = runEnvironment(st, args)
 	var sb strings.Builder
 	cmd.Stdout = &sb
 	cmd.Stderr = &sb
-	err := cmd.Run()
-	if ctx.Err() != nil {
-		t.Fatalf("run %s timed out: %v\n%s", bin, ctx.Err(), sb.String())
-	}
-	code := 0
-	ee := &exec.ExitError{}
-	if errors.As(err, &ee) {
-		code = ee.ExitCode()
-	} else if err != nil {
-		t.Fatalf("run %s: %v", bin, err)
-	}
+	code := runCommand(t, cmd, 30*time.Second)
 	return sb.String(), code
 }
 
-// Run executes a scenario against both binaries and compares outcomes.
+// runCommand runs cmd and returns its exit code. Exceeding timeout or failing
+// to start fails the test.
+func runCommand(t *testing.T, cmd *exec.Cmd, timeout time.Duration) int {
+	t.Helper()
+	cmd.WaitDelay = time.Second
+	must(t, cmd.Start())
+	timer := time.AfterFunc(timeout, func() { _ = cmd.Process.Kill() })
+	err := cmd.Wait()
+	if !timer.Stop() {
+		t.Fatalf("%s timed out after %v\n%v", cmd, timeout, cmd.Stdout)
+	}
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
+		return exit.ExitCode()
+	}
+	must(t, err)
+	return 0
+}
+
 // replicaTempDir unlocks read-only fixture directories after all assertions,
 // before testing.TempDir removes the disposable replicas. It never follows links.
 func replicaTempDir(t *testing.T) string {
@@ -403,10 +503,15 @@ func replicaTempDir(t *testing.T) string {
 	return root
 }
 
-func Run(t *testing.T, s Scenario) {
+// run executes s against both engines over l and compares their outcomes.
+func (l lane) run(t *testing.T, s Scenario) {
 	t.Helper()
-	ref := refBin(t)
-	gob := goBin(t)
+	if l.remote {
+		// Skip before fixture setup, so a host without SSH reports a skip rather than a fixture failure.
+		requireSSH(t)
+	}
+	all := engines(t)
+	ref, port := all[0], all[1]
 
 	base := replicaTempDir(t)
 	ra1 := filepath.Join(base, "ref", "a")
@@ -433,10 +538,12 @@ func Run(t *testing.T, s Scenario) {
 	}
 	applyOps(ra1, rb1, s.Init)
 	applyOps(ra2, rb2, s.Init)
-	prepareProfiles(t, s.Profiles, ra1, rb1, st1)
-	prepareProfiles(t, s.Profiles, ra2, rb2, st2)
+	prepareProfiles(t, s.Profiles, ra1, l.root(ref, rb1), st1)
+	prepareProfiles(t, s.Profiles, ra2, l.root(port, rb2), st2)
 
 	for i, step := range s.Steps {
+		runRef := func() (string, int) { return l.runOne(t, ref, ra1, rb1, st1, step.Flags, step.Input) }
+		runGo := func() (string, int) { return l.runOne(t, port, ra2, rb2, st2, step.Flags, step.Input) }
 		refAudit := captureMoveAudit(t, step.Expect.Moves, st1, true)
 		goAudit := captureMoveAudit(t, step.Expect.Moves, st2, false)
 		movesRef := captureMoves(t, step.Moves, ra1, rb1)
@@ -445,11 +552,11 @@ func Run(t *testing.T, s Scenario) {
 		applyOps(ra2, rb2, step.Ops)
 		beforeRef := [2]map[string]string{snapshot(t, ra1, nil), snapshot(t, rb1, nil)}
 		beforeGo := [2]map[string]string{snapshot(t, ra2, nil), snapshot(t, rb2, nil)}
-		outRef, codeRef := runOne(t, ref, ra1, rb1, st1, step.Flags, step.Input)
-		outGo, codeGo := runOne(t, gob, ra2, rb2, st2, step.Flags, step.Input)
+		outRef, codeRef := runRef()
+		outGo, codeGo := runGo()
 
-		checkSyncInvariants(t, step.Invariants, beforeRef, ra1, rb1, st1, codeRef, func() (string, int) { return runOne(t, ref, ra1, rb1, st1, step.Flags, step.Input) })
-		checkSyncInvariants(t, step.Invariants, beforeGo, ra2, rb2, st2, codeGo, func() (string, int) { return runOne(t, gob, ra2, rb2, st2, step.Flags, step.Input) })
+		checkSyncInvariants(t, step.Invariants, beforeRef, ra1, rb1, st1, codeRef, runRef)
+		checkSyncInvariants(t, step.Invariants, beforeGo, ra2, rb2, st2, codeGo, runGo)
 		checkOutput(t, step.OutputChecks, outRef, "ref")
 		checkOutput(t, step.OutputChecks, outGo, "go")
 		refAudit()
@@ -461,6 +568,7 @@ func Run(t *testing.T, s Scenario) {
 		checkFiles(t, step.Checks, ra1, rb1, st1)
 		checkFiles(t, step.Checks, ra2, rb2, st2)
 		compareBackups(t, st1, st2, "backup")
+		compareBackups(t, st1, st2, "remote-backup")
 
 		if step.Expect.Code >= 0 {
 			if codeRef != step.Expect.Code {
@@ -470,12 +578,10 @@ func Run(t *testing.T, s Scenario) {
 				t.Errorf("step %d %s: go exit=%d want=%d\n%s", i, step.Name, codeGo, step.Expect.Code, outGo)
 			}
 		}
-		// exit codes must agree between implementations
 		if codeRef != codeGo {
 			t.Errorf("step %d %s: exit mismatch ref=%d go=%d\nref:\n%s\ngo:\n%s",
 				i, step.Name, codeRef, codeGo, outRef, outGo)
 		}
-		// decision lines must agree
 		dr, dg := decisions(outRef), decisions(outGo)
 		if step.CompareOrder {
 			dr, dg = decisionLines(outRef), decisionLines(outGo)
@@ -485,14 +591,18 @@ func Run(t *testing.T, s Scenario) {
 			t.Errorf("step %d %s: decisions differ\nref: %v\ngo:  %v\n-- ref out --\n%s\n-- go out --\n%s",
 				i, step.Name, dr, dg, outRef, outGo)
 		}
-		// resulting trees must be identical
 		mset := map[string]bool{}
 		for _, p := range step.SnapMtime {
 			mset[p] = true
 		}
 		sr, sg := snapshot(t, rb1, mset), snapshot(t, rb2, mset)
 		sa1, sa2 := snapshot(t, ra1, mset), snapshot(t, ra2, mset)
-		checkReferenceTransferTemp(t, sr, step.ReferenceTransferTemp)
+		checkTransferTemp(t, sr, step.ReferenceTransferTemp, `[0-9a-f]{32}`, "600", "reference")
+		if l.remote {
+			// Remote staging survives a completed data transfer when properties
+			// fail, so a later process can reuse verified bytes (C-XFER-1.2).
+			checkTransferTemp(t, sg, step.ReferenceTransferTemp, `[0-9a-f]{1,16}\.[0-9a-f]{1,16}`, "644", "port remote")
+		}
 		if !reflect.DeepEqual(sr, sg) || !reflect.DeepEqual(sa1, sa2) {
 			t.Errorf("step %d %s: trees differ\nref a=%v b=%v\ngo a=%v b=%v",
 				i, step.Name, sa1, sr, sa2, sg)

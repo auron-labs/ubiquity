@@ -4,11 +4,7 @@ import "testing"
 
 // Source-derived branches of v2.53.8 files.ml merge, through the real CLIs.
 func TestMergeParity(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		transport := "local"
-		if remote {
-			transport = "ssh"
-		}
+	for _, l := range lanes {
 		for _, tc := range []struct {
 			name, command, left, right string
 			code                       int
@@ -30,7 +26,7 @@ func TestMergeParity(t *testing.T) {
 			{"archive", "cat CURRENTARCH > NEW; printf corrupt > CURRENTARCH", "base", "base", 0, true},
 			{"batch-mode-and-path", "printf '%s %s' BATCHMODE PATH > NEW", "batch f", "batch f", 0, false},
 		} {
-			t.Run(transport+"/"+tc.name, func(t *testing.T) {
+			t.Run(l.name+"/"+tc.name, func(t *testing.T) {
 				flags := []string{"-fastcheck=false"}
 				if tc.name == "keep-temporary-files" {
 					flags = append(flags, "-keeptempfilesaftermerge")
@@ -50,11 +46,7 @@ func TestMergeParity(t *testing.T) {
 					}, Expect: Expect{Code: tc.code}, Checks: []FileCheck{{Side: 1, Path: "f", Kind: "file", Data: tc.left}, {Side: 2, Path: "f", Kind: "file", Data: tc.right}}},
 					{Name: "restart without merge", Flags: flags, Expect: Expect{Code: restartCode}},
 				}}
-				if remote {
-					RunSSH(t, scenario)
-				} else {
-					Run(t, scenario)
-				}
+				l.run(t, scenario)
 			})
 		}
 	}

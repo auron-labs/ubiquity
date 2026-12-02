@@ -9,35 +9,17 @@ import (
 )
 
 func TestDefaultProfilePersistence(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		lane := "local"
-		if remote {
-			lane = "ssh"
-		}
-		for _, engine := range []struct{ name, bin, ext string }{{"reference", refBin(t), "prf"}, {"port", goBin(t), "pkl"}} {
-			t.Run(lane+"/"+engine.name, func(t *testing.T) {
-				if remote && !sshAvail() {
-					t.Skip("loopback SSH unavailable")
-				}
+	for _, l := range lanes {
+		for _, engine := range engines(t) {
+			t.Run(l.name+"/"+engine.name, func(t *testing.T) {
 				base := replicaTempDir(t)
 				a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
 				for _, dir := range []string{a, b, state} {
 					must(t, os.MkdirAll(dir, 0o700))
 				}
 				applyOp(t, a, FileOp{Op: "write", Path: "first", Data: "initial"})
-				root := b
-				var output string
-				var code int
-				flags := []string{"-label", "temporary"}
-				if remote {
-					root = "ssh://localhost" + b
-					if engine.name == "reference" {
-						root = "ssh://localhost//" + b
-					}
-					output, code = runOneSSH(t, engine.bin, a, root, state, engine.bin, flags)
-				} else {
-					output, code = runOne(t, engine.bin, a, b, state, flags)
-				}
+				root := l.root(engine, b)
+				output, code := l.runOne(t, engine, a, b, state, []string{"-label", "temporary"})
 				if code != 0 {
 					t.Fatalf("initial sync exit %d\n%s", code, output)
 				}
@@ -59,7 +41,7 @@ func TestDefaultProfilePersistence(t *testing.T) {
 				must(t, os.WriteFile(path, append(data, []byte(prefs)...), 0o600))
 				applyOp(t, a, FileOp{Op: "write", Path: "second", Data: "restart"})
 				args := []string{"-i", "-batch", "-dumbtty", "-ui", "text"}
-				if remote {
+				if l.remote {
 					args = append(args, "-servercmd", filepath.Join(state, "remote-server"))
 				}
 				output, code = runCLI(t, engine.bin, state, args, "d\n")
@@ -74,7 +56,7 @@ func TestDefaultProfilePersistence(t *testing.T) {
 
 func TestDefaultProfileCreationErrors(t *testing.T) {
 	for _, name := range []string{"before-root-validation", "unwritable-state", "explicit-missing-default"} {
-		for _, engine := range []struct{ name, bin, ext string }{{"reference", refBin(t), "prf"}, {"port", goBin(t), "pkl"}} {
+		for _, engine := range engines(t) {
 			t.Run(name+"/"+engine.name, func(t *testing.T) {
 				state := t.TempDir()
 				blocked := name == "unwritable-state"

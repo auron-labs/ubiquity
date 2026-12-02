@@ -9,18 +9,14 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/selftest"
 )
 
-func upstreamMoveScenarios() []Scenario {
-	return selftest.Moves()
-}
-
 func TestUpstreamMoves(t *testing.T) {
-	for _, s := range upstreamMoveScenarios() {
-		t.Run(s.Name, func(t *testing.T) { Run(t, s) })
+	for _, s := range selftest.Moves() {
+		t.Run(s.Name, func(t *testing.T) { localLane.run(t, s) })
 	}
 }
 
 func TestUpstreamSSHMoves(t *testing.T) {
-	for _, s := range upstreamMoveScenarios() {
-		t.Run(s.Name, func(t *testing.T) { RunSSH(t, s) })
+	for _, s := range selftest.Moves() {
+		t.Run(s.Name, func(t *testing.T) { sshLane.run(t, s) })
 	}
 }

@@ -112,7 +112,7 @@ func (s *terminal) coloredDecisionCells() int {
 func TestTerminalColors(t *testing.T) {
 	for _, dumb := range []string{"true", "false"} {
 		for _, color := range []string{"true", "false", "default"} {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			for _, engine := range engines(t) {
 				t.Run("dumbtty-"+dumb+"-color-"+color+"/"+engine.name, func(t *testing.T) {
 					a, b, state := terminalFixture(t, engine.bin)
 					s := newTerminal(t)
@@ -132,7 +132,7 @@ func TestTerminalColors(t *testing.T) {
 func TestTerminalColorEnvironment(t *testing.T) {
 	for _, env := range []string{"NO_COLOR=", "TERM=dumb"} {
 		for _, color := range []string{"default", "true"} {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			for _, engine := range engines(t) {
 				t.Run(env+"/"+color+"/"+engine.name, func(t *testing.T) {
 					a, b, state := terminalFixture(t, engine.bin)
 					s := newTerminal(t)
@@ -149,7 +149,7 @@ func TestTerminalColorEnvironment(t *testing.T) {
 
 func TestTerminalDiff(t *testing.T) {
 	for _, dumb := range []string{"true", "false"} {
-		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+		for _, engine := range engines(t) {
 			t.Run("dumbtty-"+dumb+"/"+engine.name, func(t *testing.T) {
 				a, b, state := terminalFixture(t, engine.bin)
 				diff := filepath.Join(state, "custom-diff")
@@ -184,7 +184,7 @@ func TestTerminalDiff(t *testing.T) {
 }
 
 func TestTerminalSettingsRestored(t *testing.T) {
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+	for _, engine := range engines(t) {
 		t.Run(engine.name, func(t *testing.T) {
 			a, b, state := terminalFixture(t, engine.bin)
 			wrapper := filepath.Join(state, "check-terminal")
@@ -201,7 +201,7 @@ func TestTerminalSettingsRestored(t *testing.T) {
 
 func TestTerminalDiffCurrentEdits(t *testing.T) {
 	for _, dumb := range []string{"true", "false"} {
-		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+		for _, engine := range engines(t) {
 			t.Run(dumb+"/"+engine.name, func(t *testing.T) {
 				a, b, state := terminalFixture(t, engine.bin)
 				diff := filepath.Join(state, "current-diff")
@@ -225,7 +225,7 @@ func TestTerminalDiffCurrentEdits(t *testing.T) {
 func TestTerminalDirectionSelection(t *testing.T) {
 	for _, dumb := range []string{"true", "false"} {
 		for _, action := range []string{"left", "right", "review", "skip"} {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			for _, engine := range engines(t) {
 				t.Run(dumb+"/"+action+"/"+engine.name, func(t *testing.T) {
 					a, b, state := terminalFixture(t, engine.bin)
 					s := newTerminal(t)
@@ -272,7 +272,7 @@ func TestTerminalDirectionSelection(t *testing.T) {
 
 func TestTerminalNavigateAndRevert(t *testing.T) {
 	for _, dumb := range []string{"true", "false"} {
-		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+		for _, engine := range engines(t) {
 			t.Run(dumb+"/"+engine.name, func(t *testing.T) {
 				a, b, state := terminalFixture(t, engine.bin)
 				applyOp(t, a, FileOp{Op: "write", Path: "h", Data: "new on left"})
@@ -291,37 +291,22 @@ func TestTerminalNavigateAndRevert(t *testing.T) {
 	}
 }
 
-func TestTerminalProfileKeyAndLabel(t *testing.T) {
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
-		t.Run(engine.name, func(t *testing.T) {
-			a, b, state := terminalFixture(t, engine.bin)
-			fixture := &ProfileFixture{Reference: "root = @A\nroot = @B\nkey = 7\nlabel = Parity profile label\n", Port: "roots = new Listing {\n\"@A\"\n\"@B\"\n}\nkey = \"7\"\nlabel = \"Parity profile label\"\n"}
-			prepareProfiles(t, fixture, a, b, state)
-			must(t, os.Rename(filepath.Join(state, "default.prf"), filepath.Join(state, "chooser.prf")))
-			must(t, os.Rename(filepath.Join(state, "default.pkl"), filepath.Join(state, "chooser.pkl")))
-			s := newTerminal(t)
-			s.run(engine.bin, state, "-i", "-batch", "-ui", "text", "-dumbtty")
-			s.wait(`7\s*:\s*chooser\s+Parity profile label`)
-			s.command("write", "7\n")
-			s.wait("Profile chooser selected")
-		})
-	}
-}
-
-func TestTerminalProfileImmediateKey(t *testing.T) {
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
-		t.Run(engine.name, func(t *testing.T) {
-			a, b, state := terminalFixture(t, engine.bin)
-			prepareProfiles(t, &ProfileFixture{Reference: "root = @A\nroot = @B\nkey = 7\nlabel = Immediate profile\n", Port: "roots = new Listing {\n\"@A\"\n\"@B\"\n}\nkey = \"7\"\nlabel = \"Immediate profile\"\n"}, a, b, state)
-			for _, ext := range []string{"prf", "pkl"} {
-				must(t, os.Rename(filepath.Join(state, "default."+ext), filepath.Join(state, "chooser."+ext)))
-			}
-			s := newTerminal(t)
-			s.run(engine.bin, state, "-i", "-batch", "-ui", "text", "-dumbtty=false", "-color=false")
-			s.wait(`7\s*:\s*chooser\s+Immediate profile`)
-			s.command("write", "7")
-			s.wait("Profile chooser selected")
-		})
+func TestTerminalProfileChooser(t *testing.T) {
+	for _, tc := range []struct{ dumbtty, key string }{{"true", "7\n"}, {"false", "7"}} {
+		for _, engine := range engines(t) {
+			t.Run("dumbtty="+tc.dumbtty+"/"+engine.name, func(t *testing.T) {
+				a, b, state := terminalFixture(t, engine.bin)
+				prepareProfiles(t, &ProfileFixture{Reference: "root = @A\nroot = @B\nkey = 7\nlabel = Parity profile label\n", Port: "roots = new Listing {\n\"@A\"\n\"@B\"\n}\nkey = \"7\"\nlabel = \"Parity profile label\"\n"}, a, b, state)
+				for _, ext := range []string{"prf", "pkl"} {
+					must(t, os.Rename(filepath.Join(state, "default."+ext), filepath.Join(state, "chooser."+ext)))
+				}
+				s := newTerminal(t)
+				s.run(engine.bin, state, "-i", "-batch", "-ui", "text", "-dumbtty="+tc.dumbtty, "-color=false")
+				s.wait(`7\s*:\s*chooser\s+Parity profile label`)
+				s.command("write", tc.key)
+				s.wait("Profile chooser selected")
+			})
+		}
 	}
 }
 
@@ -338,7 +323,7 @@ func TestTerminalSortMenu(t *testing.T) {
 			{"restore-default", "SD", "z", []string{"-sortfirst", "Path z"}},
 			{"reverse", "R", "z", nil},
 		} {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			for _, engine := range engines(t) {
 				t.Run(dumb+"/"+tc.name+"/"+engine.name, func(t *testing.T) {
 					base := t.TempDir()
 					a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
@@ -393,7 +378,7 @@ func TestTerminalSortMenu(t *testing.T) {
 
 func TestTerminalDirectorySort(t *testing.T) {
 	for _, dumb := range []string{"true", "false"} {
-		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+		for _, engine := range engines(t) {
 			t.Run(dumb+"/"+engine.name, func(t *testing.T) {
 				base := t.TempDir()
 				a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
@@ -430,7 +415,7 @@ func TestTerminalDirectorySort(t *testing.T) {
 
 func TestTerminalMergeConfirmation(t *testing.T) {
 	for _, confirm := range []string{"true", "false"} {
-		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+		for _, engine := range engines(t) {
 			t.Run("confirm-"+confirm+"/"+engine.name, func(t *testing.T) {
 				a, b, state := terminalFixture(t, engine.bin)
 				merge := filepath.Join(state, "custom-merge")
@@ -468,7 +453,7 @@ func TestTerminalMergeConfirmation(t *testing.T) {
 
 func TestTerminalMergeAccept(t *testing.T) {
 	for _, answer := range []string{"y", "g"} {
-		for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+		for _, engine := range engines(t) {
 			t.Run(answer+"/"+engine.name, func(t *testing.T) {
 				a, b, state := terminalFixture(t, engine.bin)
 				s := newTerminal(t)

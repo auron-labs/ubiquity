@@ -54,7 +54,7 @@ var matchingCases = []matchingCase{
 	{name: "back-resets", keys: "Csp<g", overrides: map[string]string{"30-props": "R"}},
 }
 
-func matchingFixture(t *testing.T, bin, engine string, remote bool) (a, b, state, uri string, left, right map[string]string) {
+func matchingFixture(t *testing.T, l lane, e engine) (a, b, state string, left, right map[string]string) {
 	t.Helper()
 	base := t.TempDir()
 	a, b, state = filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")
@@ -68,20 +68,7 @@ func matchingFixture(t *testing.T, bin, engine string, remote bool) (a, b, state
 			applyOp(t, root, FileOp{Op: "write", Path: name, Data: "original"})
 		}
 	}
-	var output string
-	var code int
-	if remote {
-		if !sshAvail() {
-			t.Skip("loopback SSH unavailable")
-		}
-		uri = "ssh://localhost" + b
-		if engine == "reference" {
-			uri = "ssh://localhost//" + b
-		}
-		output, code = runOneSSH(t, bin, a, uri, state, bin, nil)
-	} else {
-		output, code = runOne(t, bin, a, b, state, nil)
-	}
+	output, code := l.runOne(t, e, a, b, state, nil)
 	if code != 0 {
 		t.Fatalf("seed exit=%d\n%s", code, output)
 	}
@@ -97,7 +84,7 @@ func matchingFixture(t *testing.T, bin, engine string, remote bool) (a, b, state
 		applyOp(t, a, FileOp{Op: "touch", Path: name, Mtime: times[0]})
 		applyOp(t, b, FileOp{Op: "touch", Path: name, Mtime: times[1]})
 	}
-	return a, b, state, uri, left, right
+	return a, b, state, left, right
 }
 
 func checkMatchingResult(t *testing.T, tc matchingCase, a, b, state string, left, right map[string]string) {
@@ -135,26 +122,16 @@ func checkMatchingResult(t *testing.T, tc matchingCase, a, b, state string, left
 }
 
 func TestMatchingCommands(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		transport := "local"
-		if remote {
-			transport = "ssh"
-		}
+	for _, l := range lanes {
 		for _, tc := range matchingCases {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
-				t.Run(transport+"/"+tc.name+"/"+engine.name, func(t *testing.T) {
-					a, b, state, uri, left, right := matchingFixture(t, engine.bin, engine.name, remote)
+			for _, engine := range engines(t) {
+				t.Run(l.name+"/"+tc.name+"/"+engine.name, func(t *testing.T) {
+					a, b, state, left, right := matchingFixture(t, l, engine)
 					diff := filepath.Join(state, "bulk-diff")
 					must(t, os.WriteFile(diff, []byte("#!/bin/sh\nbasename \"$1\" >> \"$0.log\"\nprintf 'BULK_DIFF_DONE\\n'\n"), 0o700))
 					flags := []string{"-batch=false", "-color=false", "-confirmmerge=false", "-merge", "Name 02-merge -> printf merged > NEW", "-diff", "'" + strings.ReplaceAll(diff, "'", "'\\''") + "' CURRENT1 CURRENT2"}
 					input := strings.Join(strings.Split(tc.keys, ""), "\n") + "\n"
-					var output string
-					var code int
-					if remote {
-						output, code = runOneSSH(t, engine.bin, a, uri, state, engine.bin, flags, input)
-					} else {
-						output, code = runOne(t, engine.bin, a, b, state, flags, input)
-					}
+					output, code := l.runOne(t, engine, a, b, state, flags, input)
 					if code != 1 {
 						t.Fatalf("exit=%d want 1\n%s", code, output)
 					}
@@ -179,11 +156,7 @@ func TestMatchingCommands(t *testing.T) {
 					}
 					if len(tc.discarded) > 0 {
 						flags = []string{"-color=false", "-confirmmerge=false", "-merge", "Name 02-merge -> printf merged > NEW"}
-						if remote {
-							output, code = runOneSSH(t, engine.bin, a, uri, state, engine.bin, flags)
-						} else {
-							output, code = runOne(t, engine.bin, a, b, state, flags)
-						}
+						output, code = l.runOne(t, engine, a, b, state, flags)
 						if code != 1 {
 							t.Errorf("retry exit=%d\n%s", code, output)
 						}
@@ -205,9 +178,9 @@ func TestTerminalMatching(t *testing.T) {
 			if !slices.Contains([]string{"dynamic", "intersection", "discard-all", "review-resets"}, tc.name) {
 				continue
 			}
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			for _, engine := range engines(t) {
 				t.Run(dumb+"/"+tc.name+"/"+engine.name, func(t *testing.T) {
-					a, b, state, _, left, right := matchingFixture(t, engine.bin, engine.name, false)
+					a, b, state, left, right := matchingFixture(t, localLane, engine)
 					s := newTerminal(t)
 					s.run(engine.bin, state, a, b, "-ui", "text", "-dumbtty="+dumb, "-color=false", "-confirmmerge=false", "-merge", "Name 02-merge -> printf merged > NEW")
 					s.wait("\\[\\]")

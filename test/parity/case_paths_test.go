@@ -17,7 +17,7 @@ func TestCaseInsensitivePaths(t *testing.T) {
 			if same {
 				steps = append(steps, Step{Name: "edit left", Ops: []FileOp{{Op: "write", Path: "Foo", Data: "updated", Side: 1}}, Flags: []string{"-ignorecase=true"}, Expect: Expect{Code: 0}})
 			}
-			Run(t, Scenario{Name: name, Init: []FileOp{{Op: "write", Path: "Foo", Data: "left", Side: 1}, {Op: "write", Path: "foo", Data: right, Side: 2}}, Steps: steps})
+			localLane.run(t, Scenario{Name: name, Init: []FileOp{{Op: "write", Path: "Foo", Data: "left", Side: 1}, {Op: "write", Path: "foo", Data: right, Side: 2}}, Steps: steps})
 		})
 	}
 }

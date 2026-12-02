@@ -96,20 +96,20 @@ func moveGroupingScenarios() []Scenario {
 
 func TestMoveGrouping(t *testing.T) {
 	for _, s := range moveGroupingScenarios() {
-		t.Run(s.Name, func(t *testing.T) { Run(t, s) })
+		t.Run(s.Name, func(t *testing.T) { localLane.run(t, s) })
 	}
 }
 
 func TestSSHMoveGrouping(t *testing.T) {
 	for _, s := range moveGroupingScenarios() {
-		t.Run(s.Name, func(t *testing.T) { RunSSH(t, s) })
+		t.Run(s.Name, func(t *testing.T) { sshLane.run(t, s) })
 	}
 }
 
 func TestTerminalMoveDiff(t *testing.T) {
 	for _, dumb := range []string{"true", "false"} {
 		for _, side := range []string{"left", "right"} {
-			for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+			for _, engine := range engines(t) {
 				t.Run(dumb+"/"+side+"/"+engine.name, func(t *testing.T) {
 					a, b, state := terminalFixture(t, engine.bin)
 					moved, otherContent := a, "right changed differently"

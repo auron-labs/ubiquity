@@ -1,7 +1,7 @@
 package selftest
 
 type FileOp struct {
-	Op    string `json:"Op"` // write | mkdir | symlink | rm | chmod | append | touch | rename
+	Op    string `json:"Op"` // write | mkdir | symlink | rm | chmod | append | touch | rename; parity tests also use xattr | rmxattr | acl | chgrp
 	Path  string `json:"Path"`
 	Data  string `json:"Data"`  // write/append content or symlink target
 	Mode  int    `json:"Mode"`  // chmod target (octal via int, e.g. 0o600)
@@ -49,8 +49,8 @@ type Step struct {
 	OutputChecks  []OutputCheck
 	// ReferenceTransferTemp asserts the reference's retained failed-transfer
 	// artifact before removing it from comparison. Local port temps are
-	// cleaned; remote staging is separately asserted by RunSSH (C-XFER-1.2).
-	// User files are still compared without exclusions.
+	// cleaned; remote staging is separately asserted on the parity SSH lane
+	// (C-XFER-1.2). User files are still compared without exclusions.
 	ReferenceTransferTemp *FileCheck
 }
 

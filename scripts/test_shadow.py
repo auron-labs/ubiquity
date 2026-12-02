@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -6,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from common import decisions, manifest
+from common import ROOT, checksum_errors, decisions, manifest
 from shadow import shadow, validate_roots
 
 
@@ -52,6 +54,18 @@ class ShadowTest(unittest.TestCase):
         self.assertEqual(decisions("new file  ====>            café\nfile      <----            b\n"),
                          ["----> café", "<---- b"])
         self.assertEqual(decisions("Connected [x] ---->   banner\n[x] file ---->   trace"), [])
+
+    def test_go_harness_fixture(self):
+        """test/parity checks its Go copies against the same fixture."""
+        fixture = json.loads((ROOT / "test/parity/testdata/normalization.json").read_text())
+        self.assertEqual(decisions(fixture["output"]), fixture["decisions"])
+        def tree(files):
+            return {path: ["file", int(mode, 8), len(data.encode()), hashlib.sha256(data.encode()).hexdigest()]
+                    for path, (mode, data) in files.items()}
+        for case in fixture["invariants"]:
+            errors = checksum_errors([tree(side) for side in case["before"]], [tree(side) for side in case["after"]],
+                                     tree(case.get("backups", {})), case.get("discard", ()), case.get("ignored", ()))
+            self.assertEqual(len(errors), case["errors"], (case["name"], errors))
 
     def test_shadow_runs_both_engines_on_copies(self):
         with tempfile.TemporaryDirectory() as base:

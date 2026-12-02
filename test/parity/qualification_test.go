@@ -26,7 +26,7 @@ func TestQualificationCrashRecovery(t *testing.T) {
 		must(t, err)
 	}
 	t.Logf("fault seed=%d (local client SIGKILL during propagation)", seed)
-	for _, engine := range []struct{ name, bin string }{{"reference", refBin(t)}, {"port", goBin(t)}} {
+	for _, engine := range engines(t) {
 		t.Run(engine.name, func(t *testing.T) {
 			base := replicaTempDir(t)
 			a, b, state := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "state")

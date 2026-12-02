@@ -40,12 +40,12 @@ func loggingScenarios() []Scenario {
 
 func TestLogging(t *testing.T) {
 	for _, s := range loggingScenarios() {
-		t.Run(s.Name, func(t *testing.T) { Run(t, s) })
+		t.Run(s.Name, func(t *testing.T) { localLane.run(t, s) })
 	}
 }
 
 func TestSSHLogging(t *testing.T) {
 	for _, s := range loggingScenarios() {
-		t.Run(s.Name, func(t *testing.T) { RunSSH(t, s) })
+		t.Run(s.Name, func(t *testing.T) { sshLane.run(t, s) })
 	}
 }
