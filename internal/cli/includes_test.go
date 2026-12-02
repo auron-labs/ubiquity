@@ -25,16 +25,17 @@ func TestPreferenceFileActionsPreserveOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.ExpandFiles(dir); err != nil {
+	overrides, err := p.ExpandFiles(dir)
+	if err != nil {
 		t.Fatal(err)
 	}
 	for key, want := range map[string][]string{
 		"ignore": {"Name before", "Name first", "Name middle", "Name last", "Name after"},
 		"force":  {"older", "newer", "exact", "cli", "final"},
-		"batch":  {"true"}, "maxthreads": {"0x7"}, "fastcheck": {"false"},
+		"batch":  {"true"}, "maxthreads": {"0x7"},
 	} {
-		if !reflect.DeepEqual(p.Overrides[key], want) {
-			t.Errorf("%s = %q, want %q", key, p.Overrides[key], want)
+		if !reflect.DeepEqual(overrides[key], want) {
+			t.Errorf("%s = %q, want %q", key, overrides[key], want)
 		}
 	}
 }
@@ -61,7 +62,7 @@ func TestPreferenceFileErrors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := p.ExpandFiles(dir); err == nil || !strings.Contains(err.Error(), tc.want) {
+			if _, err := p.ExpandFiles(dir); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v, want %q", err, tc.want)
 			}
 		})
@@ -80,7 +81,7 @@ func TestOptionalPreferenceFileDoesNotHideReadErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.ExpandFiles(dir); err == nil {
+	if _, err := p.ExpandFiles(dir); err == nil {
 		t.Fatal("optional directive hid an error after opening the file")
 	}
 }

@@ -26,8 +26,9 @@ separate arg is NOT consumed (`uarg.ml:100-104`). Non-bools take
 `-name v` or `-name=v`. List prefs repeat and accumulate into the
 profile's list; scalars override.
 Boolean CLI values are exactly `true` or `false`; `dumbtty` is a boolean,
-so `-dumbtty=default` is a usage error. Tri-state values also accept
-`default`. The Pkl `dumbtty` sentinel `"default"` selects its automatic
+so `-dumbtty=default` is a usage error. Tri-state options accept any value
+and resolve it as Source does: `yes`/`true` are true, `default`/`auto` are
+default, and anything else is false (`prefs.ml:337-343`). The Pkl `dumbtty` sentinel `"default"` selects its automatic
 environment default; it does not add a CLI boolean literal.
 Options use one leading dash. GNU double-dash spellings, a bare `--` and a
 bare `-` are unknown options, rather than aliases or an end-of-options marker.

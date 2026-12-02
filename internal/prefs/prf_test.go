@@ -13,7 +13,7 @@ func TestConvertPRFRoundTrip(t *testing.T) {
 	requirePkl(t)
 	ctx := context.Background()
 	dir := t.TempDir()
-	label := "hash # = \"quote\" \\(literal) \t café"
+	label := "hash # = \"quote\" \\(literal) \t café\u00a0\u2028end"
 	source := filepath.Join(dir, "source.prf")
 	output := filepath.Join(dir, "native.pkl")
 	data := "root = one\ninclude shared\nlabel = " + label + "\nmaxthreads = 0xA\n" +
@@ -37,16 +37,7 @@ func TestConvertPRFRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Pkl decodes empty listings to non-nil slices.
-		for _, profile := range []*Profile{legacy, native} {
-			fields := reflect.ValueOf(profile).Elem()
-			for _, field := range fields.Fields() {
-				if field.Kind() == reflect.Slice && field.Len() == 0 {
-					field.SetZero()
-				}
-			}
-		}
-		if !reflect.DeepEqual(legacy, native) {
+		if !reflect.DeepEqual(zeroEmptySlices(legacy), zeroEmptySlices(native)) {
 			t.Fatalf("PRF and its conversion differ\nPRF: %+v\nPkl: %+v", legacy, native)
 		}
 		if native.Label != label || native.Maxthreads != 10 || !native.MovesExperimental ||

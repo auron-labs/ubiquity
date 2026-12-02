@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"sort"
+	"slices"
 	"strings"
 
+	"github.com/aaronflorey/unison-rs/internal/prefs"
+	"github.com/aaronflorey/unison-rs/internal/version"
 	profileschema "github.com/aaronflorey/unison-rs/pkl"
 )
 
@@ -23,7 +25,7 @@ The Go port and its dependencies retain their own copyright notices. See the
 repository's LICENSE, LICENSE.upstream and source notices for attribution.`},
 	{"obtaining", "Obtaining Unison", `Build with the Go version declared in go.mod:
   go build ./cmd/unison
-Install Pkl 0.32.1 and its pkl.golang schema package for profile evaluation.
+Install Pkl 0.33.1 and its pkl.golang schema package for profile evaluation.
 The Pkl package must be cached when operating without network access.
 Local rsync transfers require an installed rsync executable; -rsync=false
 selects built-in copying. SSH roots require an SSH client and a matching Go
@@ -38,7 +40,7 @@ establish differential parity. See docs/PARITY.md for executed evidence.`},
 when copying or distributing this project. Preserve the upstream notices for
 adapted code and the license notices of bundled dependencies.`},
 	{"ack", "Acknowledgements", `This port builds on the Unison project's specification and regression work,
-Go, Pkl, SQLite, pflag, fsnotify, SSH and rsync. Their maintainers and
+Go, Pkl, SQLite, fsnotify, SSH and rsync. Their maintainers and
 contributors are credited in the source and dependency license notices.`},
 	{"upgrading", "Upgrading", `Convert upstream .prf assignments to a native .pkl profile. Native profiles
 amend the supplied Unison.pkl schema or the sibling schema emitted with the
@@ -134,39 +136,57 @@ func schemaDescriptions() map[string]string {
 
 // Help includes accepted options and their argument forms without starting Pkl.
 func Help(w io.Writer) {
-	Usage(w)
-	docs := schemaDescriptions()
-	maps.Copy(docs, map[string]string{
-		"version": "Print the application version and exit.", "doc": "Print a manual topic (topics, all, preferences).",
-		"ui": "Select text UI; graphical UI is unavailable.", "server": "Serve the Go protocol on standard input/output.",
-		"socket": "Unavailable: use SSH roots.", "listen": "Listener address for socket mode; inactive without socket mode.",
-		"i": "Choose a native profile interactively.", "help": "Print options and exit 2.",
-		"selftest": "Run native internal tests; clears roots and backups whose names contain 'test'.", "testserver": "Connect and validate preferences, then exit without scanning or syncing.",
-		"dumparchives": "Export loaded native history to private per-root dump files before scanning.", "source": "Apply a Source-style preference fragment from the state directory.",
-		"include": "Apply a Source-style fragment, trying the filename then its .prf suffix.", "prefsman": "Emit native mdoc preference documentation (short or full).",
-		"prefsdocs": "Emit native TeX preference documentation on stderr and exit.",
-	})
+	fmt.Fprint(w, `Usage: unison [options] [root1 root2]
+   or: unison [options] profile-name
+
+Synchronize two filesystem roots (local paths or ssh://[user@]host/path).
+Run "unison -doc all" for the manual or see docs/CONTRACTS.md.
+`)
 	fmt.Fprintln(w, "\nOptions (repeatable arguments append; see -doc preferences for defaults):")
-	for _, sp := range flagSpecs {
-		text, public := docs[strings.ToLower(sp.name)]
-		if !public {
-			continue // internal pseudo-preferences are not public help entries
+	argument := map[prefs.Kind]string{prefs.KindBool: "[=true|false]", prefs.KindTriState: "true|false|default", prefs.KindInt: "number", prefs.KindString: "value", prefs.KindList: "value (repeatable)"}
+	docs := schemaDescriptions()
+	for _, pref := range prefs.Preferences {
+		if text, public := docs[strings.ToLower(pref.Name)]; public {
+			fmt.Fprintf(w, "  -%-23s %-25s %s\n", pref.Name, argument[pref.Kind], text)
 		}
-		argument := map[flagKind]string{kBool: "[=true|false]", kTri: "true|false|default", kInt: "number", kString: "value", kList: "value (repeatable)"}[sp.kind]
-		fmt.Fprintf(w, "  -%-23s %-25s %s\n", sp.name, argument, text)
+	}
+	for _, o := range cliOptions {
+		if o.help != "" {
+			fmt.Fprintf(w, "  -%-23s %-25s %s\n", o.name, argument[o.kind], o.help)
+		}
 	}
 	fmt.Fprintln(w, "\nAliases:")
-	var names []string
-	for name := range aliases {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		fmt.Fprintf(w, "  -%s -> -%s\n", name, aliases[name])
+	for _, name := range slices.Sorted(maps.Keys(prefs.Aliases)) {
+		fmt.Fprintf(w, "  -%s -> -%s\n", name, prefs.Aliases[name])
 	}
 }
 
-func Documentation(w io.Writer, topic string) {
+// PrintEarly handles -version, -prefsdocs, -prefsman and -doc, which print
+// before any state is created, and reports whether one ran.
+func (p *Parsed) PrintEarly(stdout, stderr io.Writer) bool {
+	if _, ok := p.Early["version"]; ok {
+		fmt.Fprintf(stdout, "unison version %s\n", version.Full)
+		return true
+	}
+	if _, ok := p.Early["prefsdocs"]; ok {
+		preferenceDocumentation(stderr, "tex")
+		return true
+	}
+	if values, ok := p.Early["prefsman"]; ok {
+		// Source's unknown prefsman formats deliberately produce no output.
+		if format := values[len(values)-1]; format == "short" || format == "full" {
+			preferenceDocumentation(stdout, format)
+		}
+		return true
+	}
+	if values, ok := p.Early["doc"]; ok {
+		documentation(stdout, values[len(values)-1])
+		return true
+	}
+	return false
+}
+
+func documentation(w io.Writer, topic string) {
 	if topic == "topics" {
 		fmt.Fprintln(w, "Documentation topics:")
 		for _, entry := range manual {

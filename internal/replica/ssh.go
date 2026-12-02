@@ -79,7 +79,7 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 		}
 	}
 	if o.AddVersionNo {
-		exe += "-" + version.Major()
+		exe += "-" + version.Major
 	}
 	// The executable suffix identifies the application release; ping still
 	// validates the independently versioned wire protocol.

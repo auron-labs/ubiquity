@@ -14,7 +14,7 @@ go test ./test/parity/         # dual-binary parity vs reference Unison
 ```
 
 If you use mise for local development, `mise.toml` pins Go 1.27.4 and Pkl
-0.33.0, and `mise run build` builds `bin/unison-go`. This is separate from the
+0.33.1, and `mise run build` builds `bin/unison-go`. This is separate from the
 test toolchain: the CI unit job reads the Go version from `go.mod`, and the
 parity image pins Go 1.26.0. Both pin Pkl 0.32.1.
 
@@ -180,7 +180,7 @@ profile.
 
 - `cmd/unison` — compatibility entry point (`-server` mode for SSH remotes)
 - `cmd/prf-to-pkl` — profile migration command
-- `internal/cli` — pflag compat layer (single-dash Unison flags)
+- `internal/cli` — command-line parser following upstream uarg.ml (single-dash Unison flags)
 - `internal/prefs` — profile model and PRF/Pkl loaders (`pkl` executable required for Pkl)
 - `internal/scan` — traversal, metadata, fastcheck, update detection
 - `internal/pred` — PATHSPEC pattern matching (Name/Path/BelowPath/Regex)
