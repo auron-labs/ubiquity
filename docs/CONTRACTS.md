@@ -262,9 +262,9 @@ Go migration, not OCaml archive interchange.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
 replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
-current protocol 0.13.0 also requires matching Source pattern semantics, structured
+current protocol 0.14.0 also requires matching Source pattern semantics, structured
 cross-device rename errors and per-directory entry flags.
-Older peers fail negotiation.
+Older peers fail negotiation; peers before 0.14.0 speak JSON and fail on the first frame, with the remote diagnostics in the error.
 
 **C-CLI-19** (P1) Text-UI `I`, `N`, `E` add literal path, basename and
 extension ignore rules for the current row, independently of matching
@@ -654,7 +654,7 @@ present, because ignore patterns are applied per child afterwards
 yields no update unless its own properties changed (update.ml:1969-1976,
 2169-2173), so it is flagged only in that case. Transfer temporaries are not
 entries (os.ml:125-155). SSH scans carry the directory's entry flag
-(protocol 0.13.0).
+(protocol 0.13.0 and later).
 Evidence: `TestConfirmBigDelIgnoredEntries`, `TestConfirmBigDelRequestedPaths`
 and their SSH twins.
 
@@ -974,7 +974,7 @@ This does not establish every transport failure or cross-version staging format.
 **C-XFER-2** (P1) Remote roots `ssh://` spawn the same binary via
 `-server` over OpenSSH pipes (system `sshcmd`, `sshargs`, `servercmd`,
 `addversionno`). Socket mode out of scope. IMPLEMENTED with a new
-wire protocol (newline-delimited JSON; see internal/replica/wire.go —
+wire protocol (an encoding/gob stream; see internal/replica/wire.go —
 no legacy marshalling compatibility, per plan scope). Differences from
 upstream: (a) `ssh://host/path` addresses the ABSOLUTE remote path —
 upstream treats it as home-relative and wants `ssh://host//path` for
@@ -1109,9 +1109,9 @@ claim every external program, metadata combination or filesystem fault is tested
 | D-2 | `~/.unison/ar<md5>` marshalled OCaml | `<stateDir>/db/ar<sha256-8>.db` SQLite WAL, per-replica rows |
 | D-3 | MD5 content fingerprint | SHA-256 |
 | D-4 | in-process rsync algorithm | installed `rsync` executable |
-| D-5 | socket server + unison protocol | SSH `-server` + new JSON-lines wire protocol (`internal/replica`) |
+| D-5 | socket server + unison protocol | SSH `-server` + new gob wire protocol (`internal/replica`) |
 | D-9 | `ssh://host/path` = home-relative, `//path` = absolute | `ssh://host/path` = absolute (`//` accepted) |
-| D-11 | remote copy via rsync algorithm over marshalled protocol | chunked base64 file transfer (256KiB frames); `rsync` pref applies only local↔local |
+| D-11 | remote copy via rsync algorithm over marshalled protocol | chunked binary file transfer (256KiB frames); `rsync` pref applies only local↔local |
 | D-6 | `-repeat` loops in-process | foreground daemon loop (plan §6): immediate sync, then serialized runs triggered by watcher notifications (debounced), `repeat` poll, `watchScanInterval` rescan; events schedule scans only |
 | D-7 | — | new prefs: `daemon`, `watchBackend` ("fsnotify"\|"watchman"\|"none"), `watchScanInterval` (camelCase signals "new"; CLI also accepts lowercase spellings) |
 | D-8 | Unison temp-file name `.unison.<n>.unison.tmp` | same convention with an unpredictable random suffix; exclusively created |

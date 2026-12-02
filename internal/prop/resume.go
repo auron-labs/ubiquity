@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,14 +15,11 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
-func copySpec(target replica.Target, abs string) (string, error) {
-	if !strings.HasPrefix(target.Canon(), "ssh://") {
-		return abs, nil
+func copySpec(target replica.Target, abs string) string {
+	if replica.IsLocal(target) {
+		return abs
 	}
-	root, err := replica.ParseRoot(target.Canon())
-	if err != nil {
-		return "", err
-	}
+	root := target.Root()
 	host := root.Host
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
@@ -32,11 +28,11 @@ func copySpec(target replica.Target, abs string) (string, error) {
 		host = root.User + "@" + host
 	}
 	// copy.ml formatConnectionInfo deliberately omits the SSH port.
-	return host + ":" + abs, nil
+	return host + ":" + abs
 }
 
 func copyResumable(src, dst replica.Target, srcAbs, dstAbs string, source, expected *scan.Info, o *Options) (string, error) {
-	tmp := replica.PartialName(dst.Canon(), dstAbs)
+	tmp := replica.PartialName(dst.Root().Canon, dstAbs)
 	partial, err := dst.Lstat(tmp)
 	if err != nil && !os.IsNotExist(err) {
 		return tmp, err
@@ -79,7 +75,7 @@ func copyResumable(src, dst replica.Target, srcAbs, dstAbs string, source, expec
 					return tmp, err
 				}
 			}
-			if _, err := dst.WritePartial(dstAbs, 0, strings.NewReader("")); err != nil {
+			if err := dst.WritePartial(dstAbs, 0, strings.NewReader("")); err != nil {
 				return tmp, err
 			}
 		}
@@ -87,14 +83,7 @@ func copyResumable(src, dst replica.Target, srcAbs, dstAbs string, source, expec
 		if len(args) == 0 {
 			return tmp, errors.New("empty external copy program")
 		}
-		from, err := copySpec(src, srcAbs)
-		if err != nil {
-			return tmp, err
-		}
-		to, err := copySpec(dst, tmp)
-		if err != nil {
-			return tmp, err
-		}
+		from, to := copySpec(src, srcAbs), copySpec(dst, tmp)
 		ctx := o.Context
 		if ctx == nil {
 			ctx = context.Background()
@@ -137,16 +126,11 @@ func copyResumable(src, dst replica.Target, srcAbs, dstAbs string, source, expec
 			fmt.Fprintf(o.Output, "Keeping %d bytes previously transferred for file %s\n", offset, filepath.Base(srcAbs))
 		}
 	}
-	var reader io.ReadCloser
-	if offset == 0 {
-		reader, err = src.ReadFile(srcAbs)
-	} else {
-		reader, err = src.ReadFileAt(srcAbs, offset)
-	}
+	reader, err := src.ReadFileAt(srcAbs, offset)
 	if err != nil {
 		return tmp, err
 	}
-	_, err = dst.WritePartial(dstAbs, offset, reader)
+	err = dst.WritePartial(dstAbs, offset, reader)
 	closeErr := reader.Close()
 	if err == nil {
 		err = closeErr

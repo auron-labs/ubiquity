@@ -3,6 +3,7 @@ package replica
 import (
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,18 +15,24 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
-// Local is a Target over the local filesystem. Its per-path methods are
-// also the building blocks of the -server implementation: the server is
-// a stateless Local target behind the JSON protocol (its RootPath is
-// unused for absolute-path ops).
+// Local is a Target over the local filesystem. The -server serves every
+// remote op with these methods.
 type Local struct {
 	RootPath string // canonical absolute root ("" usable for stateless serving)
+	// Canon names the replica when it is not RootPath: a -server serves the
+	// client's ssh:// root, whose canonical form scopes temp names.
+	Canon string
 }
 
 var statOpts = &scan.Options{PS: core.PropsSync{Owner: true, Group: true}}
 
-// Canon returns the canonical root string.
-func (l *Local) Canon() string { return l.RootPath }
+func (l *Local) Root() Root {
+	canon := l.Canon
+	if canon == "" {
+		canon = l.RootPath
+	}
+	return Root{Kind: LocalKind, Canon: canon, Path: l.RootPath}
+}
 
 func (l *Local) WriteTestFile(abs string, data io.Reader) error {
 	file, err := os.OpenFile(abs, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
@@ -71,14 +78,9 @@ func (l *Local) Fingerprint(abs string) (core.Fingerprint, error) {
 	return scan.Fingerprint(abs)
 }
 
-// ReadFile opens abs for reading.
-func (l *Local) ReadFile(abs string) (io.ReadCloser, error) {
-	return os.Open(abs)
-}
-
 // WriteTemp streams data into a fresh temp file in dstAbs's directory.
 func (l *Local) WriteTemp(dstAbs string, data io.Reader) (string, error) {
-	tmp := TempName(l.Canon(), dstAbs)
+	tmp := TempName(l.Root().Canon, dstAbs)
 	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if err != nil {
 		return "", err
@@ -272,17 +274,18 @@ func (l *Local) SetProps(abs string, src core.Props, o *PropOpts) (*scan.Info, e
 // TempCleanup removes stale .unison.*.unison.tmp files older than
 // 30 days under the root (os.ml:125-155 behavior during scans).
 func (l *Local) TempCleanup() {
-	infix := TempInfix(l.Canon())
-	_ = filepath.Walk(l.RootPath, func(p string, info os.FileInfo, err error) error {
-		if err != nil || info == nil {
+	infix := TempInfix(l.Root().Canon)
+	_ = filepath.WalkDir(l.RootPath, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
 			return nil //nolint:nilerr // best-effort cleanup: skip unreadable entries
 		}
 		// Only OUR temps (this root's infix) older than 30 days are
 		// removed — os.ml:125-155 via update.ml:245-251.
-		n := info.Name()
-		if !info.IsDir() && strings.HasPrefix(n, ".unison.") &&
-			strings.Contains(n, infix) && strings.HasSuffix(n, "unison.tmp") &&
-			time.Since(info.ModTime()) > 30*24*time.Hour {
+		n := d.Name()
+		if d.IsDir() || !strings.HasPrefix(n, ".unison.") || !strings.Contains(n, infix) || !strings.HasSuffix(n, "unison.tmp") {
+			return nil
+		}
+		if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > 30*24*time.Hour {
 			os.Remove(p)
 		}
 		return nil

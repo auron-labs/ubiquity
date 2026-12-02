@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/scan"
 )
 
 func TestSetPropsPreservesUnixSpecialBitsAfterOwnership(t *testing.T) {
@@ -36,13 +35,5 @@ func TestSetPropsPreservesUnixSpecialBitsAfterOwnership(t *testing.T) {
 				t.Fatalf("permissions %o, want %o", post.Desc.Perm, test.bits)
 			}
 		})
-	}
-}
-
-func TestWireInfoPreservesFollowedTarget(t *testing.T) {
-	original := &scan.Info{Typ: core.File, ResolvedPath: "/outside/root/target"}
-	decoded := InfoFromWire(InfoToWire(original))
-	if decoded.ResolvedPath != original.ResolvedPath {
-		t.Fatalf("followed target lost on wire: %+v", decoded)
 	}
 }

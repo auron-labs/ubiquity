@@ -53,7 +53,7 @@ func (r reviewRestoreReader) Close() error {
 	return err
 }
 
-func (r *reviewRacingLocal) ReadFile(abs string) (io.ReadCloser, error) {
+func (r *reviewRacingLocal) ReadFileAt(abs string, _ int64) (io.ReadCloser, error) {
 	_ = os.WriteFile(abs, []byte("racing source data"), 0o600)
 	f, e := os.Open(abs)
 	if e != nil {

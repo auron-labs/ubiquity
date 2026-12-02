@@ -118,7 +118,7 @@ func propagateMove(ctx context.Context, s *Settings, t1, t2 replica.Target, it c
 		return result
 	}
 	if pred.Ignored(s.Backup, s.BackupNot, to) && toInfo != nil {
-		if err := targets[dst].Backup(targets[dst].Abs(""), to, toAbs, s.BackupOptions); err != nil {
+		if err := targets[dst].Backup(to, toAbs, s.BackupOptions); err != nil {
 			result.Err = err
 			return result
 		}

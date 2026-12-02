@@ -199,7 +199,7 @@ func TestMergeRejectsConcurrentEditsAndCancellation(t *testing.T) {
 
 type mergeFailBackup struct{ *replica.Local }
 
-func (*mergeFailBackup) Backup(string, string, string, replica.BackupOptions) error {
+func (*mergeFailBackup) Backup(string, string, replica.BackupOptions) error {
 	return errors.New("backup unavailable")
 }
 

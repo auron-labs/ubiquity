@@ -2,9 +2,7 @@ package replica
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/hex"
-	"encoding/json"
+	"encoding/gob"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +15,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 	"github.com/aaronflorey/unison-rs/internal/shell"
+	"github.com/aaronflorey/unison-rs/internal/trace"
 	"github.com/aaronflorey/unison-rs/internal/version"
 	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
@@ -26,12 +25,11 @@ import (
 // responses read from stdout. The server must never write anything but
 // protocol frames to stdout.
 type SSH struct {
-	root        string // remote absolute path
-	canon       string // canonical ssh:// URI
+	root        Root // as dialled; Path is the server's canonical root path
 	archiveRoot string
 	cmd         *exec.Cmd
-	enc         *json.Encoder
-	dec         *json.Decoder
+	enc         *gob.Encoder
+	dec         *gob.Decoder
 	stdin       io.WriteCloser
 	stderr      *capBuf
 	mu          sync.Mutex
@@ -39,8 +37,8 @@ type SSH struct {
 	closed      bool
 }
 
-func (s *SSH) Backup(root, path, abs string, o BackupOptions) error {
-	_, err := s.rpc("backup", func(r *WireRequest) { r.Root, r.Path, r.Src, r.Backup = root, path, abs, &o })
+func (s *SSH) Backup(path, abs string, o BackupOptions) error {
+	_, err := s.rpc(&WireRequest{Op: OpBackup, Name: path, Path: abs, Backup: o})
 	return err
 }
 
@@ -100,8 +98,8 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 	argv = append(argv, shell.SplitWords(o.SSHArgs)...)
 	argv = append(argv, remoteArgs...)
 
-	if os.Getenv("UNISON_DEBUG_SSH") != "" {
-		fmt.Fprintf(os.Stderr, "ssh argv: %s %q\n", sshcmd, argv)
+	if logger := trace.FromContext(ctx); logger != nil {
+		logger.Debugf("remote", "Shell connection: %s (%s)\n", sshcmd, strings.Join(argv, ", "))
 	}
 	cmd := exec.CommandContext(ctx, sshcmd, argv...)
 	stdin, err := cmd.StdinPipe()
@@ -118,12 +116,12 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 		return nil, fmt.Errorf("ssh %s: %w", r.Canon, err)
 	}
 	s := &SSH{
-		root: r.Path, canon: r.Canon, cmd: cmd,
-		enc: json.NewEncoder(stdin), dec: json.NewDecoder(stdout),
+		root: r, cmd: cmd,
+		enc: gob.NewEncoder(stdin), dec: gob.NewDecoder(stdout),
 		stdin: stdin, stderr: stderr,
 	}
 	// Verify the remote end speaks our protocol before proceeding.
-	res, err := s.rpc("ping", func(req *WireRequest) { req.Version, req.Root = ProtocolVersion, r.Path })
+	res, err := s.rpc(&WireRequest{Op: OpPing, Version: ProtocolVersion, Root: r.Path, Scope: r.Canon})
 	if err != nil {
 		s.Close()
 		return nil, fmt.Errorf("connecting to %s: %w", r.Canon, err)
@@ -141,24 +139,23 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 		s.Close()
 		return nil, errors.New("remote server did not supply an absolute canonical root path")
 	}
-	s.root = res.RootPath
+	s.root.Path = res.RootPath
 	return s, nil
 }
+
+func (s *SSH) Root() Root { return s.root }
 
 // Abs joins a root-relative path to a remote absolute path (the remote
 // side is POSIX: always '/'-separated).
 func (s *SSH) Abs(rel string) string {
 	if rel == "" {
-		return s.root
+		return s.root.Path
 	}
-	return strings.TrimSuffix(s.root, "/") + "/" + rel
+	return strings.TrimSuffix(s.root.Path, "/") + "/" + rel
 }
 
-// Canon returns the canonical ssh:// URI.
-func (s *SSH) Canon() string { return s.canon }
-
 func (s *SSH) CentralBackupDirectory(o BackupOptions) (string, error) {
-	result, err := s.rpc("backupDirectory", func(req *WireRequest) { req.Backup = &o })
+	result, err := s.rpc(&WireRequest{Op: OpBackupDirectory, Backup: o})
 	if err != nil {
 		return "", err
 	}
@@ -169,14 +166,13 @@ func (s *SSH) CentralBackupDirectory(o BackupOptions) (string, error) {
 }
 
 func (s *SSH) WriteTestFile(abs string, data io.Reader) error {
-	_, err := s.writeStream("writeTestFile", abs, 0, false, data)
-	return err
+	return s.writeStream(&WireRequest{Op: OpWriteTestFile, Path: abs}, data)
 }
 
 // send writes one request; caller holds s.mu.
 func (s *SSH) send(req *WireRequest) error {
 	if s.closed {
-		return fmt.Errorf("ssh connection to %s is closed", s.canon)
+		return fmt.Errorf("ssh connection to %s is closed", s.root.Canon)
 	}
 	if err := s.enc.Encode(req); err != nil {
 		return s.transportErr("send", err)
@@ -199,22 +195,23 @@ func (s *SSH) recv(id int) (*WireResponse, error) {
 func (s *SSH) transportErr(what string, err error) error {
 	tail := strings.TrimSpace(s.stderr.String())
 	if tail != "" {
-		return fmt.Errorf("ssh %s: %v: %w (remote stderr: %s)", s.canon, what, err, tail)
+		return fmt.Errorf("ssh %s: %v: %w (remote stderr: %s)", s.root.Canon, what, err, tail)
 	}
-	return fmt.Errorf("ssh %s: %v: %w", s.canon, what, err)
+	return fmt.Errorf("ssh %s: %v: %w", s.root.Canon, what, err)
 }
 
-// rpc performs one single-frame round trip; extra request fields are
-// merged via fn.
-func (s *SSH) rpc(op string, fill func(*WireRequest)) (*WireResult, error) {
+// start assigns req the next ID and sends it; caller holds s.mu.
+func (s *SSH) start(req *WireRequest) error {
+	s.nextID++
+	req.ID = s.nextID
+	return s.send(req)
+}
+
+// rpc performs one single-frame round trip.
+func (s *SSH) rpc(req *WireRequest) (*WireResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.nextID++
-	req := &WireRequest{ID: s.nextID, Op: op}
-	if fill != nil {
-		fill(req)
-	}
-	if err := s.send(req); err != nil {
+	if err := s.start(req); err != nil {
 		return nil, err
 	}
 	res, err := s.recv(req.ID)
@@ -227,69 +224,53 @@ func (s *SSH) rpc(op string, fill func(*WireRequest)) (*WireResult, error) {
 	return &res.Result, nil
 }
 
-// Tree runs the scan server-side.
 func (s *SSH) Tree(subpaths []string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
-	return s.scanAt(s.root, subpaths, opt)
+	return s.scan(&WireRequest{Op: OpTree, Subpaths: subpaths, Scan: ScanOptsToWire(opt)})
 }
 
 func (s *SSH) TreeAt(abs string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
-	return s.scanAt(abs, nil, opt)
+	return s.scan(&WireRequest{Op: OpTreeAt, Path: abs, Scan: ScanOptsToWire(opt)})
 }
 
-func (s *SSH) scanAt(root string, subpaths []string, opt *scan.Options) (map[string]*scan.Info, map[string]error, error) {
-	res, err := s.rpc("scan", func(req *WireRequest) {
-		req.Root = root
-		req.Subpaths = subpaths
-		req.Opts = ScanOptsToWire(opt)
-	})
+func (s *SSH) scan(req *WireRequest) (map[string]*scan.Info, map[string]error, error) {
+	res, err := s.rpc(req)
 	if err != nil {
 		return nil, nil, err
 	}
-	infos := InfosFromWire(res.Infos)
+	infos := res.Infos
+	if infos == nil {
+		// gob does not send empty maps; callers may add entries.
+		infos = map[string]*scan.Info{}
+	}
 	errs := map[string]error{}
 	for p, m := range res.Errs {
-		errs[p] = fmt.Errorf("%s", m)
+		errs[p] = errors.New(m)
 	}
 	return infos, errs, nil
 }
 
-// Lstat stats one remote absolute path.
 func (s *SSH) Lstat(abs string) (*scan.Info, error) {
-	res, err := s.rpc("lstat", func(req *WireRequest) { req.Path = abs })
+	res, err := s.rpc(&WireRequest{Op: OpLstat, Path: abs})
 	if err != nil {
 		return nil, err
 	}
-	if !res.Exists {
-		return nil, &os.PathError{Op: "lstat", Path: abs, Err: os.ErrNotExist}
-	}
-	return InfoFromWire(res.Info), nil
+	return res.Info, nil
 }
 
-// Fingerprint hashes a remote file's contents (computed server-side).
 func (s *SSH) Fingerprint(abs string) (core.Fingerprint, error) {
-	return s.fingerprint(abs, 0, false)
-}
-
-func (s *SSH) FingerprintPrefix(abs string, length int64) (core.Fingerprint, error) {
-	return s.fingerprint(abs, length, true)
-}
-
-func (s *SSH) fingerprint(abs string, length int64, prefix bool) (core.Fingerprint, error) {
-	op := "fingerprint"
-	if prefix {
-		op = "fingerprintPrefix"
-	}
-	res, err := s.rpc(op, func(req *WireRequest) { req.Path, req.Offset = abs, length })
+	res, err := s.rpc(&WireRequest{Op: OpFingerprint, Path: abs})
 	if err != nil {
 		return core.ZeroFp, err
 	}
-	b, err := hex.DecodeString(res.Fp)
-	if err != nil || len(b) != 32 {
-		return core.ZeroFp, fmt.Errorf("bad fingerprint reply for %s", abs)
+	return res.Fp, nil
+}
+
+func (s *SSH) FingerprintPrefix(abs string, length int64) (core.Fingerprint, error) {
+	res, err := s.rpc(&WireRequest{Op: OpFingerprintPrefix, Path: abs, Offset: length})
+	if err != nil {
+		return core.ZeroFp, err
 	}
-	var fp core.Fingerprint
-	copy(fp[:], b)
-	return fp, nil
+	return res.Fp, nil
 }
 
 // sshReader streams readFile frames; it holds s.mu until EOF/Close.
@@ -311,21 +292,7 @@ func (r *sshReader) Read(p []byte) (int, error) {
 			r.err = err
 			break
 		}
-		if !res.OK {
-			r.err = wireError(res)
-			break
-		}
-		if res.Result.Data != "" {
-			b, err := base64.StdEncoding.DecodeString(res.Result.Data)
-			if err != nil {
-				r.err = err
-				break
-			}
-			r.buf = b
-		}
-		if !res.Result.More {
-			r.err = io.EOF
-		}
+		r.frame(res)
 	}
 	if len(r.buf) > 0 {
 		n := copy(p, r.buf)
@@ -335,10 +302,21 @@ func (r *sshReader) Read(p []byte) (int, error) {
 	// Terminal: release the connection lock.
 	r.done = true
 	r.s.mu.Unlock()
-	if r.err == nil {
-		r.err = io.EOF
-	}
 	return 0, r.err
+}
+
+func (r *sshReader) frame(res *WireResponse) {
+	switch {
+	case !res.OK:
+		r.err = wireError(res)
+	case len(res.Result.Data) > WireChunk:
+		r.err = r.s.transportErr("recv", fmt.Errorf("data frame exceeds %d bytes", WireChunk))
+	default:
+		r.buf = res.Result.Data
+		if !res.Result.More {
+			r.err = io.EOF
+		}
+	}
 }
 
 // Close releases the connection lock; a mid-stream close leaves unread
@@ -355,17 +333,12 @@ func (r *sshReader) Close() error {
 	return nil
 }
 
-// ReadFile streams a remote file; the mutex is held by the returned
+// ReadFileAt streams a remote file; the mutex is held by the returned
 // reader until it is drained or closed.
-func (s *SSH) ReadFile(abs string) (io.ReadCloser, error) {
-	return s.ReadFileAt(abs, 0)
-}
-
 func (s *SSH) ReadFileAt(abs string, offset int64) (io.ReadCloser, error) {
 	s.mu.Lock()
-	s.nextID++
-	req := &WireRequest{ID: s.nextID, Op: "readFile", Path: abs, Offset: offset}
-	if err := s.send(req); err != nil {
+	req := &WireRequest{Op: OpReadFile, Path: abs, Offset: offset}
+	if err := s.start(req); err != nil {
 		s.mu.Unlock()
 		return nil, err
 	}
@@ -379,131 +352,101 @@ func (s *SSH) ReadFileAt(abs string, offset int64) (io.ReadCloser, error) {
 		return nil, wireError(res)
 	}
 	r := &sshReader{s: s, id: req.ID}
-	// First frame already read.
-	if res.Result.Data != "" {
-		b, err := base64.StdEncoding.DecodeString(res.Result.Data)
-		if err != nil {
-			s.mu.Unlock()
-			return nil, err
-		}
-		r.buf = b
-	}
-	if !res.Result.More {
-		r.err = io.EOF
-	}
+	r.frame(res)
 	return r, nil
 }
 
-// WriteTemp streams data into a remote temp file next to dstAbs.
 func (s *SSH) WriteTemp(dstAbs string, data io.Reader) (string, error) {
-	return s.writeTemp(dstAbs, 0, false, data)
-}
-
-func (s *SSH) WritePartial(dstAbs string, offset int64, data io.Reader) (string, error) {
-	tmp, err := s.writeTemp(dstAbs, offset, true, data)
-	if err != nil {
-		return PartialName(s.Canon(), dstAbs), err
-	}
-	return tmp, nil
-}
-
-func (s *SSH) writeTemp(dstAbs string, offset int64, resume bool, data io.Reader) (string, error) {
-	return s.writeStream("writeTemp", dstAbs, offset, resume, data)
-}
-
-func (s *SSH) writeStream(op, dstAbs string, offset int64, resume bool, data io.Reader) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.nextID++
-	id := s.nextID
-	buf := make([]byte, wireChunk)
-	failed := false
+	res, err := s.stream(&WireRequest{Op: OpWriteTemp, Path: dstAbs}, data)
+	if err != nil {
+		return "", err
+	}
+	return res.Tmp, nil
+}
+
+func (s *SSH) WritePartial(dstAbs string, offset int64, data io.Reader) error {
+	return s.writeStream(&WireRequest{Op: OpWritePartial, Path: dstAbs, Offset: offset}, data)
+}
+
+func (s *SSH) writeStream(header *WireRequest, data io.Reader) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.stream(header, data)
+	return err
+}
+
+// stream sends header, then data in frames of at most WireChunk bytes;
+// caller holds s.mu.
+func (s *SSH) stream(header *WireRequest, data io.Reader) (*WireResult, error) {
+	if err := s.start(header); err != nil {
+		return nil, err
+	}
+	id := header.ID
+	buf := make([]byte, WireChunk)
 	var srcErr error
 	for {
-		n, rerr := data.Read(buf)
+		n, err := data.Read(buf)
 		if n > 0 {
-			req := &WireRequest{
-				ID: id, Op: op, Dst: dstAbs, Scope: s.canon, Resume: resume, Offset: offset,
-				Data: base64.StdEncoding.EncodeToString(buf[:n]), More: true,
-			}
-			if err := s.send(req); err != nil {
-				return "", err
+			if err := s.send(&WireRequest{ID: id, Data: buf[:n], More: true}); err != nil {
+				return nil, err
 			}
 		}
-		if rerr == io.EOF {
+		if err == io.EOF {
 			break
 		}
-		if rerr != nil {
-			failed = true
-			srcErr = rerr
+		if err != nil {
+			srcErr = err
 			break
 		}
 	}
-	last := &WireRequest{ID: id, Op: op, Dst: dstAbs, Scope: s.canon, Resume: resume, Offset: offset}
-	if failed {
-		last.Abort = true
-	}
-	if err := s.send(last); err != nil {
-		return "", err
+	if err := s.send(&WireRequest{ID: id, Abort: srcErr != nil}); err != nil {
+		return nil, err
 	}
 	res, err := s.recv(id)
 	if err != nil {
-		return "", err
+		return nil, err
+	}
+	if srcErr != nil {
+		return nil, srcErr
 	}
 	if !res.OK {
-		return "", wireError(res)
+		return nil, wireError(res)
 	}
-	if failed {
-		return "", srcErr
-	}
-	return res.Result.Tmp, nil
+	return &res.Result, nil
 }
 
-// Rename atomically replaces dst with tmp on the remote.
 func (s *SSH) Rename(tmp, dst string) error {
-	_, err := s.rpc("rename", func(req *WireRequest) {
-		req.Src = tmp
-		req.Dst = dst
-	})
+	_, err := s.rpc(&WireRequest{Op: OpRename, Path: tmp, Dst: dst})
 	return err
 }
 
-// RemoveTmp removes a remote temp file.
 func (s *SSH) RemoveTmp(tmp string) error {
-	_, err := s.rpc("removeTmp", func(req *WireRequest) { req.Path = tmp })
+	_, err := s.rpc(&WireRequest{Op: OpRemoveTmp, Path: tmp})
 	return err
 }
 
-// Mkdir creates a remote directory (recursively) and returns its Info.
 func (s *SSH) Mkdir(abs string, mode os.FileMode) (*scan.Info, error) {
-	res, err := s.rpc("mkdir", func(req *WireRequest) {
-		req.Path = abs
-		req.Mode = uint32(mode)
-	})
+	res, err := s.rpc(&WireRequest{Op: OpMkdir, Path: abs, Mode: uint32(mode)})
 	if err != nil {
 		return nil, err
 	}
-	return InfoFromWire(res.Info), nil
+	return res.Info, nil
 }
 
-// Symlink creates a remote symlink at abs.
 func (s *SSH) Symlink(abs, target string) error {
-	_, err := s.rpc("symlink", func(req *WireRequest) {
-		req.Path = abs
-		req.Target = target
-	})
+	_, err := s.rpc(&WireRequest{Op: OpSymlink, Path: abs, Target: target})
 	return err
 }
 
-// RemoveAll deletes a remote path recursively.
 func (s *SSH) RemoveAll(abs string) error {
-	_, err := s.rpc("removeAll", func(req *WireRequest) { req.Path = abs })
+	_, err := s.rpc(&WireRequest{Op: OpRemoveAll, Path: abs})
 	return err
 }
 
-// SetProps applies synced props remotely and returns the post Info.
 func (s *SSH) ReadXattrs(abs string, policy xattr.Specs) (string, error) {
-	res, err := s.rpc("xattrs", func(req *WireRequest) { req.Path = abs; req.XattrOpts = policy })
+	res, err := s.rpc(&WireRequest{Op: OpReadXattrs, Path: abs, Xattrs: policy})
 	if err != nil {
 		return "", err
 	}
@@ -511,20 +454,15 @@ func (s *SSH) ReadXattrs(abs string, policy xattr.Specs) (string, error) {
 }
 
 func (s *SSH) SetProps(abs string, src core.Props, o *PropOpts) (*scan.Info, error) {
-	res, err := s.rpc("setprops", func(req *WireRequest) {
-		req.Path = abs
-		req.Props = PropsToWire(&src)
-		req.POpts = PropOptsToWire(o)
-	})
+	res, err := s.rpc(&WireRequest{Op: OpSetProps, Path: abs, Props: src, PropOpts: PropOptsToWire(o)})
 	if err != nil {
 		return nil, err
 	}
-	return InfoFromWire(res.Info), nil
+	return res.Info, nil
 }
 
-// TempCleanup removes stale temp files under the remote root.
 func (s *SSH) TempCleanup() {
-	_, _ = s.rpc("tempCleanup", func(req *WireRequest) { req.Root = s.root; req.Scope = s.canon })
+	_, _ = s.rpc(&WireRequest{Op: OpTempCleanup})
 }
 
 // killLocked terminates the subprocess; caller holds s.mu.
@@ -548,7 +486,7 @@ func (s *SSH) Close() error {
 	}
 	s.closed = true
 	// Best-effort orderly shutdown.
-	_ = s.enc.Encode(&WireRequest{Op: "quit"})
+	_ = s.enc.Encode(&WireRequest{Op: OpQuit})
 	s.stdin.Close()
 	s.mu.Unlock()
 
@@ -560,6 +498,6 @@ func (s *SSH) Close() error {
 	case <-time.After(5 * time.Second):
 		_ = s.cmd.Process.Kill()
 		<-done //nolint:errcheck // reap cmd.Wait(); the kill error is reported below
-		return fmt.Errorf("ssh %s: server did not exit; killed", s.canon)
+		return fmt.Errorf("ssh %s: server did not exit; killed", s.root.Canon)
 	}
 }

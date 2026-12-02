@@ -3,9 +3,9 @@
 // mode over OpenSSH pipes (plan §6 SSH slice; C-XFER-2).
 //
 // The initiator keeps all smarts (scan-driving, reconcile, archive);
-// the remote side is a thin filesystem-access layer speaking
-// newline-delimited JSON. This is a NEW wire protocol — no legacy
-// Unison protocol compatibility (plan scope).
+// the remote side is a thin filesystem-access layer speaking the gob
+// protocol in wire.go. This is a NEW wire protocol — no legacy
+// Unison protocol compatibility.
 package replica
 
 import (
@@ -135,6 +135,8 @@ type PropOpts struct {
 // replica root, so the same orchestration drives a local directory or
 // a remote replica over SSH.
 type Target interface {
+	// Root describes the replica; its Kind is the one locality test.
+	Root() Root
 	// CentralBackupDirectory resolves the directory on the filesystem's host.
 	CentralBackupDirectory(BackupOptions) (string, error)
 	// WriteTestFile edits fixture contents in place, retaining inode/mode.
@@ -143,9 +145,8 @@ type Target interface {
 	// DumpArchive writes private diagnostic metadata in stateDir locally,
 	// or in the SSH server's own UNISON directory on a remote replica.
 	DumpArchive(stateDir, name string, data io.Reader) error
-	Backup(root, path, abs string, o BackupOptions) error
-	// Canon returns the canonical root string (display/archives).
-	Canon() string
+	// Backup keeps a copy of abs (root-relative path) before it is replaced.
+	Backup(path, abs string, o BackupOptions) error
 	// Abs joins a root-relative '/'-separated path to the absolute
 	// path form valid on that replica.
 	Abs(rel string) string
@@ -159,18 +160,15 @@ type Target interface {
 	// which os.IsNotExist reports true.
 	Lstat(abs string) (*scan.Info, error)
 	ReadXattrs(abs string, policy xattr.Specs) (string, error)
-	// Fingerprint returns the content digest of a file.
 	Fingerprint(abs string) (core.Fingerprint, error)
 	FingerprintPrefix(abs string, length int64) (core.Fingerprint, error)
-	// ReadFile opens a file's contents for streaming reads.
-	ReadFile(abs string) (io.ReadCloser, error)
 	ReadFileAt(abs string, offset int64) (io.ReadCloser, error)
 	// WriteTemp streams data into a fresh temp file in dstAbs's
 	// directory (".unison.<name>.<hash>.unison.tmp") and returns the
 	// temp path.
 	WriteTemp(dstAbs string, data io.Reader) (string, error)
 	// WritePartial retains interrupted data at PartialName for a later process.
-	WritePartial(dstAbs string, offset int64, data io.Reader) (string, error)
+	WritePartial(dstAbs string, offset int64, data io.Reader) error
 	// Rename atomically replaces dst with tmp.
 	Rename(tmp, dst string) error
 	// RemoveTmp removes a leftover temp file; missing is not an error.
@@ -178,7 +176,6 @@ type Target interface {
 	// Mkdir creates abs (recursively) with the given mode and returns
 	// its post-create Info.
 	Mkdir(abs string, mode os.FileMode) (*scan.Info, error)
-	// Symlink creates a symlink at abs pointing to target.
 	Symlink(abs, target string) error
 	// RemoveAll deletes abs recursively (unwritable entries get
 	// chmod'd first — os.ml delete).
@@ -223,12 +220,8 @@ func Open(ctx context.Context, r Root, o SSHOptions) (Target, error) {
 	return nil, fmt.Errorf("unknown root kind for %q", r.Raw)
 }
 
-// IsLocal reports whether t is a local-directory target (used to keep
-// the rsync fast path restricted to local↔local copies).
-func IsLocal(t Target) bool {
-	_, ok := t.(*Local)
-	return ok
-}
+// IsLocal reports whether t is a local-directory target.
+func IsLocal(t Target) bool { return t.Root().Kind == LocalKind }
 
 // TempInfix is the ".<hash>." fragment identifying temps owned by one
 // replica pairing — upstream embeds the replica's archive hash

@@ -292,7 +292,7 @@ func mergeItem(ctx context.Context, s *Settings, t1, t2 replica.Target, it core.
 			return err
 		}
 		if pred.Ignored(s.Backup, s.BackupNot, paths[i]) {
-			if err := targets[i].Backup(targets[i].Abs(""), paths[i], abs[i], s.BackupOptions); err != nil {
+			if err := targets[i].Backup(paths[i], abs[i], s.BackupOptions); err != nil {
 				return err
 			}
 		}

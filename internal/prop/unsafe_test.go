@@ -31,7 +31,7 @@ func unsafeTestInfo(t *testing.T, target *replica.Local, pseudo bool) *scan.Info
 
 type wrongPseudoReader struct{ *replica.Local }
 
-func (s *wrongPseudoReader) ReadFile(string) (io.ReadCloser, error) {
+func (s *wrongPseudoReader) ReadFileAt(string, int64) (io.ReadCloser, error) {
 	return io.NopCloser(strings.NewReader("wrong")), nil
 }
 

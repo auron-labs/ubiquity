@@ -2,7 +2,7 @@ package replica
 
 import (
 	"errors"
-	"fmt"
+	"io/fs"
 	"os"
 	"syscall"
 
@@ -12,307 +12,175 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
-// Wire protocol for `unison -server` over SSH: newline-delimited JSON
-// on stdin/stdout. The initiator sends WireRequest values; the server
-// replies with WireResponse values carrying the same id.
+// Wire protocol for `unison -server` over SSH: an encoding/gob stream on
+// stdin/stdout. The initiator sends WireRequest values; the server replies
+// with WireResponse values carrying the same ID. Ping comes first and fixes
+// the served root for the rest of the connection.
 //
-//	{"id":N,"op":"...",...}
-//	{"id":N,"ok":true,"result":{...}}  or  {"id":N,"ok":false,"err":"...","code":"ENOENT"}
-//
-// readFile streams replies; writeTemp, dumpArchive and writeTestFile stream requests:
-//
-//	readFile:  one request -> many response frames
-//	           {id,ok:true,result:{"data":"<b64>","more":true}} until
-//	           a frame with "more":false (may carry final data).
-//	writeTemp: many request frames -> one final response
-//	           {id,op:"writeTemp","dst":...,"data":"<b64>","more":true}*
-//	           then {"more":false} -> {id,ok,result:{"tmp":...}}.
-//	           {"abort":true} abandons the temp file mid-stream.
-//
-// Ops: ping, scan, lstat, fingerprint, readFile, writeTemp, dumpArchive,
-// writeTestFile, backupDirectory, rename,
-// removeTmp, mkdir, symlink, removeAll, setprops, tempCleanup, quit.
-//
-// File data frames are capped at wireChunk bytes (base64 encoded).
+// Op names match the Target methods. OpReadFile replies with data frames
+// until one has More unset. The write ops (OpWriteTemp, OpWritePartial,
+// OpWriteTestFile, OpDumpArchive) send a header request followed by
+// {ID, Data, More: true} frames and a final {ID} frame, or {ID, Abort: true}
+// when the source fails; one response follows. Data frames carry at most
+// WireChunk bytes.
+const (
+	OpPing              = "ping"
+	OpQuit              = "quit"
+	OpTree              = "tree"
+	OpTreeAt            = "treeAt"
+	OpLstat             = "lstat"
+	OpReadXattrs        = "readXattrs"
+	OpFingerprint       = "fingerprint"
+	OpFingerprintPrefix = "fingerprintPrefix"
+	OpReadFile          = "readFile"
+	OpWriteTemp         = "writeTemp"
+	OpWritePartial      = "writePartial"
+	OpWriteTestFile     = "writeTestFile"
+	OpDumpArchive       = "dumpArchive"
+	OpRename            = "rename"
+	OpRemoveTmp         = "removeTmp"
+	OpMkdir             = "mkdir"
+	OpSymlink           = "symlink"
+	OpRemoveAll         = "removeAll"
+	OpSetProps          = "setProps"
+	OpBackup            = "backup"
+	OpBackupDirectory   = "backupDirectory"
+	OpTempCleanup       = "tempCleanup"
+)
 
-const wireChunk = 256 * 1024
+const WireChunk = 256 * 1024
 
-const ProtocolVersion = "unison-rs/0.13.0"
+const ProtocolVersion = "unison-rs/0.14.0"
 
 // WireRequest is the union of all op parameters; only fields relevant
-// to Op are populated.
+// to Op are populated. Decode each frame into a fresh value: gob leaves
+// fields that the sender omitted (zero values) untouched.
 type WireRequest struct {
-	XattrOpts xattr.Specs    `json:"xattrOpts"`
-	Version   string         `json:"version,omitempty"`
-	Backup    *BackupOptions `json:"backup,omitempty"`
-	ID        int            `json:"id"`
-	Op        string         `json:"op"`
-	Root      string         `json:"root,omitempty"`     // scan/tempCleanup
-	Subpaths  []string       `json:"subpaths,omitempty"` // scan
-	Opts      *WireScanOpts  `json:"opts,omitempty"`     // scan
-	Path      string         `json:"path,omitempty"`     // lstat/fingerprint/readFile/removeTmp/removeAll/symlink
-	Src       string         `json:"src,omitempty"`      // rename
-	Dst       string         `json:"dst,omitempty"`      // writeTemp/rename path; dumpArchive diagnostic basename
-	Target    string         `json:"target,omitempty"`   // symlink target text
-	Mode      uint32         `json:"mode,omitempty"`     // mkdir
-	Props     *WireProps     `json:"props,omitempty"`    // setprops
-	POpts     *WirePropOpts  `json:"popts,omitempty"`    // setprops
-	Data      string         `json:"data,omitempty"`     // writeTemp chunk (base64)
-	More      bool           `json:"more,omitempty"`     // writeTemp: more frames follow
-	Abort     bool           `json:"abort,omitempty"`    // writeTemp: abort transfer
-	Scope     string         `json:"scope,omitempty"`    // writeTemp/tempCleanup: canonical root for temp infix
-	Offset    int64          `json:"offset,omitempty"`   // readFile offset / partial prefix length
-	Resume    bool           `json:"resume,omitempty"`   // writeTemp: retain a restartable partial
+	ID       int
+	Op       string
+	Version  string // ping
+	Root     string // ping: root path to serve
+	Scope    string // ping: the client's canonical root, which scopes temp names
+	Path     string // the absolute path the op acts on; rename source
+	Dst      string // rename destination
+	Name     string // backup: root-relative path; dumpArchive: file name
+	Target   string // symlink target text
+	Subpaths []string
+	Scan     WireScanOpts
+	Mode     uint32
+	Props    core.Props
+	PropOpts WirePropOpts
+	Xattrs   xattr.Specs
+	Backup   BackupOptions
+	Offset   int64 // readFile/writePartial offset; fingerprintPrefix length
+	Data     []byte
+	More     bool
+	Abort    bool
 }
 
-// WireResponse is a reply frame; Result is decoded per op.
+// WireResponse is a reply frame.
 type WireResponse struct {
-	ID     int        `json:"id"`
-	OK     bool       `json:"ok"`
-	Err    string     `json:"err,omitempty"`
-	Code   string     `json:"code,omitempty"` // ENOENT/EACCES when detectable
-	Result WireResult `json:"result"`
+	ID     int
+	OK     bool
+	Err    string
+	Code   string // ENOENT/EACCES/EXDEV when detectable
+	Result WireResult
 }
 
-// WireResult carries any op's result fields (sparse union — keeps
-// frames flat and forward-compatible).
+// WireResult carries any op's result fields.
 type WireResult struct {
-	Directory string `json:"directory,omitempty"`
-	Xattrs    string `json:"xattrs,omitempty"`
-	// ping
-	Version     string `json:"version,omitempty"`
-	ArchiveRoot string `json:"archiveRoot,omitempty"`
-	RootPath    string `json:"rootPath,omitempty"`
-	// scan
-	Infos map[string]*WireInfo `json:"infos,omitempty"`
-	Errs  map[string]string    `json:"errs,omitempty"`
-	// lstat / mkdir / setprops
-	Info   *WireInfo `json:"info,omitempty"`
-	Exists bool      `json:"exists,omitempty"` // lstat
-	// fingerprint
-	Fp string `json:"fp,omitempty"` // hex digest
-	// writeTemp
-	Tmp string `json:"tmp,omitempty"`
-	// readFile frames
-	Data string `json:"data,omitempty"` // base64 chunk
-	More bool   `json:"more,omitempty"` // another frame follows
+	Version     string
+	ArchiveRoot string
+	RootPath    string
+	Directory   string
+	Xattrs      string
+	Infos       map[string]*scan.Info
+	Errs        map[string]string
+	Info        *scan.Info
+	Fp          core.Fingerprint
+	Tmp         string
+	Data        []byte
+	More        bool
 }
 
-// WireScanOpts serializes scan.Options for remote scans. Ignore lists
-// are raw PATHSPEC strings recompiled server-side (matchers are not
-// serializable).
+// WireScanOpts carries scan.Options. Matchers are not serializable, so the
+// raw PATHSPEC strings travel and are recompiled server-side.
 type WireScanOpts struct {
-	Xattrs             xattr.Specs `json:"xattrs"`
-	AllowMissingRoot   bool        `json:"allowMissingRoot,omitempty"`
-	IgnoreInodeNumbers bool        `json:"ignoreInodeNumbers,omitempty"`
-	Perms              uint32      `json:"perms,omitempty"`
-	SyncOwner          bool        `json:"syncOwner,omitempty"`
-	SyncGroup          bool        `json:"syncGroup,omitempty"`
-	SyncTimes          bool        `json:"syncTimes,omitempty"`
-	NumericIDs         bool        `json:"numericIDs,omitempty"`
-	IgnoreCase         bool        `json:"ignoreCase,omitempty"`
-	Latin1             bool        `json:"latin1,omitempty"`
-	PathPrefix         string      `json:"pathPrefix,omitempty"`
-	Ignore             []string    `json:"ignore,omitempty"`
-	IgnoreNot          []string    `json:"ignorenot,omitempty"`
-	LinksOff           bool        `json:"linksOff,omitempty"`
-	Follow             []string    `json:"follow,omitempty"`
+	Xattrs             xattr.Specs
+	PS                 core.PropsSync
+	Case               core.CaseMode
+	AllowMissingRoot   bool
+	IgnoreInodeNumbers bool
+	LinksOff           bool
+	PathPrefix         string
+	Ignore             []string
+	IgnoreNot          []string
+	Follow             []string
 }
 
-// WirePropOpts serializes PropOpts for the setprops op.
+// WirePropOpts carries PropOpts; the xattr matchers are recompiled server-side.
 type WirePropOpts struct {
-	Xattrs     xattr.Specs `json:"xattrs"`
-	PermMask   uint32      `json:"permask,omitempty"`
-	Times      bool        `json:"times,omitempty"`
-	Owner      bool        `json:"owner,omitempty"`
-	Group      bool        `json:"group,omitempty"`
-	NumericIDs bool        `json:"numericIDs,omitempty"`
-	DontChmod  bool        `json:"dontchmod,omitempty"`
+	Xattrs    xattr.Specs
+	PS        core.PropsSync
+	DontChmod bool
 }
 
-// WireInfo is the JSON form of scan.Info.
-type WireInfo struct {
-	XattrPolicy  *xattr.Specs `json:"xattrPolicy,omitempty"`
-	PermMask     uint32       `json:"permMask,omitempty"`
-	ResolvedPath string       `json:"resolvedPath,omitempty"`
-	Typ          core.Type    `json:"typ"`
-	Desc         *WireProps   `json:"desc,omitempty"`
-	Link         string       `json:"link,omitempty"`
-	HasEntries   bool         `json:"hasEntries,omitempty"`
-}
-
-// WireProps is the JSON form of core.Props.
-type WireProps struct {
-	Xattrs  string `json:"xattrs,omitempty"`
-	Perm    uint32 `json:"perm"`
-	Uid     int    `json:"uid"`
-	Gid     int    `json:"gid"`
-	UidName string `json:"uidName,omitempty"`
-	GidName string `json:"gidName,omitempty"`
-	Mtime   int64  `json:"mtime"`
-	// TimeSynced carries Time.Synced; absent means NotSynced.
-	TimeSynced bool   `json:"timeSynced,omitempty"`
-	Size       int64  `json:"size"`
-	Inode      uint64 `json:"inode"`
-	Ctime      int64  `json:"ctime"`
-}
-
-// ScanOptsToWire serializes scan.Options for a remote scan.
-func ScanOptsToWire(o *scan.Options) *WireScanOpts {
+func ScanOptsToWire(o *scan.Options) WireScanOpts {
 	if o == nil {
-		return &WireScanOpts{}
+		return WireScanOpts{}
 	}
-	return &WireScanOpts{
+	return WireScanOpts{
 		Xattrs:             o.Xattrs.Specs,
+		PS:                 o.PS,
+		Case:               o.Case,
 		AllowMissingRoot:   o.AllowMissingRoot,
 		IgnoreInodeNumbers: o.IgnoreInodeNumbers,
-		Perms:              o.PS.PermMask,
-		SyncOwner:          o.PS.Owner,
-		SyncGroup:          o.PS.Group,
-		SyncTimes:          o.PS.Times,
-		NumericIDs:         o.PS.NumericIDs,
-		IgnoreCase:         o.Case != core.CaseSensitive,
-		Latin1:             o.Case == core.CaseInsensitive,
+		LinksOff:           o.LinksOff,
 		PathPrefix:         o.PathPrefix,
 		Ignore:             o.IgnoreSpecs,
 		IgnoreNot:          o.IgnoreNotSpecs,
-		LinksOff:           o.LinksOff,
 		Follow:             o.FollowSpecs,
 	}
 }
 
-// ScanOptsFromWire rebuilds scan.Options server-side, recompiling the
-// ignore matchers from their raw specs.
-func ScanOptsFromWire(w *WireScanOpts) (*scan.Options, error) {
-	o := &scan.Options{}
-	if w == nil {
-		return o, nil
+func ScanOptsFromWire(w WireScanOpts) (*scan.Options, error) {
+	o := &scan.Options{
+		PS:                 w.PS,
+		Case:               w.Case,
+		AllowMissingRoot:   w.AllowMissingRoot,
+		IgnoreInodeNumbers: w.IgnoreInodeNumbers,
+		LinksOff:           w.LinksOff,
+		PathPrefix:         w.PathPrefix,
+		IgnoreSpecs:        w.Ignore,
+		IgnoreNotSpecs:     w.IgnoreNot,
+		FollowSpecs:        w.Follow,
 	}
-	o.AllowMissingRoot = w.AllowMissingRoot
-	o.IgnoreInodeNumbers = w.IgnoreInodeNumbers
-	o.PS = core.PropsSync{PermMask: w.Perms, Owner: w.SyncOwner, Group: w.SyncGroup, Times: w.SyncTimes, NumericIDs: w.NumericIDs}
-	o.Case = core.NewCaseMode(w.IgnoreCase, !w.Latin1)
-	o.PathPrefix = w.PathPrefix
-	attrs, err := xattr.Compile(w.Xattrs)
-	if err != nil {
+	var err error
+	if o.Xattrs, err = xattr.Compile(w.Xattrs); err != nil {
 		return nil, err
 	}
-	o.Xattrs = attrs
-	m, err := pred.NewMatcher(w.Ignore, o.Case)
-	if err != nil {
+	if o.Ignore, err = pred.NewMatcher(w.Ignore, o.Case); err != nil {
 		return nil, err
 	}
-	o.Ignore = m
-	mn, err := pred.NewMatcher(w.IgnoreNot, o.Case)
-	if err != nil {
+	if o.IgnoreNot, err = pred.NewMatcher(w.IgnoreNot, o.Case); err != nil {
 		return nil, err
 	}
-	o.IgnoreNot = mn
-	o.LinksOff = w.LinksOff
-	fm, err := pred.NewMatcher(w.Follow, o.Case)
-	if err != nil {
+	if o.Follow, err = pred.NewMatcher(w.Follow, o.Case); err != nil {
 		return nil, err
 	}
-	o.Follow = fm
-	o.FollowSpecs = w.Follow
 	return o, nil
 }
 
-// PropOptsToWire serializes PropOpts.
-func PropOptsToWire(o *PropOpts) *WirePropOpts {
-	if o == nil {
-		return nil
-	}
-	return &WirePropOpts{
-		Xattrs:   o.Xattrs.Specs,
-		PermMask: o.PS.PermMask, Times: o.PS.Times,
-		Owner: o.PS.Owner, Group: o.PS.Group, DontChmod: o.DontChmod,
-		NumericIDs: o.PS.NumericIDs,
-	}
+func PropOptsToWire(o *PropOpts) WirePropOpts {
+	return WirePropOpts{Xattrs: o.Xattrs.Specs, PS: o.PS, DontChmod: o.DontChmod}
 }
 
-// PropOptsFromWire rebuilds PropOpts server-side.
-func PropOptsFromWire(w *WirePropOpts) (*PropOpts, error) {
-	if w == nil {
-		return &PropOpts{}, nil
-	}
+func PropOptsFromWire(w WirePropOpts) (*PropOpts, error) {
 	attrs, err := xattr.Compile(w.Xattrs)
 	if err != nil {
 		return nil, err
 	}
-	return &PropOpts{
-		Xattrs: attrs,
-		PS: core.PropsSync{
-			Xattrs:   w.Xattrs.Enabled,
-			PermMask: w.PermMask, Times: w.Times,
-			Owner: w.Owner, Group: w.Group,
-			NumericIDs: w.NumericIDs,
-		},
-		DontChmod: w.DontChmod,
-	}, nil
-}
-
-// InfoToWire serializes scan.Info.
-func InfoToWire(i *scan.Info) *WireInfo {
-	if i == nil {
-		return nil
-	}
-	return &WireInfo{Typ: i.Typ, Desc: PropsToWire(&i.Desc), Link: i.Link, ResolvedPath: i.ResolvedPath, PermMask: i.PermMask, XattrPolicy: i.XattrPolicy, HasEntries: i.HasEntries}
-}
-
-// InfoFromWire deserializes scan.Info.
-func InfoFromWire(w *WireInfo) *scan.Info {
-	if w == nil {
-		return nil
-	}
-	i := &scan.Info{Typ: w.Typ, Link: w.Link, ResolvedPath: w.ResolvedPath, PermMask: w.PermMask, XattrPolicy: w.XattrPolicy, HasEntries: w.HasEntries}
-	if w.Desc != nil {
-		i.Desc = *PropsFromWire(w.Desc)
-	}
-	return i
-}
-
-// InfosToWire serializes a path->Info map.
-func InfosToWire(m map[string]*scan.Info) map[string]*WireInfo {
-	if len(m) == 0 {
-		return nil
-	}
-	res := make(map[string]*WireInfo, len(m))
-	for k, v := range m {
-		res[k] = InfoToWire(v)
-	}
-	return res
-}
-
-// InfosFromWire deserializes a path->Info map.
-func InfosFromWire(m map[string]*WireInfo) map[string]*scan.Info {
-	res := make(map[string]*scan.Info, len(m))
-	for k, v := range m {
-		res[k] = InfoFromWire(v)
-	}
-	return res
-}
-
-// PropsToWire serializes core.Props.
-func PropsToWire(p *core.Props) *WireProps {
-	if p == nil {
-		return nil
-	}
-	return &WireProps{
-		Xattrs: p.Xattrs, Perm: p.Perm, Uid: p.Uid, Gid: p.Gid, UidName: p.UidName, GidName: p.GidName,
-		Mtime: p.Mtime, TimeSynced: p.TimeSynced, Size: p.Size, Inode: p.Inode, Ctime: p.Ctime,
-	}
-}
-
-// PropsFromWire deserializes core.Props.
-func PropsFromWire(w *WireProps) *core.Props {
-	if w == nil {
-		return &core.Props{}
-	}
-	return &core.Props{
-		Xattrs: w.Xattrs, Perm: w.Perm, Uid: w.Uid, Gid: w.Gid, UidName: w.UidName, GidName: w.GidName,
-		Mtime: w.Mtime, TimeSynced: w.TimeSynced, Size: w.Size, Inode: w.Inode, Ctime: w.Ctime,
-	}
+	return &PropOpts{Xattrs: attrs, PS: w.PS, DontChmod: w.DontChmod}, nil
 }
 
 // wireError converts a failed response into an error; ENOENT/EACCES
@@ -331,7 +199,7 @@ func wireError(r *WireResponse) error {
 	case "EXDEV":
 		return &os.PathError{Op: "remote", Path: msg, Err: syscall.EXDEV}
 	default:
-		return fmt.Errorf("%s", msg)
+		return errors.New(msg)
 	}
 }
 
@@ -340,9 +208,9 @@ func WireErrCode(err error) string {
 	switch {
 	case errors.Is(err, syscall.EXDEV):
 		return "EXDEV"
-	case os.IsNotExist(err):
+	case errors.Is(err, fs.ErrNotExist):
 		return "ENOENT"
-	case os.IsPermission(err):
+	case errors.Is(err, fs.ErrPermission):
 		return "EACCES"
 	default:
 		return ""

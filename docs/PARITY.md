@@ -1450,8 +1450,8 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 - New statistics output (SQLite-backed) has no reference equivalent.
 - Socket listener UI ("Unison server" accept loop) replaced by SSH-spawned
   server mode only.
-- Remote wire protocol is newline-delimited JSON (`internal/replica/wire.go`)
-  with chunked base64 file transfer (256 KiB frames); not the reference's
+- Remote wire protocol is an encoding/gob stream (`internal/replica/wire.go`)
+  with chunked binary file transfer (256 KiB frames); not the reference's
   marshalled protocol. Behaviour over SSH is parity-tested, bytes are not.
 - `ssh://host/path` addresses the absolute remote path (upstream:
   home-relative; `//path` = absolute — also accepted here).

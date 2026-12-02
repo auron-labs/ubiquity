@@ -49,7 +49,7 @@ func stashCurrent(s *Settings, target replica.Target, abs, path string) error {
 		if info.ResolvedPath != "" {
 			physical = info.ResolvedPath
 		}
-		if err := target.Backup(target.Abs(""), logical, physical, s.BackupOptions); err != nil {
+		if err := target.Backup(logical, physical, s.BackupOptions); err != nil {
 			return err
 		}
 	}

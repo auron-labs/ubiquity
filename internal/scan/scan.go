@@ -309,13 +309,16 @@ func Fingerprint(abs string) (core.Fingerprint, error) {
 		return core.ZeroFp, err
 	}
 	defer f.Close()
+	return FingerprintReader(f)
+}
+
+// FingerprintReader computes the SHA-256 digest of r's contents.
+func FingerprintReader(r io.Reader) (core.Fingerprint, error) {
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	if _, err := io.Copy(h, r); err != nil {
 		return core.ZeroFp, err
 	}
-	var fp core.Fingerprint
-	copy(fp[:], h.Sum(nil))
-	return fp, nil
+	return core.Fingerprint(h.Sum(nil)), nil
 }
 
 // StampFor computes the detection stamp for a scanned file
