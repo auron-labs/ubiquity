@@ -291,37 +291,22 @@ func TestTerminalNavigateAndRevert(t *testing.T) {
 	}
 }
 
-func TestTerminalProfileKeyAndLabel(t *testing.T) {
-	for _, engine := range engines(t) {
-		t.Run(engine.name, func(t *testing.T) {
-			a, b, state := terminalFixture(t, engine.bin)
-			fixture := &ProfileFixture{Reference: "root = @A\nroot = @B\nkey = 7\nlabel = Parity profile label\n", Port: "roots = new Listing {\n\"@A\"\n\"@B\"\n}\nkey = \"7\"\nlabel = \"Parity profile label\"\n"}
-			prepareProfiles(t, fixture, a, b, state)
-			must(t, os.Rename(filepath.Join(state, "default.prf"), filepath.Join(state, "chooser.prf")))
-			must(t, os.Rename(filepath.Join(state, "default.pkl"), filepath.Join(state, "chooser.pkl")))
-			s := newTerminal(t)
-			s.run(engine.bin, state, "-i", "-batch", "-ui", "text", "-dumbtty")
-			s.wait(`7\s*:\s*chooser\s+Parity profile label`)
-			s.command("write", "7\n")
-			s.wait("Profile chooser selected")
-		})
-	}
-}
-
-func TestTerminalProfileImmediateKey(t *testing.T) {
-	for _, engine := range engines(t) {
-		t.Run(engine.name, func(t *testing.T) {
-			a, b, state := terminalFixture(t, engine.bin)
-			prepareProfiles(t, &ProfileFixture{Reference: "root = @A\nroot = @B\nkey = 7\nlabel = Immediate profile\n", Port: "roots = new Listing {\n\"@A\"\n\"@B\"\n}\nkey = \"7\"\nlabel = \"Immediate profile\"\n"}, a, b, state)
-			for _, ext := range []string{"prf", "pkl"} {
-				must(t, os.Rename(filepath.Join(state, "default."+ext), filepath.Join(state, "chooser."+ext)))
-			}
-			s := newTerminal(t)
-			s.run(engine.bin, state, "-i", "-batch", "-ui", "text", "-dumbtty=false", "-color=false")
-			s.wait(`7\s*:\s*chooser\s+Immediate profile`)
-			s.command("write", "7")
-			s.wait("Profile chooser selected")
-		})
+func TestTerminalProfileChooser(t *testing.T) {
+	for _, tc := range []struct{ dumbtty, key string }{{"true", "7\n"}, {"false", "7"}} {
+		for _, engine := range engines(t) {
+			t.Run("dumbtty="+tc.dumbtty+"/"+engine.name, func(t *testing.T) {
+				a, b, state := terminalFixture(t, engine.bin)
+				prepareProfiles(t, &ProfileFixture{Reference: "root = @A\nroot = @B\nkey = 7\nlabel = Parity profile label\n", Port: "roots = new Listing {\n\"@A\"\n\"@B\"\n}\nkey = \"7\"\nlabel = \"Parity profile label\"\n"}, a, b, state)
+				for _, ext := range []string{"prf", "pkl"} {
+					must(t, os.Rename(filepath.Join(state, "default."+ext), filepath.Join(state, "chooser."+ext)))
+				}
+				s := newTerminal(t)
+				s.run(engine.bin, state, "-i", "-batch", "-ui", "text", "-dumbtty="+tc.dumbtty, "-color=false")
+				s.wait(`7\s*:\s*chooser\s+Parity profile label`)
+				s.command("write", tc.key)
+				s.wait("Profile chooser selected")
+			})
+		}
 	}
 }
 
