@@ -176,19 +176,32 @@ listing. In PRF profiles, rules are appended as `ignore =` lines. Remove an
 entry and restart to unignore it. `-addprefsto` selects another destination
 profile.
 
+## Error reporting
+
+Set `SENTRY_DSN` to send crashes of the `unison` executable (client or
+`-server` end) to Sentry. Without it nothing is reported.
+
 ## Layout
 
 - `cmd/unison` — compatibility entry point (`-server` mode for SSH remotes)
 - `cmd/prf-to-pkl` — profile migration command
 - `internal/cli` — command-line parser following upstream uarg.ml (single-dash Unison flags)
-- `internal/prefs` — profile model and PRF/Pkl loaders (`pkl` executable required for Pkl)
+- `internal/prefs` — profile model, preference registry, PRF/Pkl loaders (`pkl` executable required for Pkl)
+- `internal/core` — sync model (props, recon items, case modes, path order), host environment
 - `internal/scan` — traversal, metadata, fastcheck, update detection
 - `internal/pred` — PATHSPEC pattern matching (Name/Path/BelowPath/Regex)
-- `internal/recon` — reconciliation matrix + prefer/force overrides
-- `internal/prop` — propagation: rsync/copy → temp → verify → rename
-- `internal/state` — SQLite archive + stats (WAL, per-replica rows)
-- `internal/session` — orchestration, confirmbigdel, exit codes
+- `internal/recon` — reconciliation matrix, moves, prefer/force overrides
+- `internal/replica` — replica targets: local filesystem and the SSH wire protocol
 - `internal/server` — `-server` mode for SSH remote ends
+- `internal/prop` — propagation: rsync/copy → temp → verify → rename
+- `internal/xattr` — extended-attribute policy, read/apply/copy
+- `internal/state` — SQLite archive, metadata, ops audit, locks
+- `internal/session` — one sync run: settings, plan, propagate, text UI
+- `internal/terminal` — tty input, signals, colour
+- `internal/shell` — upstream word splitting, quoting, external commands
+- `internal/selftest` — `-selftest` scenarios and runner (shared with `test/parity`)
+- `internal/daemon`, `internal/watch` — repeat mode and filesystem watchers
+- `internal/trace` — log file and debug output
 - `test/parity` — shared scenario corpus run against both binaries
 
 ## Upstream attribution

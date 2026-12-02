@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/getsentry/sentry-go"
+
 	"github.com/aaronflorey/unison-rs/internal/cli"
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/daemon"
@@ -20,10 +22,26 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/server"
 	"github.com/aaronflorey/unison-rs/internal/session"
 	"github.com/aaronflorey/unison-rs/internal/trace"
+	"github.com/aaronflorey/unison-rs/internal/version"
 )
 
 func main() {
-	os.Exit(run())
+	// With SENTRY_DSN unset the client is disabled and nothing is sent.
+	if err := sentry.Init(sentry.ClientOptions{Release: "unison-rs@" + version.Full}); err != nil {
+		fmt.Fprintln(os.Stderr, "unison: sentry:", err)
+	}
+	code := func() int {
+		defer func() {
+			if r := recover(); r != nil {
+				sentry.CurrentHub().Recover(r)
+				sentry.Flush(2 * time.Second)
+				panic(r)
+			}
+		}()
+		return run()
+	}()
+	sentry.Flush(2 * time.Second)
+	os.Exit(code)
 }
 
 func run() int {
