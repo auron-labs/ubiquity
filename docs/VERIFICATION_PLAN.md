@@ -158,7 +158,7 @@ Do not change port code in this phase.
    - `go test -race ./internal/... ./cmd/...`
    - `python3 scripts/parity.py` (Docker), or with a native reference
      `UNISON_REF_BIN=.ref/unison-src/src/unison python3 scripts/parity.py --local`
-   - `python3 -m unittest discover -s scripts -p 'test_*.py'`.
+   - `uv run python -m unittest discover -s scripts -p 'test_*.py'`.
 5. Fix the measuring tools before trusting them:
    - `scripts/dry_run_compare.py` must refuse a reference whose `-version` is
      not 2.53.8, and must take the port binary's freshness seriously (build it

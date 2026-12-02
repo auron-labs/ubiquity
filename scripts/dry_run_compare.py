@@ -8,17 +8,19 @@ silent and auto from the profile copy so neither engine can run unattended. Upst
 also gets -ignorearchives, since its remote host keeps archives from your real syncs.
 """
 import argparse
-import codecs
 import os
 from pathlib import Path
 import re
-import select
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
+
+import pexpect
+from pexpect.popen_spawn import PopenSpawn
 
 from common import ANSI, DECISION, ROOT
 
@@ -74,56 +76,51 @@ def preview(binary, name, state, extra, timeout):
     """Run the text UI until it asks to propagate, then quit. Returns (raw output, plan output, exit code)."""
     env = {key: value for key, value in os.environ.items() if not key.startswith("UNISON")}
     env["UNISON"] = str(state)
-    process = subprocess.Popen([str(binary), name, "-ui", "text", "-dumbtty", *extra], cwd=state, env=env,
-                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    # Pipes, not a PTY: a terminal would change the engines' UI mode.
+    child = PopenSpawn([str(binary), name, "-ui", "text", "-dumbtty", *extra], cwd=state, env=env,
+                       encoding="utf-8", codec_errors="replace")
     output, plan_end, last_item, repeats = "", None, None, 0
     deadline = time.monotonic() + timeout
 
     def send(text):
         try:
-            process.stdin.write(text.encode())
-            process.stdin.flush()
+            child.send(text)
         except (BrokenPipeError, ValueError):
             pass
 
     try:
         while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0 or not select.select([process.stdout], [], [], remaining)[0]:
-                raise TimeoutError(f"{binary} did not finish within {timeout}s; last output:\n{output[-500:]}")
-            chunk = os.read(process.stdout.fileno(), 65536)
-            if not chunk:
+            patterns = [pexpect.EOF] if plan_end is not None else [pexpect.EOF, FINAL_PROMPT, CONTINUE_PROMPT, ITEM_PROMPT]
+            try:
+                index = child.expect(patterns, timeout=max(deadline - time.monotonic(), 0))
+            except pexpect.TIMEOUT:
+                output += child.before
+                raise TimeoutError(f"{binary} did not finish within {timeout}s; last output:\n{output[-500:]}") from None
+            output += child.before
+            if index == 0:
                 break
-            output += decoder.decode(chunk)
-            if plan_end is not None:
-                continue
-            line = output.rsplit("\n", 1)[-1]
-            if FINAL_PROMPT.search(line):
+            output += child.after
+            if index == 1:
                 plan_end = len(output)
                 send("q\n")
-                process.stdin.close()
-            elif CONTINUE_PROMPT.search(line):
-                send("\n")
-                output += "\n"
-            elif ITEM_PROMPT.search(line):
-                # "n" moves to the next item without changing its direction.
+                child.sendeof()
+                continue
+            send("\n" if index == 2 else "n\n")  # "n" moves to the next item without changing its direction
+            if index == 3:
+                line = output.rsplit("\n", 1)[-1]
                 repeats = repeats + 1 if line == last_item else 0
                 last_item = line
                 if repeats >= 3:
                     raise RuntimeError(f"{binary} keeps re-asking about the same item:\n{line}")
-                send("n\n")
-                output += "\n"
+            output += "\n"
         if plan_end is None and RAN_UNATTENDED.search(output):
             print(f"WARNING: {binary} synchronized without asking; changes may have been applied. See its raw output.",
                   file=sys.stderr)
-        return output, output[:plan_end], process.wait()
+        return output, output[:plan_end], child.wait()
     finally:
-        if process.poll() is None:
-            process.kill()
-            process.wait()
-        process.stdin.close()
-        process.stdout.close()
+        if child.proc.poll() is None:
+            child.kill(signal.SIGKILL)
+            child.wait()
 
 
 def plan_lines(text, sort):

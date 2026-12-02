@@ -57,7 +57,8 @@ Go 1.27.4 and Pkl 0.33.1 as pinned in `mise.toml`.
 - `go vet ./...` checks Go code for suspicious constructs.
 - `python3 scripts/parity.py` builds both engines and runs parity checks in
   Docker; requires Python 3, Git, Docker, and network access for the initial build.
-- `python3 -m unittest discover -s scripts -p 'test_*.py'` tests report generation.
+- `uv run python -m unittest discover -s scripts -p 'test_*.py'` tests the scripts;
+  `pyproject.toml`/`uv.lock` hold their Python dependencies.
 
 See `README.md` for local parity prerequisites and reference-binary setup.
 

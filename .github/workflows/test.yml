@@ -25,7 +25,8 @@ jobs:
           echo "3180b62da95c0cad1d904e9bb6c5f4a8f9032413c21e53194bb91ff1ee5f3211  /tmp/pkl" | sha256sum -c -
           sudo install -m 755 /tmp/pkl /usr/local/bin/pkl
       - run: go test -race ./internal/... ./cmd/...
-      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+      - run: uv run --locked python -m unittest discover -s scripts -p 'test_*.py'
 
   parity:
     runs-on: ubuntu-24.04

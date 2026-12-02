@@ -102,11 +102,11 @@ explicitly selected paths. Intentional differences remain in
 `docs/CONTRACTS.md`.
 
 For a Linux sandbox or an existing local toolchain, install Go from `go.mod`,
-Pkl, tui-test, rsync, ACL tools (`setfacl`), and upstream Unison, then use:
+Pkl, uv, tui-test, rsync, ACL tools (`setfacl`), and upstream Unison, then use:
 
 ```sh
 python3 scripts/parity.py --local --ref-bin /absolute/path/to/upstream/unison
-python3 -m unittest discover -s scripts -p 'test_*.py'  # report self-checks
+uv run python -m unittest discover -s scripts -p 'test_*.py'  # script self-checks
 ```
 
 The local runner records the actual reference version, so a distribution's
