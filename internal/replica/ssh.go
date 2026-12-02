@@ -120,7 +120,6 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 		enc: gob.NewEncoder(stdin), dec: gob.NewDecoder(stdout),
 		stdin: stdin, stderr: stderr,
 	}
-	// Verify the remote end speaks our protocol before proceeding.
 	res, err := s.rpc(&WireRequest{Op: OpPing, Version: ProtocolVersion, Root: r.Path, Scope: r.Canon})
 	if err != nil {
 		s.Close()

@@ -25,7 +25,6 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/xattr"
 )
 
-// RootKind is the transport class of a root.
 type RootKind int
 
 const (

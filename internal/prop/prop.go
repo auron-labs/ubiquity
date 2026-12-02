@@ -42,7 +42,6 @@ type Options struct {
 	CopyOnConflict bool
 }
 
-// Result of one propagated item.
 type Result struct {
 	Moved   bool // native rename completed; distinct from a compound fallback
 	Path    string
@@ -227,7 +226,7 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 			return nil, err
 		}
 	case o.Rsync:
-		// Local fast path: rsync (or copyprog) straight to the temp name.
+		// Local fast path: rsync straight to the temp name.
 		// -L: a `follow`-matched symlink reaches here as File type and
 		// must copy the target's contents (fileinfo.ml follow).
 		var err error
@@ -300,7 +299,6 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 	return final, nil
 }
 
-// MkDir creates dst directory (recursively as needed) and applies props.
 func MkDir(dst replica.Target, dstAbs string, srcInfo *scan.Info, o *Options) (*scan.Info, error) {
 	if _, err := dst.Mkdir(dstAbs, 0o777); err != nil {
 		return nil, err
@@ -321,8 +319,7 @@ func MkSymlink(dst replica.Target, dstAbs, target string, dstExpected *scan.Info
 	return &scan.Info{Typ: core.Symlink, Link: target}, nil
 }
 
-// Delete removes dstAbs (files/symlinks unlink; dirs recursively),
-// mirroring Os.delete incl. unwritable-directory chmod handling.
+// Delete re-verifies dstAbs against the approved state before removing it.
 func Delete(dst replica.Target, dstAbs string, dstExpected *scan.Info) error {
 	if err := checkNoUpdates(dst, dstAbs, dstExpected, nil); err != nil {
 		return err
