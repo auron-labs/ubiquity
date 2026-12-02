@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from dry_run_compare import install_profile, main, plan_lines
+from dry_run_compare import install_profile, main, plan_lines, preview
 
 # Prints one item prompt and the final prompt like the text UI, and needs its profile in $UNISON.
 FAKE_ENGINE = """#!/bin/sh
@@ -82,6 +82,26 @@ class PlanTest(unittest.TestCase):
                     main()
             self.assertIn("unattended", stderr.getvalue())
             self.assertEqual(os.listdir(base), ["test.prf"])
+
+
+class PreviewTest(unittest.TestCase):
+    def engine(self, base, script):
+        engine = Path(base) / "engine"
+        engine.write_text("#!/bin/sh\n" + script)
+        engine.chmod(0o700)
+        return engine
+
+    def test_stops_an_engine_that_never_prompts(self):
+        with tempfile.TemporaryDirectory() as base:
+            engine = self.engine(base, "echo started; exec sleep 30\n")
+            with self.assertRaisesRegex(TimeoutError, "started"):
+                preview(engine, "p", Path(base), [], 1)
+
+    def test_stops_an_engine_that_repeats_the_same_item(self):
+        with tempfile.TemporaryDirectory() as base:
+            engine = self.engine(base, "while :; do printf 'file  ---->  f1  [f] '; read answer; done\n")
+            with self.assertRaisesRegex(RuntimeError, "re-asking"):
+                preview(engine, "p", Path(base), [], 10)
 
 
 if __name__ == "__main__":
