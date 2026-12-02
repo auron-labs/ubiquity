@@ -31,7 +31,7 @@ func TestNativeHelpAndManual(t *testing.T) {
 		}
 	}
 	var manual bytes.Buffer
-	Documentation(&manual, "all")
+	documentation(&manual, "all")
 	for _, text := range []string{"Pkl", "SQLite", "SHA-256", "roots: Listing", "ignore: Listing", "UNISONBACKUPDIR", "ssh://user@host//absolute/path"} {
 		if !strings.Contains(manual.String(), text) {
 			t.Errorf("manual missing %q", text)

@@ -5,37 +5,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 
-	"github.com/aaronflorey/unison-rs/internal/prefs/tristate"
 	"github.com/aaronflorey/unison-rs/internal/shell"
 )
 
-// Aliases maps accepted alternate spellings to canonical pref names
-// (Prefs.alias in the reference).
-var Aliases = map[string]string{
-	"pretendwin":         "ignoreinodenumbers",
-	"numericIds":         "numericids",
-	"confirmbigdeletes":  "confirmbigdel",
-	"mirror":             "backup",
-	"mirrornot":          "backupnot",
-	"backupcurrent":      "backupcurr",
-	"backupcurrentnot":   "backupcurrnot",
-	"backuplocation":     "backuploc",
-	"mirrorversions":     "maxbackups",
-	"backupversions":     "maxbackups",
-	"killServer":         "killserver",
-	"showArchiveName":    "showarchive",
-	"host":               "listen",
-	"testServer":         "testserver",
-	"moves-experimental": "movesexperimental",
-	"watchBackend":       "watchbackend",
-	"watchScanInterval":  "watchscaninterval",
-	"clientHostName":     "clienthostname",
-	"movesExperimental":  "movesexperimental",
-}
+// utf8BOM is skipped at the start of profile files, as Windows tools often write it.
+const utf8BOM = "\xef\xbb\xbf"
 
 type filePreference struct {
 	name, value string
@@ -50,46 +27,26 @@ func ReadPRF(stateDir, path string) (CliOverrides, error) {
 		return nil, err
 	}
 	values := CliOverrides{}
-	triType := reflect.TypeFor[tristate.TriState]()
 	for _, line := range lines {
 		name := line.name
 		if alias, ok := Aliases[name]; ok {
 			name = alias
 		}
-		fieldName := name
-		if name == "root" {
-			fieldName = "roots"
-		}
-		field, ok := profileField(fieldName)
-		tag := field.Tag.Get("pkl")
-		cliName := strings.ToLower(tag)
-		if tag == "fastercheckUNSAFE" {
-			cliName = tag
-		}
-		if !ok || fieldName != cliName || name == "roots" || tag == "interactiveIgnore" {
+		pref, ok := Lookup(name)
+		if !ok {
 			return nil, fmt.Errorf("%s, line %d: %q is not a profile preference", line.path, line.line, line.name)
 		}
-		value := line.value
-		switch {
-		case field.Type.Kind() == reflect.Bool || name == "dumbtty":
-			if value != "true" && value != "false" {
+		switch pref.Kind {
+		case KindBool:
+			if _, err := ParseBool(line.value); err != nil {
 				return nil, fmt.Errorf("%s, line %d: %s expects a boolean value", line.path, line.line, name)
 			}
-		case field.Type.Kind() == reflect.Int:
-			if _, err := ParseInteger(value); err != nil {
+		case KindInt:
+			if _, err := ParseInteger(line.value); err != nil {
 				return nil, fmt.Errorf("%s, line %d: %s expects an integer value: %w", line.path, line.line, name, err)
 			}
-		case field.Type == triType:
-			switch value {
-			case "yes", "true":
-				value = "true"
-			case "default", "auto":
-				value = "default"
-			default:
-				value = "false"
-			}
 		}
-		values[name] = append(values[name], value)
+		values[name] = append(values[name], line.value)
 	}
 	return values, nil
 }
@@ -134,7 +91,7 @@ func readPreferenceFile(stateDir, path string, optional bool, active map[string]
 	}
 	active[identity] = true
 	defer delete(active, identity)
-	lines := strings.Split(strings.TrimPrefix(string(data), "\xef\xbb\xbf"), "\n")
+	lines := strings.Split(strings.TrimPrefix(string(data), utf8BOM), "\n")
 	var reversed []filePreference
 	// prefs.ml parses the reversed lines before applying their assignments.
 	for i, line := range slices.Backward(lines) {
@@ -165,8 +122,6 @@ func readPreferenceFile(stateDir, path string, optional bool, active map[string]
 		}
 		reversed = append(reversed, filePreference{strings.Trim(key, " \t\r\n"), strings.Trim(value, " \t\r\n"), path, i + 1})
 	}
-	for i, j := 0, len(reversed)-1; i < j; i, j = i+1, j-1 {
-		reversed[i], reversed[j] = reversed[j], reversed[i]
-	}
+	slices.Reverse(reversed)
 	return reversed, nil
 }

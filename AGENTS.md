@@ -27,7 +27,7 @@ runs comparisons and writes evidence under `parity-results/`.
 ## Build, Test, and Development Commands
 
 The module declares Go 1.26.0 in `go.mod`; local development with mise uses
-Go 1.27.4 and Pkl 0.33.0 as pinned in `mise.toml`.
+Go 1.27.4 and Pkl 0.33.1 as pinned in `mise.toml`.
 
 - `mise run build` builds `bin/unison-go` with the mise toolchain.
 - `go build ./cmd/unison` builds `./unison`.

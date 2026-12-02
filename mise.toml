@@ -12,5 +12,10 @@ zizmor = "1.32.0"
 [tasks.build]
 run = "go build -o bin/unison-go cmd/unison/main.go"
 
+[tasks.gen]
+description = "Regenerate internal/prefs Go bindings from pkl/Unison.pkl"
+# Keep the generator version equal to github.com/apple/pkl-go in go.mod.
+run = "pkl run 'package://pkg.pkl-lang.org/pkl-go/pkl.golang@0.14.0#/gen.pkl' pkl/Unison.pkl"
+
 [env]
 BETTERLEAKS_CONFIG = "{{ config_root }}/.betterleaks.toml"

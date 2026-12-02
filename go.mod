@@ -5,7 +5,6 @@ go 1.26.0
 require (
 	github.com/apple/pkl-go v0.14.0
 	github.com/fsnotify/fsnotify v1.9.0
-	github.com/spf13/pflag v1.0.10
 	golang.org/x/sys v0.48.0
 	modernc.org/sqlite v1.60.1
 )
