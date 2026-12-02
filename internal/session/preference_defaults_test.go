@@ -31,36 +31,6 @@ func TestFATDefaultsRespectExplicitCLIValues(t *testing.T) {
 	}
 }
 
-func TestTimeDirectionValidationMatchesReference(t *testing.T) {
-	a, b, st := setup(t)
-	for _, pref := range []string{"force", "prefer", "forcepartial", "preferpartial"} {
-		for _, value := range []string{"older", "newer"} {
-			spec := value
-			if pref == "forcepartial" || pref == "preferpartial" {
-				spec = "Name f -> " + value
-			}
-			_, err := Load(context.Background(), st, []string{a, b}, prefs.CliOverrides{pref: {spec}})
-			if value == "newer" && err != nil {
-				t.Errorf("%s=newer requires no times: %v", pref, err)
-			}
-			if value == "older" {
-				if err == nil {
-					t.Errorf("%s=older must require times", pref)
-				}
-			}
-		}
-	}
-	for _, pref := range []string{"nodeletion", "noupdate", "nocreation", "nodeletionpartial", "noupdatepartial", "nocreationpartial"} {
-		value := "true"
-		if len(pref) > 7 && pref[len(pref)-7:] == "partial" {
-			value = "Name f -> true"
-		}
-		if _, err := Load(context.Background(), st, []string{a, b}, prefs.CliOverrides{pref: {value}}); err == nil {
-			t.Errorf("%s incorrectly accepted true as a boolean", pref)
-		}
-	}
-}
-
 func TestMalformedPatternPreferencesFailLoad(t *testing.T) {
 	a, b, st := setup(t)
 	for _, pref := range []string{

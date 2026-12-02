@@ -15,7 +15,7 @@ import (
 	"github.com/aaronflorey/unison-rs/internal/replica"
 )
 
-func runDump(t *testing.T, a, b, dir string) (int, string, [2]string) {
+func runDump(t *testing.T, a, b, dir string) (int, string) {
 	t.Helper()
 	s, err := Load(context.Background(), dir, []string{a, b}, prefs.CliOverrides{"batch": {"true"}})
 	if err != nil {
@@ -24,7 +24,42 @@ func runDump(t *testing.T, a, b, dir string) (int, string, [2]string) {
 	s.DumpArchives = true
 	var out bytes.Buffer
 	code := Run(context.Background(), s, &out, &out)
-	return code, out.String(), [2]string{replica.ArchiveRootName(s.Prof.ClientHostName, a), replica.ArchiveRootName(s.Prof.ClientHostName, b)}
+	return code, out.String()
+}
+
+type archiveDump struct {
+	Root    string `json:"root"`
+	Entries []struct {
+		Path      string `json:"path"`
+		PathBytes []byte `json:"pathBytes"`
+		Props     struct {
+			Size int64 `json:"Size"`
+		} `json:"props"`
+		Fingerprint string `json:"fingerprint"`
+		LinkBytes   []byte `json:"linkBytes"`
+	} `json:"entries"`
+}
+
+// readDumps decodes every archive dump in dir, keyed by file path.
+func readDumps(t *testing.T, dir string) map[string]archiveDump {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dir, "ar*.unison.dump"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dumps := map[string]archiveDump{}
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var dump archiveDump
+		if err := json.Unmarshal(data, &dump); err != nil {
+			t.Fatal(err)
+		}
+		dumps[path] = dump
+	}
+	return dumps
 }
 
 func TestArchiveDumpsPrecedeScanning(t *testing.T) {
@@ -34,30 +69,23 @@ func TestArchiveDumpsPrecedeScanning(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	writeFile(t, filepath.Join(a, "f"), "replacement")
-	code, out, names := runDump(t, a, b, dir)
+	code, out := runDump(t, a, b, dir)
 	if code != 0 {
 		t.Fatal(code, out)
 	}
 	old := sha256.Sum256([]byte("original"))
-	for _, name := range names {
-		_, hash := archiveNameRecord(name, names)
-		path := filepath.Join(dir, "ar"+hash+".unison.dump")
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var dump struct {
-			Root string             `json:"root"`
-			Rows []archiveDumpEntry `json:"entries"`
-		}
-		if err := json.Unmarshal(data, &dump); err != nil {
-			t.Fatal(err)
-		}
-		if dump.Root != name {
-			t.Fatalf("wrong replica exported: %q", dump.Root)
-		}
+	dumps := readDumps(t, dir)
+	roots := map[string]bool{}
+	for _, dump := range dumps {
+		roots[dump.Root] = true
+	}
+	host := core.CanonicalHostName()
+	if len(dumps) != 2 || !roots[replica.ArchiveRootName(host, a)] || !roots[replica.ArchiveRootName(host, b)] {
+		t.Fatalf("exported replicas: %v", roots)
+	}
+	for path, dump := range dumps {
 		found := false
-		for _, row := range dump.Rows {
+		for _, row := range dump.Entries {
 			if row.Path == "f" {
 				found = true
 				if row.Props.Size != 8 || row.Fingerprint != hex.EncodeToString(old[:]) {
@@ -84,13 +112,19 @@ func TestArchiveDumpFailurePreventsPropagation(t *testing.T) {
 	if code, out := runSync(t, a, b, dir, nil); code != 0 {
 		t.Fatal(code, out)
 	}
-	names := [2]string{replica.ArchiveRootName(core.CanonicalHostName(), a), replica.ArchiveRootName(core.CanonicalHostName(), b)}
-	_, hash := archiveNameRecord(names[0], names)
-	if err := os.Mkdir(filepath.Join(dir, "ar"+hash+".unison.dump"), 0o700); err != nil {
-		t.Fatal(err)
+	if code, out := runDump(t, a, b, dir); code != 0 {
+		t.Fatal(code, out)
+	}
+	for path := range readDumps(t, dir) {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	writeFile(t, filepath.Join(a, "f"), "replacement")
-	if code, out, _ := runDump(t, a, b, dir); code != 3 {
+	if code, out := runDump(t, a, b, dir); code != 3 {
 		t.Fatalf("failed export did not stop synchronization: %d %s", code, out)
 	}
 	if got := readFile(t, filepath.Join(b, "f")); got != "original" {
@@ -108,25 +142,16 @@ func TestArchiveDumpPreservesNonUTF8Metadata(t *testing.T) {
 	if code, out := runSync(t, a, b, dir, nil); code != 0 {
 		t.Fatal(code, out)
 	}
-	code, out, names := runDump(t, a, b, dir)
+	code, out := runDump(t, a, b, dir)
 	if code != 0 {
 		t.Fatal(code, out)
 	}
-	_, hash := archiveNameRecord(names[0], names)
-	data, err := os.ReadFile(filepath.Join(dir, "ar"+hash+".unison.dump"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var dump struct {
-		Entries []archiveDumpEntry `json:"entries"`
-	}
-	if err := json.Unmarshal(data, &dump); err != nil {
-		t.Fatal(err)
-	}
 	path, link := false, false
-	for _, entry := range dump.Entries {
-		path = path || string(entry.PathBytes) == bad
-		link = link || string(entry.LinkBytes) == bad
+	for _, dump := range readDumps(t, dir) {
+		for _, entry := range dump.Entries {
+			path = path || string(entry.PathBytes) == bad
+			link = link || string(entry.LinkBytes) == bad
+		}
 	}
 	if !path || !link {
 		t.Fatalf("raw metadata lost: path=%t link=%t", path, link)

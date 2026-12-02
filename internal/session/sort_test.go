@@ -1,21 +1,21 @@
 package session
 
 import (
+	"context"
 	"slices"
 	"testing"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/pred"
+	"github.com/aaronflorey/unison-rs/internal/prefs"
 	"github.com/aaronflorey/unison-rs/internal/scan"
 	"github.com/aaronflorey/unison-rs/internal/state"
 )
 
 func TestSortActionSizesAndPriorities(t *testing.T) {
-	first, err := pred.NewMatcher([]string{"Path a-clean"}, core.CaseSensitive)
-	if err != nil {
-		t.Fatal(err)
-	}
-	last, err := pred.NewMatcher([]string{"Path y-conflict"}, core.CaseSensitive)
+	a, b, st := setup(t)
+	s, err := Load(context.Background(), st, []string{a, b}, prefs.CliOverrides{
+		"sortbysize": {"true"}, "sortnewfirst": {"true"}, "sortfirst": {"Path a-clean"}, "sortlast": {"Path y-conflict"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestSortActionSizesAndPriorities(t *testing.T) {
 		{Path: "y-conflict", Direction: core.Conflict},
 		{Path: "z-problem", Problem: "permission denied"},
 	}
-	order := &sortOrder{current: sortPreferences{bySize: true, newFirst: true, first: first, last: last}}
+	order := newSortOrder(s, nil, nil, nil, nil)
 	order.sort(items, false)
 	var paths []string
 	for _, it := range items {
