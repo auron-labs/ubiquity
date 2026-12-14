@@ -66,7 +66,7 @@ func TestMergeCommands(t *testing.T) {
 			}
 			code, out = runSync(t, a, b, st, map[string]string{"fastcheck": "false"})
 			if tc.left == tc.right {
-				if code != core.ExitPerfect || !strings.Contains(out, "0 items will be synced") {
+				if code != core.ExitPerfect || !strings.Contains(out, "Nothing to do") {
 					t.Errorf("merged archive did not survive restart: %d %s", code, out)
 				}
 			} else if code != core.ExitSkippy {

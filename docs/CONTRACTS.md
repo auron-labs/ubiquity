@@ -66,6 +66,15 @@ rule in C-CLI-6).
 **C-CLI-5** (P1) Exit codes: 0 ok, 1 some items skipped (incl.
 unresolved conflicts), 2 non-fatal failure, 3 fatal. Combined via
 `exitCode (anySkipped, anyFailure)` (`uicommon.ml:1213-1222`).
+Progress lines go to stderr unless `terse` or `silent`: `<version>: Contacting
+server...` (also hidden by `contactquietly`), `Looking for changes`, `Reconciling
+changes`, `Propagating updates` and `Saving synchronizer state`. The planned
+transfer summary (`N items will be synced, M skipped` with the bytes each way)
+and the synchronization summary follow the action log's console rules; a run with
+nothing to propagate reports `Nothing to do: ...` (no items) or `No updates to
+propagate` (only skipped items) instead of the last two progress lines. During
+propagation a transient `NN%  done/total  (bytes of bytes)  ETA` meter is drawn
+on stdout and erased around each action-log line.
 Silent mode suppresses normal progress and successful decision rows, while
 unresolved conflicts and path errors remain visible (`uitext.ml:418-425,
 568-581`).
@@ -146,8 +155,19 @@ canceled. Non-terminal input falls back to line commands.
 
 Reconciliation rows show replica 1's status to the left of the direction
 arrow and replica 2's to the right, followed by the path. An unchanged side
-is blank. A new file is labeled `new file` on the side where it was created.
-Rows for path errors use an error message instead of the status columns.
+is blank. A new file is labeled `new file` on the side where it was created,
+but only `file`, `link` or `dir` when no archive existed. Each status is padded
+to eight columns and the row ends with two spaces. Rows for path errors show
+`error` in place of the arrow. Batch runs follow each row with the per-replica
+details (root label, state, modification time, size, permissions) unless `terse`
+or `silent`; a path error is followed by its message. Interactive listings begin
+with a header naming the two roots.
+Echo each key typed at a prompt, since a terminal in key mode does not.
+A key no command accepts reports `Unrecognized command 'K': try again  [type '?' or F1 for help]`;
+Enter with no default reports `No default command [type '?' or F1 for help]`.
+`?` lists the commands of the reconciliation, proceed, first-sync, merge and
+dangerous-deletion prompts. EOF reports
+`Error: Failure reading from the standard input (End of file)` and exits 3.
 
 Explicit `color=true` enables ANSI colors even with `NO_COLOR`, `TERM=dumb`,
 non-terminal output or dumb-TTY input. Automatic color requires both output

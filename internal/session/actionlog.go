@@ -37,15 +37,33 @@ func (r *syncRun) plannedLog(items []core.ReconItem) string {
 		updates++
 		// bytes[0] counts transfers from replica 1, bytes[1] from replica 2.
 		src, _ := it.Sides()
-		if it.Move != nil {
-			bytes[src-1] += it.MoveLength()
-			continue
-		}
-		if it.Direction == core.MergeDir || it.Action() != core.ActCopy {
-			continue
-		}
-		bytes[src-1] += it.Content(src).Size
+		bytes[src-1] += transferBytes(it)
 	}
+	labels := r.rootLabels()
+	return fmt.Sprintf("\n%d items will be synced, %d skipped\n%s to be synced from %s to %s\n%s to be synced from %s to %s\n", updates, skipped,
+		logBytes(bytes[0]), labels[0], labels[1], logBytes(bytes[1]), labels[1], labels[0])
+}
+
+// transferBytes is Common.riLength: the content a propagated item copies, zero
+// for skipped items, merges, deletions and property changes.
+func transferBytes(it core.ReconItem) int64 {
+	if it.Skipped() {
+		return 0
+	}
+	src, _ := it.Sides()
+	if it.Move != nil {
+		return it.MoveLength()
+	}
+	if it.Direction == core.MergeDir || it.Action() != core.ActCopy {
+		return 0
+	}
+	return it.Content(src).Size
+}
+
+// rootLabels names the replicas in listings and the planned-transfer summary:
+// the least distinguishing path suffixes of two local roots (Fspath.differentSuffix),
+// otherwise the remote host or "local".
+func (r *syncRun) rootLabels() [2]string {
 	labels := [2]string{r.targets[0].Abs(""), r.targets[1].Abs("")}
 	if !replica.IsLocal(r.targets[0]) || !replica.IsLocal(r.targets[1]) {
 		for i, target := range r.targets {
@@ -55,7 +73,6 @@ func (r *syncRun) plannedLog(items []core.ReconItem) string {
 			}
 		}
 	} else if labels[0] != "/" && labels[1] != "/" {
-		// Least distinguishing path suffixes (Fspath.differentSuffix).
 		n := 1
 		for n <= len(labels[0]) && n <= len(labels[1]) && labels[0][len(labels[0])-n] == labels[1][len(labels[1])-n] {
 			n++
@@ -68,8 +85,7 @@ func (r *syncRun) plannedLog(items []core.ReconItem) string {
 			}
 		}
 	}
-	return fmt.Sprintf("\n%d items will be synced, %d skipped\n%s to be synced from %s to %s\n%s to be synced from %s to %s\n", updates, skipped,
-		logBytes(bytes[0]), labels[0], labels[1], logBytes(bytes[1]), labels[1], labels[0])
+	return labels
 }
 
 // rootLabel names a replica's root in the action log; a remote root is

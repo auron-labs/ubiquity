@@ -59,7 +59,7 @@ func (f *Fixtures) Remove() {
 
 // Run clears the approved test roots and runs the shared upstream cases.
 func Run(ctx context.Context, s *session.Settings, overrides prefs.CliOverrides, out, errw io.Writer) int {
-	t1, t2, err := s.Connect(ctx, out)
+	t1, t2, err := s.Connect(ctx, errw)
 	if err != nil {
 		fmt.Fprintln(errw, err)
 		return core.ExitFatal
