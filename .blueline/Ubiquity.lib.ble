@@ -1,0 +1,910 @@
+{
+  "version": "1",
+  "themes": {
+    "mode": ["Light"]
+  },
+  "variables": {
+    "color.action.go": {"type":"color","value":"$color.success"},
+    "color.border": {"type":"color","value":"#E6E6E9"},
+    "color.border-strong": {"type":"color","value":"#B9B9C0"},
+    "color.border-subtle": {"type":"color","value":"#EFEFF1"},
+    "color.chrome.danger": {"type":"color","value":"#F87171"},
+    "color.chrome.raised": {"type":"color","value":"#222227"},
+    "color.chrome.selected": {"type":"color","value":"#2C2C32"},
+    "color.chrome.success": {"type":"color","value":"#4ADE80"},
+    "color.chrome.surface": {"type":"color","value":"#141417"},
+    "color.chrome.text": {"type":"color","value":"#F4F4F5"},
+    "color.chrome.text-muted": {"type":"color","value":"#A1A1AA"},
+    "color.danger": {"type":"color","value":"#C62828"},
+    "color.danger-strong": {"type":"color","value":"#B91C1C"},
+    "color.danger-surface": {"type":"color","value":"#FDEEEE"},
+    "color.pull": {"type":"color","value":"#7C3AED"},
+    "color.pull-surface": {"type":"color","value":"#F3EEFE"},
+    "color.push": {"type":"color","value":"#2563EB"},
+    "color.push-surface": {"type":"color","value":"#EBF1FE"},
+    "color.success": {"type":"color","value":"#15803D"},
+    "color.success-surface": {"type":"color","value":"#EAF6EE"},
+    "color.surface.inverse": {"type":"color","value":"$color.text"},
+    "color.surface.muted": {"type":"color","value":"#F1F1F3"},
+    "color.surface.page": {"type":"color","value":"#FFFFFF"},
+    "color.surface.selected": {"type":"color","value":"#E9E9ED"},
+    "color.surface.sidebar": {"type":"color","value":"#F6F6F7"},
+    "color.surface.subtle": {"type":"color","value":"#FAFAFB"},
+    "color.text": {"type":"color","value":"#18181B"},
+    "color.text-disabled": {"type":"color","value":"#B9B9C0"},
+    "color.text-muted": {"type":"color","value":"#66666E"},
+    "color.text-on-fill": {"type":"color","value":"#FFFFFF"},
+    "color.text-secondary": {"type":"color","value":"#52525B"},
+    "color.warning": {"type":"color","value":"#C2410C"},
+    "color.warning-surface": {"type":"color","value":"#FFF1E6"},
+    "font.mono": {"type":"string","value":"Cascadia Mono"},
+    "font.sans": {"type":"string","value":"Segoe UI Variable Text"},
+    "radius.full": {"type":"number","value":999},
+    "radius.md": {"type":"number","value":8},
+    "radius.sm": {"type":"number","value":6},
+    "radius.xs": {"type":"number","value":4},
+    "space.10": {"type":"number","value":10},
+    "space.12": {"type":"number","value":12},
+    "space.14": {"type":"number","value":14},
+    "space.16": {"type":"number","value":16},
+    "space.2": {"type":"number","value":2},
+    "space.20": {"type":"number","value":20},
+    "space.24": {"type":"number","value":24},
+    "space.28": {"type":"number","value":28},
+    "space.32": {"type":"number","value":32},
+    "space.4": {"type":"number","value":4},
+    "space.40": {"type":"number","value":40},
+    "space.6": {"type":"number","value":6},
+    "space.8": {"type":"number","value":8},
+    "type.body-medium.color": {"type":"color","value":"$color.text-secondary"},
+    "type.body-medium.family": {"type":"string","value":"$font.sans"},
+    "type.body-medium.size": {"type":"number","value":13},
+    "type.body-medium.style": {"type":"string","value":"normal"},
+    "type.body-medium.tracking": {"type":"number","value":0},
+    "type.body-medium.weight": {"type":"number","value":500},
+    "type.body-strong.color": {"type":"color","value":"$color.text"},
+    "type.body-strong.family": {"type":"string","value":"$font.sans"},
+    "type.body-strong.size": {"type":"number","value":13},
+    "type.body-strong.style": {"type":"string","value":"normal"},
+    "type.body-strong.tracking": {"type":"number","value":0},
+    "type.body-strong.weight": {"type":"number","value":600},
+    "type.body.color": {"type":"color","value":"$color.text"},
+    "type.body.family": {"type":"string","value":"$font.sans"},
+    "type.body.size": {"type":"number","value":13},
+    "type.body.style": {"type":"string","value":"normal"},
+    "type.body.tracking": {"type":"number","value":0},
+    "type.body.weight": {"type":"number","value":400},
+    "type.caption-strong.color": {"type":"color","value":"$color.text-muted"},
+    "type.caption-strong.family": {"type":"string","value":"$font.sans"},
+    "type.caption-strong.size": {"type":"number","value":11},
+    "type.caption-strong.style": {"type":"string","value":"normal"},
+    "type.caption-strong.tracking": {"type":"number","value":0},
+    "type.caption-strong.weight": {"type":"number","value":600},
+    "type.heading.color": {"type":"color","value":"$color.text"},
+    "type.heading.family": {"type":"string","value":"$font.sans"},
+    "type.heading.size": {"type":"number","value":15},
+    "type.heading.style": {"type":"string","value":"normal"},
+    "type.heading.tracking": {"type":"number","value":0},
+    "type.heading.weight": {"type":"number","value":600},
+    "type.mono-small.color": {"type":"color","value":"$color.text-muted"},
+    "type.mono-small.family": {"type":"string","value":"$font.mono"},
+    "type.mono-small.size": {"type":"number","value":11},
+    "type.mono-small.style": {"type":"string","value":"normal"},
+    "type.mono-small.tracking": {"type":"number","value":0},
+    "type.mono-small.weight": {"type":"number","value":400},
+    "type.mono.color": {"type":"color","value":"$color.text"},
+    "type.mono.family": {"type":"string","value":"$font.mono"},
+    "type.mono.size": {"type":"number","value":12},
+    "type.mono.style": {"type":"string","value":"normal"},
+    "type.mono.tracking": {"type":"number","value":0},
+    "type.mono.weight": {"type":"number","value":400},
+    "type.small-medium.color": {"type":"color","value":"$color.text-muted"},
+    "type.small-medium.family": {"type":"string","value":"$font.sans"},
+    "type.small-medium.size": {"type":"number","value":12},
+    "type.small-medium.style": {"type":"string","value":"normal"},
+    "type.small-medium.tracking": {"type":"number","value":0},
+    "type.small-medium.weight": {"type":"number","value":500},
+    "type.small-strong.color": {"type":"color","value":"$color.text-muted"},
+    "type.small-strong.family": {"type":"string","value":"$font.sans"},
+    "type.small-strong.size": {"type":"number","value":12},
+    "type.small-strong.style": {"type":"string","value":"normal"},
+    "type.small-strong.tracking": {"type":"number","value":0},
+    "type.small-strong.weight": {"type":"number","value":600},
+    "type.small.color": {"type":"color","value":"$color.text-muted"},
+    "type.small.family": {"type":"string","value":"$font.sans"},
+    "type.small.size": {"type":"number","value":12},
+    "type.small.style": {"type":"string","value":"normal"},
+    "type.small.tracking": {"type":"number","value":0},
+    "type.small.weight": {"type":"number","value":400},
+    "type.subheading.color": {"type":"color","value":"$color.text"},
+    "type.subheading.family": {"type":"string","value":"$font.sans"},
+    "type.subheading.size": {"type":"number","value":14},
+    "type.subheading.style": {"type":"string","value":"normal"},
+    "type.subheading.tracking": {"type":"number","value":0},
+    "type.subheading.weight": {"type":"number","value":600},
+    "type.title-lg.color": {"type":"color","value":"$color.text"},
+    "type.title-lg.family": {"type":"string","value":"$font.sans"},
+    "type.title-lg.size": {"type":"number","value":20},
+    "type.title-lg.style": {"type":"string","value":"normal"},
+    "type.title-lg.tracking": {"type":"number","value":0},
+    "type.title-lg.weight": {"type":"number","value":600},
+    "type.title-md.color": {"type":"color","value":"$color.text"},
+    "type.title-md.family": {"type":"string","value":"$font.sans"},
+    "type.title-md.size": {"type":"number","value":18},
+    "type.title-md.style": {"type":"string","value":"normal"},
+    "type.title-md.tracking": {"type":"number","value":0},
+    "type.title-md.weight": {"type":"number","value":600},
+    "type.title-sm.color": {"type":"color","value":"$color.text"},
+    "type.title-sm.family": {"type":"string","value":"$font.sans"},
+    "type.title-sm.size": {"type":"number","value":16},
+    "type.title-sm.style": {"type":"string","value":"normal"},
+    "type.title-sm.tracking": {"type":"number","value":0},
+    "type.title-sm.weight": {"type":"number","value":600},
+    "type.title-xl.color": {"type":"color","value":"$color.text"},
+    "type.title-xl.family": {"type":"string","value":"$font.sans"},
+    "type.title-xl.size": {"type":"number","value":22},
+    "type.title-xl.style": {"type":"string","value":"normal"},
+    "type.title-xl.tracking": {"type":"number","value":0},
+    "type.title-xl.weight": {"type":"number","value":600}
+  },
+  "children": [],
+  "blueline": {
+    "schemaVersion": 1,
+    "designSystem": {
+      "title": "Ubiquity",
+      "overview": "Ubiquity is a calm, native-feeling Windows desktop app for two-way file sync (a Unison port). The app sidebar is dark chrome (color.chrome.* tokens: surface, raised, selected, text, text-muted); the content area stays light with neutral zinc greys. Colour is reserved for meaning: blue = push (This PC → NAS), violet = pull (NAS → This PC), orange = conflict, green = new/success and the Sync action, red = deleted/failed. In file lists each row shows its direction as a lane in the Direction column: a line with an arrowhead toward the destination (blue → push, violet ← pull), a warning glyph for conflicts, a pause glyph for skipped, a red ✕ for deletes. The selected profile in the sidebar shows its pending changes as a thin push/pull/conflict proportion bar. Type is Segoe UI Variable Text with Cascadia Mono for paths, permissions and diffs. Dense 13px body, 32px controls, 6px control radius, 8px card radius. Pair each status colour with its -surface token for chips and banners.",
+      "tokens": {
+        "color.action.go": {
+          "group": "Direction",
+          "description": "Fill of the Go (run sync) button."
+        },
+        "color.border": {
+          "group": "Borders",
+          "description": "Default border for panes, cards, inputs and buttons."
+        },
+        "color.border-strong": {
+          "group": "Borders",
+          "description": "Unchecked radio and checkbox outlines."
+        },
+        "color.border-subtle": {
+          "group": "Borders",
+          "description": "Hairline dividers between rows."
+        },
+        "color.chrome.danger": {
+          "group": "Chrome",
+          "description": "Failure text and dots on the dark chrome."
+        },
+        "color.chrome.raised": {
+          "group": "Chrome",
+          "description": "Tiles and buttons on the dark chrome."
+        },
+        "color.chrome.selected": {
+          "group": "Chrome",
+          "description": "Selected item on the dark chrome."
+        },
+        "color.chrome.success": {
+          "group": "Chrome",
+          "description": "Healthy status dots on the dark chrome."
+        },
+        "color.chrome.surface": {
+          "group": "Chrome",
+          "description": "Dark app chrome (sidebar) background."
+        },
+        "color.chrome.text": {
+          "group": "Chrome",
+          "description": "Primary text and icons on the dark chrome."
+        },
+        "color.chrome.text-muted": {
+          "group": "Chrome",
+          "description": "Secondary text and icons on the dark chrome."
+        },
+        "color.danger": {
+          "group": "Status",
+          "description": "Deleted files, failed runs, unsaved-change dot."
+        },
+        "color.danger-strong": {
+          "group": "Status",
+          "description": "Removed-line markers in diffs."
+        },
+        "color.danger-surface": {
+          "group": "Status",
+          "description": "Background behind removed diff lines."
+        },
+        "color.pull": {
+          "group": "Direction",
+          "description": "Pull direction (NAS → This PC) arrows."
+        },
+        "color.pull-surface": {
+          "group": "Direction",
+          "description": "Pull direction chip background."
+        },
+        "color.push": {
+          "group": "Direction",
+          "description": "Push direction (This PC → NAS) arrows."
+        },
+        "color.push-surface": {
+          "group": "Direction",
+          "description": "Push direction chip background."
+        },
+        "color.success": {
+          "group": "Status",
+          "description": "New files, connected, diff additions, the Go action."
+        },
+        "color.success-surface": {
+          "group": "Status",
+          "description": "Background behind added diff lines and success notes."
+        },
+        "color.surface.inverse": {
+          "group": "Surfaces",
+          "description": "Primary button, checked controls, progress fill."
+        },
+        "color.surface.muted": {
+          "group": "Surfaces",
+          "description": "Icon tiles, segmented controls, progress tracks."
+        },
+        "color.surface.page": {
+          "group": "Surfaces",
+          "description": "Window content, cards, inputs, secondary buttons."
+        },
+        "color.surface.selected": {
+          "group": "Surfaces",
+          "description": "Selected row, profile or nav item."
+        },
+        "color.surface.sidebar": {
+          "group": "Surfaces",
+          "description": "Sidebar and settings navigation background."
+        },
+        "color.surface.subtle": {
+          "group": "Surfaces",
+          "description": "Table headers and card header rows."
+        },
+        "color.text": {
+          "group": "Text",
+          "description": "Primary text: names, titles, values."
+        },
+        "color.text-disabled": {
+          "group": "Text",
+          "description": "Placeholders, empty values (—) and disabled labels."
+        },
+        "color.text-muted": {
+          "group": "Text",
+          "description": "Muted text and icons: status lines, column headers, help text."
+        },
+        "color.text-on-fill": {
+          "group": "Text",
+          "description": "Text and icons on inverse or accent fills (primary and Go buttons)."
+        },
+        "color.text-secondary": {
+          "group": "Text",
+          "description": "Secondary text and icons: button labels, nav items, field labels."
+        },
+        "color.warning": {
+          "group": "Status",
+          "description": "Conflicts: files changed on both sides."
+        },
+        "color.warning-surface": {
+          "group": "Status",
+          "description": "Conflict banner and conflict chip background."
+        },
+        "font.mono": {
+          "group": "Type"
+        },
+        "font.sans": {
+          "group": "Type"
+        },
+        "radius.full": {
+          "group": "Radius",
+          "description": "Pills, chips, circles, toggles, progress bars."
+        },
+        "radius.md": {
+          "group": "Radius",
+          "description": "Cards, panels, icon tiles."
+        },
+        "radius.sm": {
+          "group": "Radius",
+          "description": "Buttons, inputs, list rows."
+        },
+        "radius.xs": {
+          "group": "Radius",
+          "description": "Checkboxes, small badges."
+        },
+        "space.10": {
+          "group": "Spacing"
+        },
+        "space.12": {
+          "group": "Spacing"
+        },
+        "space.14": {
+          "group": "Spacing"
+        },
+        "space.16": {
+          "group": "Spacing"
+        },
+        "space.2": {
+          "group": "Spacing"
+        },
+        "space.20": {
+          "group": "Spacing"
+        },
+        "space.24": {
+          "group": "Spacing"
+        },
+        "space.28": {
+          "group": "Spacing"
+        },
+        "space.32": {
+          "group": "Spacing"
+        },
+        "space.4": {
+          "group": "Spacing"
+        },
+        "space.40": {
+          "group": "Spacing"
+        },
+        "space.6": {
+          "group": "Spacing"
+        },
+        "space.8": {
+          "group": "Spacing"
+        },
+        "type.body-medium.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.body-medium.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.body-medium.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.body-medium.style": {
+          "group": "Typography"
+        },
+        "type.body-medium.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.body-medium.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.body-strong.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.body-strong.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.body-strong.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.body-strong.style": {
+          "group": "Typography"
+        },
+        "type.body-strong.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.body-strong.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.body.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.body.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.body.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.body.style": {
+          "group": "Typography"
+        },
+        "type.body.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.body.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.caption-strong.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.caption-strong.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.caption-strong.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.caption-strong.style": {
+          "group": "Typography"
+        },
+        "type.caption-strong.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.caption-strong.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.heading.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.heading.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.heading.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.heading.style": {
+          "group": "Typography"
+        },
+        "type.heading.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.heading.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.mono-small.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.mono-small.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.mono-small.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.mono-small.style": {
+          "group": "Typography"
+        },
+        "type.mono-small.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.mono-small.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.mono.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.mono.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.mono.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.mono.style": {
+          "group": "Typography"
+        },
+        "type.mono.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.mono.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.small-medium.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.small-medium.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.small-medium.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.small-medium.style": {
+          "group": "Typography"
+        },
+        "type.small-medium.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.small-medium.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.small-strong.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.small-strong.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.small-strong.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.small-strong.style": {
+          "group": "Typography"
+        },
+        "type.small-strong.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.small-strong.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.small.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.small.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.small.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.small.style": {
+          "group": "Typography"
+        },
+        "type.small.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.small.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.subheading.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.subheading.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.subheading.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.subheading.style": {
+          "group": "Typography"
+        },
+        "type.subheading.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.subheading.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.title-lg.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.title-lg.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.title-lg.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.title-lg.style": {
+          "group": "Typography"
+        },
+        "type.title-lg.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.title-lg.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.title-md.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.title-md.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.title-md.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.title-md.style": {
+          "group": "Typography"
+        },
+        "type.title-md.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.title-md.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.title-sm.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.title-sm.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.title-sm.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.title-sm.style": {
+          "group": "Typography"
+        },
+        "type.title-sm.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.title-sm.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        },
+        "type.title-xl.color": {
+          "group": "Typography",
+          "dtcgType": "color"
+        },
+        "type.title-xl.family": {
+          "group": "Typography",
+          "dtcgType": "fontFamily"
+        },
+        "type.title-xl.size": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.title-xl.style": {
+          "group": "Typography"
+        },
+        "type.title-xl.tracking": {
+          "group": "Typography",
+          "dtcgType": "dimension",
+          "unit": "px"
+        },
+        "type.title-xl.weight": {
+          "group": "Typography",
+          "dtcgType": "fontWeight"
+        }
+      },
+      "textStyles": {
+        "body": {
+          "group": "Body",
+          "description": "Default UI text: file names, option text, input values.",
+          "properties": {
+            "fill": "$type.body.color",
+            "fontFamily": "$type.body.family",
+            "fontSize": "$type.body.size",
+            "fontStyle": "$type.body.style",
+            "fontWeight": "$type.body.weight",
+            "letterSpacing": "$type.body.tracking"
+          }
+        },
+        "body-medium": {
+          "group": "Body",
+          "description": "Button and nav labels.",
+          "properties": {
+            "fill": "$type.body-medium.color",
+            "fontFamily": "$type.body-medium.family",
+            "fontSize": "$type.body-medium.size",
+            "fontStyle": "$type.body-medium.style",
+            "fontWeight": "$type.body-medium.weight",
+            "letterSpacing": "$type.body-medium.tracking"
+          }
+        },
+        "body-strong": {
+          "group": "Body",
+          "description": "Profile names, selected nav, primary button labels.",
+          "properties": {
+            "fill": "$type.body-strong.color",
+            "fontFamily": "$type.body-strong.family",
+            "fontSize": "$type.body-strong.size",
+            "fontStyle": "$type.body-strong.style",
+            "fontWeight": "$type.body-strong.weight",
+            "letterSpacing": "$type.body-strong.tracking"
+          }
+        },
+        "caption-strong": {
+          "group": "Body",
+          "description": "Tiny labels and qualifiers (newer, Saved as).",
+          "properties": {
+            "fill": "$type.caption-strong.color",
+            "fontFamily": "$type.caption-strong.family",
+            "fontSize": "$type.caption-strong.size",
+            "fontStyle": "$type.caption-strong.style",
+            "fontWeight": "$type.caption-strong.weight",
+            "letterSpacing": "$type.caption-strong.tracking"
+          }
+        },
+        "heading": {
+          "group": "Titles",
+          "description": "Section heading, app name.",
+          "properties": {
+            "fill": "$type.heading.color",
+            "fontFamily": "$type.heading.family",
+            "fontSize": "$type.heading.size",
+            "fontStyle": "$type.heading.style",
+            "fontWeight": "$type.heading.weight",
+            "letterSpacing": "$type.heading.tracking"
+          }
+        },
+        "mono": {
+          "group": "Code",
+          "description": "Paths, permissions, fingerprints, diff lines.",
+          "properties": {
+            "fill": "$type.mono.color",
+            "fontFamily": "$type.mono.family",
+            "fontSize": "$type.mono.size",
+            "fontStyle": "$type.mono.style",
+            "fontWeight": "$type.mono.weight",
+            "letterSpacing": "$type.mono.tracking"
+          }
+        },
+        "mono-small": {
+          "group": "Code",
+          "description": "Diff hunk headers and line numbers.",
+          "properties": {
+            "fill": "$type.mono-small.color",
+            "fontFamily": "$type.mono-small.family",
+            "fontSize": "$type.mono-small.size",
+            "fontStyle": "$type.mono-small.style",
+            "fontWeight": "$type.mono-small.weight",
+            "letterSpacing": "$type.mono-small.tracking"
+          }
+        },
+        "small": {
+          "group": "Body",
+          "description": "Status lines, help text, table cells.",
+          "properties": {
+            "fill": "$type.small.color",
+            "fontFamily": "$type.small.family",
+            "fontSize": "$type.small.size",
+            "fontStyle": "$type.small.style",
+            "fontWeight": "$type.small.weight",
+            "letterSpacing": "$type.small.tracking"
+          }
+        },
+        "small-medium": {
+          "group": "Body",
+          "description": "Counts and emphasised small text.",
+          "properties": {
+            "fill": "$type.small-medium.color",
+            "fontFamily": "$type.small-medium.family",
+            "fontSize": "$type.small-medium.size",
+            "fontStyle": "$type.small-medium.style",
+            "fontWeight": "$type.small-medium.weight",
+            "letterSpacing": "$type.small-medium.tracking"
+          }
+        },
+        "small-strong": {
+          "group": "Body",
+          "description": "Column headers, field labels, status words (New, Deleted).",
+          "properties": {
+            "fill": "$type.small-strong.color",
+            "fontFamily": "$type.small-strong.family",
+            "fontSize": "$type.small-strong.size",
+            "fontStyle": "$type.small-strong.style",
+            "fontWeight": "$type.small-strong.weight",
+            "letterSpacing": "$type.small-strong.tracking"
+          }
+        },
+        "subheading": {
+          "group": "Titles",
+          "description": "Card and group heading.",
+          "properties": {
+            "fill": "$type.subheading.color",
+            "fontFamily": "$type.subheading.family",
+            "fontSize": "$type.subheading.size",
+            "fontStyle": "$type.subheading.style",
+            "fontWeight": "$type.subheading.weight",
+            "letterSpacing": "$type.subheading.tracking"
+          }
+        },
+        "title-lg": {
+          "group": "Titles",
+          "description": "Window header: the profile name.",
+          "properties": {
+            "fill": "$type.title-lg.color",
+            "fontFamily": "$type.title-lg.family",
+            "fontSize": "$type.title-lg.size",
+            "fontStyle": "$type.title-lg.style",
+            "fontWeight": "$type.title-lg.weight",
+            "letterSpacing": "$type.title-lg.tracking"
+          }
+        },
+        "title-md": {
+          "group": "Titles",
+          "description": "Empty and progress state headline.",
+          "properties": {
+            "fill": "$type.title-md.color",
+            "fontFamily": "$type.title-md.family",
+            "fontSize": "$type.title-md.size",
+            "fontStyle": "$type.title-md.style",
+            "fontWeight": "$type.title-md.weight",
+            "letterSpacing": "$type.title-md.tracking"
+          }
+        },
+        "title-sm": {
+          "group": "Titles",
+          "description": "Detail pane title (file name).",
+          "properties": {
+            "fill": "$type.title-sm.color",
+            "fontFamily": "$type.title-sm.family",
+            "fontSize": "$type.title-sm.size",
+            "fontStyle": "$type.title-sm.style",
+            "fontWeight": "$type.title-sm.weight",
+            "letterSpacing": "$type.title-sm.tracking"
+          }
+        },
+        "title-xl": {
+          "group": "Titles",
+          "description": "Settings page title.",
+          "properties": {
+            "fill": "$type.title-xl.color",
+            "fontFamily": "$type.title-xl.family",
+            "fontSize": "$type.title-xl.size",
+            "fontStyle": "$type.title-xl.style",
+            "fontWeight": "$type.title-xl.weight",
+            "letterSpacing": "$type.title-xl.tracking"
+          }
+        }
+      }
+    }
+  }
+}
