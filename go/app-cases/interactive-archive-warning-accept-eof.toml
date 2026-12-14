@@ -1,0 +1,5 @@
+bin.name = "unison-case"
+args = ["a", "b", "-batch", "-ui", "text", "-dumbtty", "-batch=false"]
+status.code = 3
+fs.sandbox = true
+fs.base = "interactive-archive-warning-accept-eof.in"

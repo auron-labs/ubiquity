@@ -1,0 +1,31 @@
+#!/bin/sh
+# Run one Unison CLI case with disposable state. Invoke both the oracle and
+# the port through the same relative argv0 so option-parser diagnostics are
+# comparable byte-for-byte. go-anything observes the replicas and process
+# outputs; archive persistence is covered by test/parity, whose multi-step
+# scenarios can restart with the same state.
+if [ "$#" -lt 1 ]; then
+  echo "usage: unison-case BINARY [unison-args...]" >&2
+  exit 64
+fi
+bin=$1
+shift
+twice=0
+if [ "$#" -gt 0 ] && [ "$1" = "--ga-twice" ]; then
+  twice=1
+  shift
+fi
+state=$PWD/.ga-state
+home=$PWD/.ga-home
+bindir=$PWD/.ga-bin
+mkdir -p "$state" "$home" "$bindir" || exit 65
+binabs=$(realpath "$bin") || exit 65
+ln -s "$binabs" "$bindir/unison" || exit 65
+UNISON=$state HOME=$home UNISONLOCALHOSTNAME=ga-client ./.ga-bin/unison "$@"
+code=$?
+if [ "$twice" = 1 ] && [ "$code" = 0 ]; then
+  UNISON=$state HOME=$home UNISONLOCALHOSTNAME=ga-client ./.ga-bin/unison "$@"
+  code=$?
+fi
+rm -rf "$state" "$home" "$bindir"
+exit "$code"

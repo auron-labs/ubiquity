@@ -1,0 +1,9 @@
+Unison 2.53.8 (ocaml 4.13.1): Contacting server...
+Looking for changes
+Reconciling changes
+
+2 items will be synced, 0 skipped
+6 B to be synced from a to b
+0 B to be synced from b to a
+Error: Failure reading from the standard input (End of file)
+

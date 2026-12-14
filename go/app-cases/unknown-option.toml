@@ -1,0 +1,4 @@
+bin.name = "unison-case"
+args = ["-not-an-option"]
+status.code = 2
+fs.sandbox = true

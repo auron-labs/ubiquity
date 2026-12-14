@@ -1,0 +1,18 @@
+Unison 2.53.8 (ocaml 4.13.1): Contacting server...
+Looking for changes
+Reconciling changes
+
+1 items will be synced, 0 skipped
+7 B to be synced from a to b
+0 B to be synced from b to a
+Propagating updates
+Unison 2.53.8 (ocaml 4.13.1) started propagating changes at [..] [..]
+[BGN] Copying  from [CWD]/a to [CWD]/b
+[END] Copying 
+Unison 2.53.8 (ocaml 4.13.1) finished propagating changes at [..] [..], [..]
+Saving synchronizer state
+Synchronization complete at [..]  (1 item transferred, 0 skipped, 0 failed)
+Unison 2.53.8 (ocaml 4.13.1): Contacting server...
+Looking for changes
+Reconciling changes
+Nothing to do: replicas have not changed since last sync.
