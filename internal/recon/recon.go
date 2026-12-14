@@ -300,6 +300,8 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 	for i := range out.Items {
 		out.Items[i].Path1 = out.Path(1, out.Items[i].Path)
 		out.Items[i].Path2 = out.Path(2, out.Items[i].Path)
+		aggregateContentSize(&out.Items[i].Rc1, out.Items[i].Path1, opt.Snapshot1, opt.Case)
+		aggregateContentSize(&out.Items[i].Rc2, out.Items[i].Path2, opt.Snapshot2, opt.Case)
 	}
 	if opt.Moves {
 		out.Items = detectMoves(out.Items, opt)
@@ -307,6 +309,21 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 	// Direction overrides: force/prefer then partials, then cancels.
 	out.Err = applyOverrides(out.Items, opt)
 	return out
+}
+
+// aggregateContentSize is Common.updateSize: a present directory's size is the
+// total size of the file contents below it. Scan snapshots are complete even
+// when reconciliation covers the children with this one item.
+func aggregateContentSize(rc *core.ReplicaContent, path string, snapshot map[string]*scan.Info, mode core.CaseMode) {
+	if rc.Typ != core.Dir || rc.Status == core.Deleted {
+		return
+	}
+	rc.Size = 0
+	for p, info := range snapshot {
+		if info != nil && info.Typ == core.File && (path == "" || core.UnderFold(p, path, mode)) {
+			rc.Size += info.Desc.Size
+		}
+	}
 }
 
 // applyOverrides implements recon.ml overrideReconcilerChoices +
@@ -488,10 +505,10 @@ func shouldCancel(ri *core.ReconItem, opt *Options) string {
 	case "update":
 		if rootSpecMatch(opt.NoUpdate, dstRoot) ||
 			(opt.NoUpdatePartial != nil && partialMatch(opt.NoUpdatePartial, ri.Path, dstRoot, opt)) {
-			return fmt.Sprintf("update of %s not allowed", ri.Path)
+			return "would update a file with noupdate or noupdatepartial set"
 		}
 		if sizeLimited {
-			return fmt.Sprintf("file size (%d bytes) exceeds maxsizethreshold", length)
+			return "would transfer a file of size greater than maxsizethreshold"
 		}
 	case "deletion":
 		// recon.ml:341 — noupdate is tested for deletions first.
@@ -501,15 +518,15 @@ func shouldCancel(ri *core.ReconItem, opt *Options) string {
 		}
 		if rootSpecMatch(opt.NoDeletion, dstRoot) ||
 			(opt.NoDeletionPartial != nil && partialMatch(opt.NoDeletionPartial, ri.Path, dstRoot, opt)) {
-			return fmt.Sprintf("deletion of %s not allowed", ri.Path)
+			return "would delete a file with nodeletion or nodeletionpartial set"
 		}
 	case "creation":
 		if rootSpecMatch(opt.NoCreation, dstRoot) ||
 			(opt.NoCreationPartial != nil && partialMatch(opt.NoCreationPartial, ri.Path, dstRoot, opt)) {
-			return fmt.Sprintf("creation of %s not allowed", ri.Path)
+			return "would create a file with nocreation or nocreationpartial set"
 		}
 		if sizeLimited {
-			return fmt.Sprintf("file size (%d bytes) exceeds maxsizethreshold", length)
+			return "would transfer a file of size greater than maxsizethreshold"
 		}
 	}
 	return ""
