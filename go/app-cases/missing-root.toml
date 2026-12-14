@@ -1,0 +1,5 @@
+bin.name = "unison-case"
+args = ["a", "missing-root", "-batch", "-ui", "text", "-dumbtty"]
+status.code = 0
+fs.sandbox = true
+fs.base = "missing-root.in"

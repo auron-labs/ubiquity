@@ -101,6 +101,28 @@ or parity on other filesystems/platforms. Timestamps are compared only for
 explicitly selected paths. Intentional differences remain in
 `docs/CONTRACTS.md`.
 
+### Whole-app oracle replay
+
+`test/go-anything/inputs.jsonl` defines a whole-program corpus recorded from
+the pinned upstream executable with
+[go-anything](https://github.com/boracomet/go-anything). It covers parser
+acceptance for every option upstream `-help` prints, argument and profile
+errors, local batch synchronizations, and interactive prompt, help and EOF
+handling. Build the port and replay it:
+
+```sh
+go build -o bin/unison-go ./cmd/unison
+go-anything app replay . -- scripts/go-anything/unison-case bin/unison-go
+```
+
+Run the replay with `pkl` on `PATH` (for example, inside `mise exec --`).
+`scripts/go-anything/record` re-records the corpus from `.ref/unison-ref`.
+Outputs are compared byte for byte apart from timestamps, durations and the
+version string. Where the port intentionally differs (its native `-help`
+listing and Pkl-first profile lookup), those cases wildcard the differing
+output and still check exit status and diagnostics. The corpus complements the
+differential parity suite above; it does not replace it.
+
 For a Linux sandbox or an existing local toolchain, install Go from `go.mod`,
 Pkl, uv, tui-test, rsync, ACL tools (`setfacl`), and upstream Unison, then use:
 

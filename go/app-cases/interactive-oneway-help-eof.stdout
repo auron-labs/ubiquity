@@ -1,0 +1,47 @@
+
+a              b                  
+         <---- file       .keep  [f] ?Commands:
+  <ret> or f or <spc>   follow unison's recommendation (if any)
+  n or j or <down> or <tab>  go to the next item
+  p or b or k or <up> or <shift+tab>  go back to previous item
+  <del> or <bsp> or <del>  revert then go back to previous item
+  0 or <home>           go to the start of the list
+  9 or <end>            go to the end of the list
+  5 or <pg down>        go forward to the middle of the following items
+  6 or <pg up>          go backward to the middle of the preceding items
+  R                     reverse the list of paths
+  d                     show differences (curr or match)
+  x                     show details (curr or match)
+  L                     list all (or matching) following changes tersely
+  l                     list all (or matching) following changes with details
+  A or *                match all the following
+  1                     match all the following that propagate left to right
+  2                     match all the following that propagate right to left
+  C                     match all the following conflicts
+  P or =                match all the following with only props changes
+  M                     match all the following merges
+  X or !                invert the matching condition
+  &                     and the last two matching conditions
+  |                     or the last two matching conditions
+  D or _                delete/pop the active matching condition
+  U or $                unmatch (select current)
+  r or u                revert to unison's default recommendation (curr or match)
+  m                     merge the versions (curr or match)
+  > or . or <right>     propagate from left to right (curr or match)
+  < or , or <left>      propagate from right to left (curr or match)
+  ] or "                resolve conflicts in favor of the newer (curr or match)
+  [ or '                resolve conflicts in favor of the older (curr or match)
+  c                     resolve conflicts in favor of changed (curr or match)
+  i                     invert direction of propagation (curr or match)
+  / or :                skip (curr or match)
+  %                     skip all the following
+  -                     skip and discard for this session (curr or match)
+  +                     skip and discard all the following
+  I                     ignore this path permanently
+  E                     permanently ignore files with this extension
+  N                     permanently ignore paths ending with this name
+  s                     stop reconciling and go to the proceed menu
+  g                     proceed immediately to propagating changes
+  q or <esc>            exit unison without propagating any changes
+         <---- file       .keep  [f] 
+

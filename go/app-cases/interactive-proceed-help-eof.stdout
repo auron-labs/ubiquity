@@ -1,0 +1,15 @@
+
+a              b                  
+         <---- file       .keep  [f] file     ---->            f  [f] 
+Proceed with propagating updates? [] ?Commands:
+  y or g                Yes: proceed with updates as selected above
+  n                     No: go through reconciliation process again
+  p or b                go back to the last item of the reconciliation
+  N                     sort by Name
+  S                     sort by Size
+  W                     sort neW first (toggle)
+  D                     Default ordering
+  R                     Reverse the sort order
+  q or <esc>            exit unison without propagating any changes
+Proceed with propagating updates? [] 
+
