@@ -67,11 +67,17 @@ type Parsed struct {
 	ordered     []preferenceValue   // Overrides plus source/include, in argument order
 }
 
+// aliasOnly lists canonical preferences whose upstream spelling differs from
+// their lowercase name: the lowercase form is not accepted on the command line.
+var aliasOnly = map[string]bool{"clienthostname": true, "movesexperimental": true}
+
 // lookup resolves an option spelling (without its dash) to its canonical name.
 func lookup(spelling string) (name string, kind prefs.Kind, early, ok bool) {
 	name = spelling
 	if canonical, ok := prefs.Aliases[name]; ok {
 		name = canonical
+	} else if aliasOnly[name] {
+		return "", 0, false, false
 	}
 	if pref, ok := prefs.Lookup(name); ok {
 		return name, pref.Kind, false, true

@@ -134,6 +134,19 @@ func schemaDescriptions() map[string]string {
 	return docs
 }
 
+// ShortUsage is the compact usage text printed with startup argument errors
+// (uitext.ml), including the interactive-profile hint.
+func ShortUsage() string {
+	return `Usage: unison [options]
+    or unison root1 root2 [options]
+    or unison profilename [options]
+
+For a list of options, type "unison -help".
+For a tutorial on basic usage, type "unison -doc tutorial".
+For other documentation, type "unison -doc topics".
+To start interactive profile selection, type "unison -i".`
+}
+
 // Help includes accepted options and their argument forms without starting Pkl.
 func Help(w io.Writer) {
 	fmt.Fprint(w, `Usage: unison [options] [root1 root2]
@@ -146,7 +159,7 @@ Run "unison -doc all" for the manual or see docs/CONTRACTS.md.
 	argument := map[prefs.Kind]string{prefs.KindBool: "[=true|false]", prefs.KindTriState: "true|false|default", prefs.KindInt: "number", prefs.KindString: "value", prefs.KindList: "value (repeatable)"}
 	docs := schemaDescriptions()
 	for _, pref := range prefs.Preferences {
-		if text, public := docs[strings.ToLower(pref.Name)]; public {
+		if text, public := docs[strings.ToLower(pref.Name)]; public && !aliasOnly[pref.Name] {
 			fmt.Fprintf(w, "  -%-23s %-25s %s\n", pref.Name, argument[pref.Kind], text)
 		}
 	}
@@ -210,5 +223,5 @@ func documentation(w io.Writer, topic string) {
 		fmt.Fprintf(w, "\nNative profile schema\n\n%s\n", profileschema.Profile)
 		return
 	}
-	fmt.Fprintf(w, "Documentation topic %s not recognized.\n", topic)
+	fmt.Fprintf(w, "Documentation topic %s not recognized:\nType \"unison -doc topics\" for a list\n", topic)
 }

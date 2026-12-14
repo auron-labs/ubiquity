@@ -56,7 +56,7 @@ func run() int {
 	parsed, err := cli.Parse(os.Args[1:])
 	if err != nil {
 		if ae, ok := errors.AsType[*cli.ArgError](err); ok {
-			fmt.Fprintf(os.Stderr, "unison: %s.\n", ae.Msg)
+			fmt.Fprintf(os.Stderr, "%s: %s.\n", os.Args[0], ae.Msg)
 		}
 		cli.Help(os.Stdout)
 		return core.ExitFailed
@@ -80,9 +80,16 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "unison: socket server mode is not supported (use ssh:// roots)")
 		return core.ExitSkippy
 	}
-	if ui := early["ui"]; len(ui) > 0 && ui[len(ui)-1] != "text" {
-		fmt.Fprintln(os.Stderr, "unison: this build supports only '-ui text'")
-		return core.ExitSkippy
+	if ui := early["ui"]; len(ui) > 0 {
+		switch ui[len(ui)-1] {
+		case "text":
+		case "graphic":
+			fmt.Fprintf(os.Stderr, "This Unison binary only provides the text GUI...\n%s\n", cli.ShortUsage())
+			return core.ExitSkippy
+		default:
+			cli.Help(os.Stdout)
+			return core.ExitSkippy
+		}
 	}
 
 	// SIGINT/SIGTERM cancel the (daemon or single-shot) context —
@@ -122,13 +129,18 @@ func run() int {
 		if logger.Started() {
 			_ = logger.File("Error: " + err.Error() + "\n")
 		}
-		fmt.Fprintln(os.Stderr, "unison:", err)
-		if _, ok := errors.AsType[*prefs.ProfileNotFoundError](err); ok {
+		if nf, ok := errors.AsType[*prefs.ProfileNotFoundError](err); ok {
+			fmt.Fprintf(os.Stderr, "%s\n\nProfile '%s' does not exist (looking for file %s)\n", cli.ShortUsage(), nf.Profile, nf.Path)
 			return core.ExitSkippy // uicommon.ml getProfile: missing profile exits 1
 		}
-		if _, ok := errors.AsType[*session.RootArgumentsError](err); ok {
+		if roots, ok := errors.AsType[*session.RootArgumentsError](err); ok {
+			fmt.Fprintln(os.Stderr, cli.ShortUsage())
+			if roots.Message != "" {
+				fmt.Fprintf(os.Stderr, "\n%s\n", roots.Message)
+			}
 			return core.ExitSkippy
 		}
+		fmt.Fprintln(os.Stderr, "unison:", err)
 		return core.ExitFatal
 	}
 	if s == nil {

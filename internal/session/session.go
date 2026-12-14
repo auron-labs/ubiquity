@@ -66,6 +66,8 @@ type Settings struct {
 	ignores *interactiveIgnores
 }
 
+// RootArgumentsError reports an invalid root count; Message is empty when no
+// roots were given at all.
 type RootArgumentsError struct{ Message string }
 
 func (e *RootArgumentsError) Error() string { return e.Message }
@@ -91,7 +93,7 @@ func Load(ctx context.Context, stateDir string, pos []string, ov prefs.CliOverri
 	case 3:
 		profile, roots = pos[0], pos[1:]
 	default:
-		return nil, &RootArgumentsError{"too many positional arguments"}
+		return nil, &RootArgumentsError{"unison was invoked incorrectly (too many roots)"}
 	}
 	if len(pos) == 1 || len(pos) == 3 {
 		path := prefs.ProfilePath(stateDir, profile)
@@ -124,7 +126,7 @@ func load(ctx context.Context, stateDir, profile string, roots []string, ov pref
 		}
 	}
 	if len(roots) == 0 {
-		return nil, &RootArgumentsError{"requires two roots or a profile with two roots"}
+		return nil, &RootArgumentsError{}
 	}
 	if len(roots) != 2 {
 		return nil, fmt.Errorf("Wrong number of roots: 2 expected, but %d provided", len(roots))
