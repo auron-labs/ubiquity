@@ -1,7 +1,10 @@
 # Random differential histories
 
 `TestRandomHistories` runs seeds 1, 2 and 3, twelve sync rounds each, through
-the local-lane scenario runner on every normal parity invocation. Each round
+the local-lane scenario runner on every normal parity invocation.
+`TestRandomHistoriesSSH` runs the same histories with replica b reached through
+each engine's own server over loopback SSH, and skips when that is unavailable.
+Seed, round, replay and shrinking controls are shared by both. Each round
 edits both replicas, with create/edit/delete/rename/chmod/symlink/directory
 replacement operations. Each history finishes with an explicitly authorized
 `force @A` recovery round and the shared convergence, byte-preservation and
@@ -22,8 +25,9 @@ Seeds and round count appear in report.json's environment. Failing test output
 is retained in events.jsonl and report.md. A failing history is replayed in fresh
 processes, reduced by removing whole rounds and independent operation groups,
 and printed as JSON. Save that JSON and use `UNISON_RANDOM_REPLAY=/absolute/file`
-with `go test ./test/parity -run '^TestRandomHistories$' -count=1` (set the normal
-binary environment variables). Add confirmed minimized histories to the fixed
+with `go test ./test/parity -run '^TestRandomHistories$' -count=1`, or
+`'^TestRandomHistoriesSSH$'` for an SSH failure (set the normal binary
+environment variables). Add confirmed minimized histories to the fixed
 corpus, with their contract IDs; do not automatically allow-list random failures.
 
 The shrinker only accepts exit/decision/tree mismatches, never fixture errors or

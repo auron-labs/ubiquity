@@ -87,7 +87,18 @@ func (h randomHistory) scenario() Scenario {
 	return s
 }
 
-func TestRandomHistories(t *testing.T) {
+func TestRandomHistories(t *testing.T) { runRandomHistories(t, localLane, "TestRandomHistories") }
+
+// TestRandomHistoriesSSH replays the same histories with replica b behind
+// each engine's own server, so transport failures have separate evidence.
+func TestRandomHistoriesSSH(t *testing.T) {
+	requireSSH(t)
+	runRandomHistories(t, sshLane, "TestRandomHistoriesSSH")
+}
+
+// runRandomHistories runs the configured seeds in l. A failing seed is
+// minimized by rerunning testName in subprocesses with smaller histories.
+func runRandomHistories(t *testing.T, l lane, testName string) {
 	if replay := os.Getenv("UNISON_RANDOM_REPLAY"); replay != "" {
 		var h randomHistory
 		data, err := os.ReadFile(replay)
@@ -96,7 +107,7 @@ func TestRandomHistories(t *testing.T) {
 		if len(h.Rounds) == 0 {
 			t.Fatal("empty replay")
 		}
-		localLane.run(t, h.scenario())
+		l.run(t, h.scenario())
 		return
 	}
 	seeds := os.Getenv("UNISON_RANDOM_SEEDS")
@@ -117,7 +128,7 @@ func TestRandomHistories(t *testing.T) {
 		seed, err := strconv.ParseInt(value, 10, 64)
 		must(t, err)
 		h := generateHistory(seed, rounds)
-		if !t.Run(fmt.Sprintf("seed-%d", seed), func(t *testing.T) { localLane.run(t, h.scenario()) }) {
+		if !t.Run(fmt.Sprintf("seed-%d", seed), func(t *testing.T) { l.run(t, h.scenario()) }) {
 			replay := t.TempDir() + "/history.json"
 			exe, err := os.Executable()
 			must(t, err)
@@ -127,7 +138,7 @@ func TestRandomHistories(t *testing.T) {
 				must(t, os.WriteFile(replay, data, 0o600))
 				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 				defer cancel()
-				cmd := exec.CommandContext(ctx, exe, "-test.run=^TestRandomHistories$", "-test.count=1")
+				cmd := exec.CommandContext(ctx, exe, "-test.run=^"+testName+"$", "-test.count=1")
 				cmd.Env = append(os.Environ(), "UNISON_RANDOM_REPLAY="+replay)
 				output, err := cmd.CombinedOutput()
 				// Infrastructure failures are not evidence that a smaller history reproduces.
