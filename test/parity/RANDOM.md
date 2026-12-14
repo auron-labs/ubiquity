@@ -56,5 +56,7 @@ normally, because upstream counts entries on disk before applying ignores
 regressions that pin it are `TestConfirmBigDelIgnoredEntries`,
 `TestConfirmBigDelRequestedPaths` and their SSH twins.
 
-On `14557fc`, seeds 1 to 200 at 20 rounds pass. Higher seeds have not been
-run. Random histories use the local runner only; there is no SSH variant.
+On `623d035`, seeds 1 to 200 at 20 rounds pass in both lanes
+(`parity-results/random-local-200x20-20261214T230447Z/` and
+`parity-results/random-ssh-200x20-20261214T225136Z/`). Higher seeds have not
+been run.
