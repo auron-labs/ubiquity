@@ -36,3 +36,25 @@ func TestRunRecordsStatistics(t *testing.T) {
 		t.Fatalf("last run exit_code=%d, want 0", exitCode)
 	}
 }
+
+// A run with nothing to propagate still records its statistics.
+func TestNoOpRunRecordsStatistics(t *testing.T) {
+	ra, rb, st := setup(t)
+	for i := range 2 {
+		if code, out := runSync(t, ra, rb, st, nil); code != 0 {
+			t.Fatalf("sync %d exit %d: %s", i, code, out)
+		}
+	}
+	db, err := sql.Open("sqlite", archivePath(t, st, ra, rb))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var runs int
+	if err := db.QueryRow(`SELECT count(*) FROM runs`).Scan(&runs); err != nil {
+		t.Fatal(err)
+	}
+	if runs != 2 {
+		t.Fatalf("runs rows = %d, want 2", runs)
+	}
+}

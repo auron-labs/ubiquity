@@ -747,6 +747,8 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 			}
 			fmt.Fprintln(status, "Nothing to do: "+message)
 		}
+		// Statistics never fail a synchronization.
+		_ = arch.LogRun(runStart.Unix(), time.Since(runStart).Milliseconds(), 0, 0, 0, 0, int64(core.ExitPerfect))
 		return core.ExitPerfect
 	}
 	if updates == 0 {
