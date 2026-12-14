@@ -208,26 +208,80 @@ func (in *Input) Key() (string, error) {
 	return string(r), nil
 }
 
+// EchoedKey reads a key like Key and writes it to the output, for terminals
+// that do not echo it themselves. Escape sequences are not echoed.
+func (in *Input) EchoedKey() (string, error) {
+	key, err := in.Key()
+	if err == nil && key != "" && key[0] != '\x1b' {
+		fmt.Fprint(in.out, key)
+	}
+	return key, err
+}
+
+// EndLine finishes the line of an accepted answer. A terminal in key mode has
+// no Enter to move the cursor; otherwise the echoed answer's line already ended.
+func (in *Input) EndLine() {
+	if in.raw {
+		fmt.Fprintln(in.out)
+	}
+}
+
+// Unrecognized reports a key that no command accepts (uitext.ml).
+func (in *Input) Unrecognized(key string) {
+	in.EndLine()
+	if key == "" {
+		fmt.Fprintln(in.out, "No default command [type '?' or F1 for help]")
+		return
+	}
+	key = strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(key)
+	fmt.Fprintf(in.out, "Unrecognized command '%s': try again  [type '?' or F1 for help]\n", key)
+}
+
+// IsHelp reports the keys that request a command list.
+func IsHelp(key string) bool { return key == "?" || key == "\x1bOP" }
+
+// HelpRow documents the keys of one command.
+type HelpRow struct{ Keys, Doc string }
+
+// WriteHelp prints rows as a command list.
+func WriteHelp(w io.Writer, rows []HelpRow) {
+	fmt.Fprintln(w, "Commands:")
+	for _, row := range rows {
+		fmt.Fprintf(w, "  %-*s%s\n", max(22, len(row.Keys)+2), row.Keys, row.Doc)
+	}
+}
+
 // Ask repeats question until the key is in yes or no; Enter selects
 // defaultKey. A read failure answers no.
 func (in *Input) Ask(question, yes, no, defaultKey string) bool {
+	return in.AskWithHelp(question, yes, no, defaultKey, nil)
+}
+
+// AskWithHelp is Ask that lists help when asked for it.
+func (in *Input) AskWithHelp(question, yes, no, defaultKey string, help []HelpRow) bool {
 	for {
 		fmt.Fprint(in.out, question)
-		key, err := in.Key()
+		key, err := in.EchoedKey()
 		if err != nil {
 			return false
 		}
-		fmt.Fprintln(in.out, key)
 		if key == "" {
 			key = defaultKey
 		}
 		if key != "" && strings.Contains(yes, key) {
+			in.EndLine()
 			return true
 		}
 		if key != "" && strings.Contains(no, key) {
+			in.EndLine()
 			return false
 		}
-		fmt.Fprintln(in.out, "Unrecognized command; try again.")
+		if IsHelp(key) && help != nil {
+			in.EndLine()
+			WriteHelp(in.out, help)
+			continue
+		}
+		in.Unrecognized(key)
 	}
 }
 

@@ -66,3 +66,18 @@ func TestPromptInputRetriesInvalidCommands(t *testing.T) {
 		t.Fatalf("%s; error %v", out.String(), in.Err())
 	}
 }
+
+func TestAskWithHelpListsCommandsAndRejectsUnknownKeys(t *testing.T) {
+	var out bytes.Buffer
+	in := NewInput(strings.NewReader("?\nz\ny\n"))
+	in.Open(context.Background(), &out, false)
+	if !in.AskWithHelp("Go? ", "y", "n", "", []HelpRow{{Keys: "y", Doc: "Yes"}}) {
+		t.Fatalf("answer not accepted: %q", out.String())
+	}
+	want := "Go? ?Commands:\n  y                     Yes\n" +
+		"Go? zUnrecognized command 'z': try again  [type '?' or F1 for help]\n" +
+		"Go? y"
+	if out.String() != want {
+		t.Fatalf("output %q, want %q", out.String(), want)
+	}
+}
