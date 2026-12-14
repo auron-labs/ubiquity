@@ -268,11 +268,11 @@ func colors(prof *prefs.Profile, dumb bool, out, errw io.Writer) bool {
 	return prefs.Tristate(prof.Color, terminal.Colors(out, errw, dumb))
 }
 
-// Connect announces the connection unless asked to be quiet, then opens both
-// replicas (a local directory or an ssh:// server, C-XFER-2).
-func (s *Settings) Connect(ctx context.Context, out io.Writer) (t1, t2 replica.Target, err error) {
+// Connect announces the connection on status unless asked to be quiet, then
+// opens both replicas (a local directory or an ssh:// server, C-XFER-2).
+func (s *Settings) Connect(ctx context.Context, status io.Writer) (t1, t2 replica.Target, err error) {
 	if !s.Silent && !s.Terse && !s.Prof.Contactquietly {
-		fmt.Fprintln(out, "Contacting server")
+		fmt.Fprintln(status, trace.Version+": Contacting server...")
 	}
 	options := replica.SSHOptions{SSHCmd: s.Prof.Sshcmd, SSHArgs: s.Prof.Sshargs, ServerCmd: s.Prof.Servercmd, AddVersionNo: s.Prof.Addversionno}
 	if t1, err = replica.Open(ctx, s.R1, options); err != nil {
@@ -317,7 +317,24 @@ type syncRun struct {
 	snaps   [2]map[string]*scan.Info
 	ui      *terminal.Input
 	out     io.Writer
+	status  io.Writer // progress lines for the user, apart from the action log
 	color   bool
+	// foundArchive: the archive held history; otherwise rows say "file", not "new file".
+	foundArchive bool
+	planLogged   bool
+}
+
+// logPlan records the planned-transfer summary once per run, when the user is
+// first asked to proceed or propagation begins.
+func (r *syncRun) logPlan(ctx context.Context, items []core.ReconItem) error {
+	if r.planLogged {
+		return nil
+	}
+	r.planLogged = true
+	if message := r.plannedLog(items); message != "" {
+		return trace.FromContext(ctx).Log(message)
+	}
+	return nil
 }
 
 func (r *syncRun) target(side int) replica.Target      { return r.targets[side-1] }
@@ -339,11 +356,14 @@ var errDeclined = errors.New("declined")
 // startRun opens the archive of the connected replicas and plans one run
 // with its own copy of s, carrying this run's ignore patterns, scan start,
 // context and output.
-func startRun(ctx context.Context, s *Settings, t1, t2 replica.Target, ui *terminal.Input, out io.Writer, color bool) (r *syncRun, p *plan, err error) {
+func startRun(ctx context.Context, s *Settings, t1, t2 replica.Target, ui *terminal.Input, out, status io.Writer, color bool) (r *syncRun, p *plan, err error) {
 	resolved := *s
 	s = &resolved
 	if s.Matcher, err = pred.NewMatcher(s.ignoreSpecs(), s.Case); err != nil {
 		return nil, nil, err
+	}
+	if !s.Terse {
+		fmt.Fprintln(status, "Looking for changes")
 	}
 	arch, names, err := openArchive(s, t1, t2, out)
 	if err != nil {
@@ -361,7 +381,7 @@ func startRun(ctx context.Context, s *Settings, t1, t2 replica.Target, ui *termi
 	propOpts := *s.Prop
 	propOpts.Scan, propOpts.Context, propOpts.Output = opt, ctx, out
 	s.Prop = &propOpts
-	r = &syncRun{Settings: s, targets: [2]replica.Target{t1, t2}, arch: arch, ui: ui, out: out, color: color}
+	r = &syncRun{Settings: s, targets: [2]replica.Target{t1, t2}, arch: arch, ui: ui, out: out, status: status, color: color}
 
 	p = &plan{}
 	entries, initialized, err := arch.Snapshot(ctx)
@@ -375,7 +395,7 @@ func startRun(ctx context.Context, s *Settings, t1, t2 replica.Target, ui *termi
 		p.found = false
 	} else if !p.found {
 		fmt.Fprintln(out, archiveWarning(s.Root1, s.Root2))
-		if !s.Batch && !ui.Ask("Press return to continue.[<ret>] ", " y", "nqx", "y") {
+		if !s.Batch && !ui.AskWithHelp("Press return to continue.[<ret>] ", " y", "nqx", "y", archiveWarningHelp) {
 			return nil, nil, errDeclined
 		}
 	}
@@ -389,6 +409,7 @@ func startRun(ctx context.Context, s *Settings, t1, t2 replica.Target, ui *termi
 	if p.rootHistory, err = restoreDirectoryRootHistory(arch, p.found, r.targets, p.archives); err != nil {
 		return nil, nil, err
 	}
+	r.foundArchive = p.found
 	if err := r.scan(ctx, p); err != nil {
 		return nil, nil, err
 	}
@@ -424,8 +445,8 @@ func (r *syncRun) scan(ctx context.Context, p *plan) error {
 	options.Snapshot1, options.Snapshot2 = r.snaps[0], r.snaps[1]
 	options.Archive1, options.Archive2 = p.archives[0], p.archives[1]
 	options.Context = ctx
-	if !r.Silent {
-		fmt.Fprintln(r.out, "Reconciling changes")
+	if !r.Terse {
+		fmt.Fprintln(r.status, "Reconciling changes")
 	}
 	logger.Debugf("recon", "reconcileAll\n")
 	p.recon = recon.Reconcile(p.dets[0].Updates, p.dets[1].Updates, &options)
@@ -479,6 +500,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	// Resolve automatic color before wrapping stderr for fatal diagnostics;
 	// terminal detection needs the original file descriptor.
 	color := colors(s.Prof, s.DumbTTY, out, errw)
+	status := errw
 	diagnostics := &diagnosticWriter{Writer: errw}
 	errw = diagnostics
 	transportActive := false
@@ -496,7 +518,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 			}
 		}
 	}()
-	t1, t2, err := s.Connect(ctx, out)
+	t1, t2, err := s.Connect(ctx, status)
 	if err != nil {
 		return fatal(err)
 	}
@@ -517,7 +539,9 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	defer ui.Open(ctx, out, !s.Batch && !s.DumbTTY)()
 	defer func() {
 		if ui.Err() != nil {
-			fmt.Fprintln(errw, ui.Err())
+			// The prompt line ends before the diagnostic.
+			fmt.Fprintln(out)
+			fmt.Fprintf(errw, "Error: %v\n\n", ui.Err())
 		}
 	}()
 
@@ -531,7 +555,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		}
 	}
 
-	r, scanned, err := startRun(ctx, s, t1, t2, ui, out, color)
+	r, scanned, err := startRun(ctx, s, t1, t2, ui, out, status, color)
 	if errors.Is(err, errDeclined) {
 		return core.ExitFatal
 	}
@@ -685,13 +709,13 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 			fmt.Fprintln(errw, "Aborting...")
 			return core.ExitFatal
 		}
-		if !ui.Ask("Do you really want to proceed? [y/n] ", "y", "nqx", "n") {
+		if !ui.AskWithHelp("Do you really want to proceed? [] ", "y", "nqx", "n", dangerousPathHelp) {
 			return core.ExitFatal
 		}
 	}
 
 	if s.Batch {
-		report(out, items, s.Silent, color)
+		r.report(items)
 	} else if items, err = r.reconcile(ctx, items, ordering); err != nil {
 		if ui.Err() == nil {
 			fmt.Fprintln(errw, err)
@@ -706,28 +730,40 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		}
 	}
 
-	if message := r.plannedLog(items); message != "" {
-		if err := logger.File(message); err != nil {
-			return fatal(err)
-		}
+	if err := r.logPlan(ctx, items); err != nil {
+		return fatal(err)
 	}
-	if !s.Silent {
-		fmt.Fprintln(out, "Propagating updates")
-	}
-	var skipped, failed, transferred int
-	var failedPaths []string
-	var totalBytes int64
 	updates := 0
 	for _, it := range items {
 		if !it.Skipped() {
 			updates++
 		}
 	}
+	if len(items) == 0 {
+		if !s.Terse {
+			message := "replicas have not changed since last sync."
+			if len(reconciled.Equal) > 0 {
+				message = "replicas have been changed only in identical ways since last sync."
+			}
+			fmt.Fprintln(status, "Nothing to do: "+message)
+		}
+		return core.ExitPerfect
+	}
+	if updates == 0 {
+		fmt.Fprintln(out, "No updates to propagate")
+	} else if !s.Terse {
+		fmt.Fprintln(status, "Propagating updates")
+	}
+	var skipped, failed, transferred int
+	var failedPaths []string
+	var totalBytes int64
 	transportStart := time.Now()
 	finishTransportTimer := func() {}
+	meter := newProgressMeter(out, items, !s.Terse && len(s.Prof.Debug) == 0)
 	if updates > 0 {
+		meter.start()
 		finishTransportTimer = logger.Timer("Transmitting all files")
-		if err := logger.Verbose(transportMessage(s, transportStart, true, 0)); err != nil {
+		if err := meter.around(func() error { return logger.Verbose(transportMessage(s, transportStart, true, 0)) }); err != nil {
 			return fatal(err)
 		}
 		transportActive = true
@@ -735,23 +771,29 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	for _, it := range items {
 		begin, end := actionMessages(it, t1, t2)
 		if updates > 0 && begin != "" {
-			if err := logger.Log(begin); err != nil {
+			if err := meter.around(func() error { return logger.Log(begin) }); err != nil {
 				return fatal(err)
 			}
 		}
+		meter.addBytes(transferBytes(it))
 		res := r.propagateItem(ctx, it)
 		if ui.Err() != nil {
 			return core.ExitFatal
 		}
 		var logErr error
 		if res.OK && end != "" {
-			logErr = logger.Log(end)
+			logErr = meter.around(func() error { return logger.Log(end) })
 		} else if res.Err != nil {
 			_, dst := it.Sides()
-			logErr = logger.Only(fmt.Sprintf("Failed [%s]: %v\n", it.PathFor(dst), res.Err))
+			logErr = meter.around(func() error {
+				return logger.Only(fmt.Sprintf("Failed [%s]: %v\n", it.PathFor(dst), res.Err))
+			})
 		}
 		if logErr != nil {
 			return fatal(logErr)
+		}
+		if !it.Skipped() {
+			meter.itemDone()
 		}
 		switch {
 		case res.Skipped:
@@ -762,7 +804,10 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		default:
 			failed++
 			failedPaths = append(failedPaths, it.PathFor(1))
-			fmt.Fprintf(errw, "Failed: %s: %v\n", it.Path, res.Err)
+			_ = meter.around(func() error {
+				fmt.Fprintf(errw, "Failed: %s: %v\n", it.Path, res.Err)
+				return nil
+			})
 			if state.IsLocked(res.Err) {
 				return core.ExitFatal
 			}
@@ -772,54 +817,49 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		}
 	}
 	if updates > 0 {
-		if err := logger.Verbose(transportMessage(s, time.Now(), false, time.Since(transportStart))); err != nil {
+		if err := meter.around(func() error {
+			return logger.Verbose(transportMessage(s, time.Now(), false, time.Since(transportStart)))
+		}); err != nil {
 			return fatal(err)
 		}
 		transportActive = false
 		finishTransportTimer()
+		meter.finish()
 	}
 
-	if !s.Silent {
-		fmt.Fprintln(out, "Saving synchronizer state")
+	if updates > 0 && !s.Terse {
+		fmt.Fprintln(status, "Saving synchronizer state")
 	}
 	if err := arch.Tx(ctx, arch.MarkInitialized); err != nil {
 		return saveFailed(err)
 	}
 
-	if !s.Silent || transferred+skipped+failed > 0 {
-		status := "complete"
-		if failed > 0 {
-			status = "incomplete"
-		}
-		plural := "s"
-		if transferred == 1 {
-			plural = ""
-		}
-		message := fmt.Sprintf("Synchronization %s at %s  (%d item%s transferred, %d skipped, %d failed)\n", status,
-			time.Now().Format("15:04:05"), transferred, plural, skipped, failed)
-		if !s.Silent {
-			fmt.Fprint(out, message)
-		}
-		if transferred+skipped+failed > 0 {
-			if err := logger.File(message); err != nil {
+	outcome := "complete"
+	if failed > 0 {
+		outcome = "incomplete"
+	}
+	plural := "s"
+	if transferred == 1 {
+		plural = ""
+	}
+	if err := logger.Log(fmt.Sprintf("Synchronization %s at %s  (%d item%s transferred, %d skipped, %d failed)\n", outcome,
+		time.Now().Format("15:04:05"), transferred, plural, skipped, failed)); err != nil {
+		return fatal(err)
+	}
+	for _, it := range items {
+		if it.Skipped() {
+			reason := it.Reason
+			if it.Problem != "" {
+				reason = it.Problem
+			}
+			if err := logger.Log(fmt.Sprintf("  skipped: %s (%s)\n", it.PathFor(1), reason)); err != nil {
 				return fatal(err)
 			}
-			for _, it := range items {
-				if it.Skipped() {
-					reason := it.Reason
-					if it.Problem != "" {
-						reason = it.Problem
-					}
-					if err := logger.Log(fmt.Sprintf("  skipped: %s (%s)\n", it.PathFor(1), reason)); err != nil {
-						return fatal(err)
-					}
-				}
-			}
-			for _, path := range failedPaths {
-				if err := logger.Log("  failed: " + path + "\n"); err != nil {
-					return fatal(err)
-				}
-			}
+		}
+	}
+	for _, path := range failedPaths {
+		if err := logger.Log("  failed: " + path + "\n"); err != nil {
+			return fatal(err)
 		}
 	}
 	code := core.ExitPerfect
@@ -838,27 +878,29 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	return code
 }
 
+// archiveWarning is uitext.ml's text, whose trailing spaces and final blank
+// line are part of the upstream output.
 func archiveWarning(root1, root2 string) string {
-	return "Warning: No archive files were found for these roots, whose canonical names are:\n\t" + root1 + "\n\t" + root2 + `
-This can happen either
-because this is the first time you have synchronized these roots,
-or because you have upgraded Unison to a new version with a different
-archive format.
-
-Update detection may take a while on this run if the replicas are
-large.
-
-Unison will assume that the 'last synchronized state' of both replicas
-was completely empty.  This means that any files that are different
-will be reported as conflicts, and any files that exist only on one
-replica will be judged as new and propagated to the other replica.
-If the two replicas are identical, then no changes will be reported.
-
-If you see this message repeatedly, it may be because one of your machines
-is getting its address from DHCP, which is causing its host name to change
-between synchronizations.  See the documentation for the UNISONLOCALHOSTNAME
-environment variable for advice on how to correct this.
-`
+	return "Warning: No archive files were found for these roots, whose canonical names are:\n\t" + root1 + "\n\t" + root2 + "\n" +
+		"This can happen either\n" +
+		"because this is the first time you have synchronized these roots, \n" +
+		"or because you have upgraded Unison to a new version with a different\n" +
+		"archive format.  \n" +
+		"\n" +
+		"Update detection may take a while on this run if the replicas are \n" +
+		"large.\n" +
+		"\n" +
+		"Unison will assume that the 'last synchronized state' of both replicas\n" +
+		"was completely empty.  This means that any files that are different\n" +
+		"will be reported as conflicts, and any files that exist only on one\n" +
+		"replica will be judged as new and propagated to the other replica.\n" +
+		"If the two replicas are identical, then no changes will be reported.\n" +
+		"\n" +
+		"If you see this message repeatedly, it may be because one of your machines\n" +
+		"is getting its address from DHCP, which is causing its host name to change\n" +
+		"between synchronizations.  See the documentation for the UNISONLOCALHOSTNAME\n" +
+		"environment variable for advice on how to correct this.\n" +
+		"\n"
 }
 
 func hasArchiveBelow(arch map[string]*state.Entry, dir string, mode core.CaseMode) bool {

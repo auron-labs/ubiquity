@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/aaronflorey/unison-rs/internal/prefs"
+	"github.com/aaronflorey/unison-rs/internal/trace"
 )
 
 func TestRetryBoundAndCancellation(t *testing.T) {
@@ -17,17 +18,20 @@ func TestRetryBoundAndCancellation(t *testing.T) {
 		t.Run(strconv.Itoa(count), func(t *testing.T) {
 			a, b, dir := setup(t)
 			writeFile(t, filepath.Join(a, "file"), "preserve source")
-			s, err := Load(context.Background(), dir, []string{a, b}, prefs.CliOverrides{"batch": {"true"}, "log": {"false"}, "retry": {strconv.Itoa(count)}}, prefs.LoadOptions{IgnoreProfile: true})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Setenv("PATH", t.TempDir()) // rsync cannot start
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			output := &cancelAfterRetryRun{}
 			if count < 0 {
 				output.cancel = cancel
 			}
+			logger := trace.New(dir, output)
+			defer logger.Close()
+			ctx = trace.WithLogger(ctx, logger)
+			s, err := Load(ctx, dir, []string{a, b}, prefs.CliOverrides{"batch": {"true"}, "log": {"false"}, "retry": {strconv.Itoa(count)}}, prefs.LoadOptions{IgnoreProfile: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", t.TempDir()) // rsync cannot start
 			code := Run(ctx, s, output, output)
 			wantCode, wantAttempts := 2, count+1
 			if count < 0 {
@@ -58,3 +62,6 @@ func (w *cancelAfterRetryRun) Write(data []byte) (int, error) {
 	}
 	return n, err
 }
+
+// The action log writes with WriteString, which would bypass Write.
+func (w *cancelAfterRetryRun) WriteString(s string) (int, error) { return w.Write([]byte(s)) }
