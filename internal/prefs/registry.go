@@ -96,7 +96,6 @@ var Aliases = map[string]string{
 	"watchBackend":       "watchbackend",
 	"watchScanInterval":  "watchscaninterval",
 	"clientHostName":     "clienthostname",
-	"movesExperimental":  "movesexperimental",
 }
 
 // ParseBool accepts OCaml's bool_of_string literals, as Uarg.Bool and

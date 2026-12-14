@@ -35,10 +35,20 @@ bare `-` are unknown options, rather than aliases or an end-of-options marker.
 Such strings remain literal when consumed as a preference's required value.
 
 **C-CLI-3** (P1) Unknown option, missing argument, or wrong argument type
-→ usage message + `exit 2` (`uarg.ml:57-72`, `prefs.ml:607-613`).
+→ usage message + `exit 2` (`uarg.ml:57-72`, `prefs.ml:607-613`). The
+diagnostic is prefixed with the invoked program name (`argv[0]`) and ends
+with a period.
 
 **C-CLI-4** (P1) `-version` prints version, exit 0. `-doc <topic>` prints
-docs, exit 0. `-ui text` selects the text UI; other values are rejected.
+docs, exit 0. An unknown topic prints
+`Documentation topic T not recognized:` and `Type "unison -doc topics" for a list`
+on stdout. `-ui text` selects the text UI; `-ui graphic` prints
+`This Unison binary only provides the text GUI...` and the short usage on
+stderr, and any other value prints the option listing on stdout; both exit 1.
+A missing profile, no roots and too many roots print the short usage
+(`Usage: unison [options]` ...) on stderr before their message (`Profile 'P'
+does not exist (looking for file F)`, none, `unison was invoked incorrectly
+(too many roots)`) and exit 1.
 `-server` starts the remote server on stdio; `-socket` is rejected (out
 of scope). (`main.ml:180-300`)
 `-help` is special during argument parsing: print the public options on
@@ -93,8 +103,11 @@ spellings through both executables.
 `backupcurrentnot`→`backupcurrnot`, `backuplocation`→`backuploc`,
 `mirrorversions`/`backupversions`→`maxbackups`, `killServer`→`killserver`,
 `showArchiveName`→`showarchive`, `host`→`listen`, `testServer`→`testserver`,
-`moves-experimental`→`movesExperimental`, `watchBackend`→`watchbackend`,
+`moves-experimental`→`movesexperimental`, `watchBackend`→`watchbackend`,
 `watchScanInterval`→`watchscaninterval`, `clientHostName`→`clienthostname`.
+The lowercase `-clienthostname` and `-movesexperimental` and the camelCase
+`-movesExperimental` are unknown options, as upstream spells them only
+`clientHostName` and `moves-experimental`.
 
 **C-CLI-10** (P1) `fat=true` changes defaults to `perms=0`,
 `dontchmod=true`, `ignorecase=true`, `links=false`, and
