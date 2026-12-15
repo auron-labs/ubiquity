@@ -35,10 +35,20 @@ bare `-` are unknown options, rather than aliases or an end-of-options marker.
 Such strings remain literal when consumed as a preference's required value.
 
 **C-CLI-3** (P1) Unknown option, missing argument, or wrong argument type
-→ usage message + `exit 2` (`uarg.ml:57-72`, `prefs.ml:607-613`).
+→ usage message + `exit 2` (`uarg.ml:57-72`, `prefs.ml:607-613`). The
+diagnostic is prefixed with the invoked program name (`argv[0]`) and ends
+with a period.
 
 **C-CLI-4** (P1) `-version` prints version, exit 0. `-doc <topic>` prints
-docs, exit 0. `-ui text` selects the text UI; other values are rejected.
+docs, exit 0. An unknown topic prints
+`Documentation topic T not recognized:` and `Type "unison -doc topics" for a list`
+on stdout. `-ui text` selects the text UI; `-ui graphic` prints
+`This Unison binary only provides the text GUI...` and the short usage on
+stderr, and any other value prints the option listing on stdout; both exit 1.
+A missing profile, no roots and too many roots print the short usage
+(`Usage: unison [options]` ...) on stderr before their message (`Profile 'P'
+does not exist (looking for file F)`, none, `unison was invoked incorrectly
+(too many roots)`) and exit 1.
 `-server` starts the remote server on stdio; `-socket` is rejected (out
 of scope). (`main.ml:180-300`)
 `-help` is special during argument parsing: print the public options on
@@ -56,6 +66,15 @@ rule in C-CLI-6).
 **C-CLI-5** (P1) Exit codes: 0 ok, 1 some items skipped (incl.
 unresolved conflicts), 2 non-fatal failure, 3 fatal. Combined via
 `exitCode (anySkipped, anyFailure)` (`uicommon.ml:1213-1222`).
+Progress lines go to stderr unless `terse` or `silent`: `<version>: Contacting
+server...` (also hidden by `contactquietly`), `Looking for changes`, `Reconciling
+changes`, `Propagating updates` and `Saving synchronizer state`. The planned
+transfer summary (`N items will be synced, M skipped` with the bytes each way)
+and the synchronization summary follow the action log's console rules; a run with
+nothing to propagate reports `Nothing to do: ...` (no items) or `No updates to
+propagate` (only skipped items) instead of the last two progress lines. During
+propagation a transient `NN%  done/total  (bytes of bytes)  ETA` meter is drawn
+on stdout and erased around each action-log line.
 Silent mode suppresses normal progress and successful decision rows, while
 unresolved conflicts and path errors remain visible (`uitext.ml:418-425,
 568-581`).
@@ -93,8 +112,11 @@ spellings through both executables.
 `backupcurrentnot`→`backupcurrnot`, `backuplocation`→`backuploc`,
 `mirrorversions`/`backupversions`→`maxbackups`, `killServer`→`killserver`,
 `showArchiveName`→`showarchive`, `host`→`listen`, `testServer`→`testserver`,
-`moves-experimental`→`movesExperimental`, `watchBackend`→`watchbackend`,
+`moves-experimental`→`movesexperimental`, `watchBackend`→`watchbackend`,
 `watchScanInterval`→`watchscaninterval`, `clientHostName`→`clienthostname`.
+The lowercase `-clienthostname` and `-movesexperimental` and the camelCase
+`-movesExperimental` are unknown options, as upstream spells them only
+`clientHostName` and `moves-experimental`.
 
 **C-CLI-10** (P1) `fat=true` changes defaults to `perms=0`,
 `dontchmod=true`, `ignorecase=true`, `links=false`, and
@@ -133,8 +155,19 @@ canceled. Non-terminal input falls back to line commands.
 
 Reconciliation rows show replica 1's status to the left of the direction
 arrow and replica 2's to the right, followed by the path. An unchanged side
-is blank. A new file is labeled `new file` on the side where it was created.
-Rows for path errors use an error message instead of the status columns.
+is blank. A new file is labeled `new file` on the side where it was created,
+but only `file`, `link` or `dir` when no archive existed. Each status is padded
+to eight columns and the row ends with two spaces. Rows for path errors show
+`error` in place of the arrow. Batch runs follow each row with the per-replica
+details (root label, state, modification time, size, permissions) unless `terse`
+or `silent`; a path error is followed by its message. Interactive listings begin
+with a header naming the two roots.
+Echo each key typed at a prompt, since a terminal in key mode does not.
+A key no command accepts reports `Unrecognized command 'K': try again  [type '?' or F1 for help]`;
+Enter with no default reports `No default command [type '?' or F1 for help]`.
+`?` lists the commands of the reconciliation, proceed, first-sync, merge and
+dangerous-deletion prompts. EOF reports
+`Error: Failure reading from the standard input (End of file)` and exits 3.
 
 Explicit `color=true` enables ANSI colors even with `NO_COLOR`, `TERM=dumb`,
 non-terminal output or dumb-TTY input. Automatic color requires both output

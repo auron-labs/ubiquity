@@ -53,6 +53,9 @@ func TestArgumentErrorText(t *testing.T) {
 		{[]string{"-perms", "x"}, "wrong argument `x'; option `-perms' expects an integer"},
 		{[]string{"-label"}, "option `-label' needs an argument"},
 		{[]string{"-nosuch=1"}, "unknown option `-nosuch'"},
+		{[]string{"-clienthostname", "x"}, "unknown option `-clienthostname'"},
+		{[]string{"-movesexperimental"}, "unknown option `-movesexperimental'"},
+		{[]string{"-movesExperimental"}, "unknown option `-movesExperimental'"},
 		{[]string{"-rshcmd", "rsh"}, "the rshcmd preference is no longer supported (use sshcmd)"},
 	} {
 		_, err := Parse(tc.args)
@@ -60,5 +63,15 @@ func TestArgumentErrorText(t *testing.T) {
 		if !errors.As(err, &argument) || argument.Msg != tc.want {
 			t.Errorf("Parse(%q) = %v, want %q", tc.args, err, tc.want)
 		}
+	}
+}
+
+func TestUpstreamSpellingsAccepted(t *testing.T) {
+	p, err := Parse([]string{"-clientHostName", "x", "-moves-experimental"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Overrides["clienthostname"]) != 1 || len(p.Overrides["movesexperimental"]) != 1 {
+		t.Fatalf("overrides=%v", p.Overrides)
 	}
 }

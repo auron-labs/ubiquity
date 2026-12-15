@@ -1,0 +1,5 @@
+[BGN] Copying f from [CWD]/a to [CWD]/b
+[END] Copying f
+[BGN] Copying keep from [CWD]/b to [CWD]/a
+[END] Copying keep
+Synchronization complete at [..]  (2 items transferred, 0 skipped, 0 failed)

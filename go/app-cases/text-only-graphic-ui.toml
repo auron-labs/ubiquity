@@ -1,0 +1,4 @@
+bin.name = "unison-case"
+args = ["-ui", "graphic"]
+status.code = 1
+fs.sandbox = true

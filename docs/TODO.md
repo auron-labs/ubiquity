@@ -280,8 +280,8 @@ Counts measure checks, not completed features or universal compatibility.
 - [x] Run random histories to a clean 200 seeds at 20 rounds with the local
   runner (`--random-seeds`, `--random-rounds`; see
   [RANDOM](../test/parity/RANDOM.md)).
-- [ ] Add an SSH variant of random histories; they currently use the local
-  runner only. Run it to a clean 200 seeds at 20 rounds.
+- [x] Add an SSH variant of random histories (`TestRandomHistoriesSSH`). Run it
+  to a clean 200 seeds at 20 rounds.
 - [ ] Decide and implement crash-leftover recovery (C-PROP-6, D-8): transfer
   temps and staging directories left by a killed run, the archive lock scope
   and the move-aside window in `prop.CommitReplacement`.

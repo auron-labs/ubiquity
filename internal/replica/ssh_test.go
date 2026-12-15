@@ -94,7 +94,7 @@ func TestRemoteSync(t *testing.T) {
 			if got, err := os.Readlink(filepath.Join(b, "lnk")); err != nil || got != "big" {
 				t.Fatalf("lnk -> %q (%v)", got, err)
 			}
-			if out := run(); !strings.Contains(out, "0 items will be synced") {
+			if out := run(); !strings.Contains(out, "Nothing to do: replicas have not changed since last sync.") {
 				t.Fatalf("repeat run was not a no-op:\n%s", out)
 			}
 

@@ -1,0 +1,9 @@
+This Unison binary only provides the text GUI...
+Usage: unison [options]
+    or unison root1 root2 [options]
+    or unison profilename [options]
+
+For a list of options, type "unison -help".
+For a tutorial on basic usage, type "unison -doc tutorial".
+For other documentation, type "unison -doc topics".
+To start interactive profile selection, type "unison -i".

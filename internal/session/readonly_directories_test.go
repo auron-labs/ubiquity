@@ -44,7 +44,7 @@ func TestReadonlyDirectoriesFinalizeAfterChildren(t *testing.T) {
 			t.Fatalf("final permissions: %v %v", info, err)
 		}
 	}
-	if code, out := runSync(t, a, b, st, ov); code != 0 || !strings.Contains(out, "0 items will be synced") {
+	if code, out := runSync(t, a, b, st, ov); code != 0 || !strings.Contains(out, "Nothing to do") {
 		t.Fatalf("repeat %d: %s", code, out)
 	}
 	writableTree(a)

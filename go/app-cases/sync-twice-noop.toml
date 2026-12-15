@@ -1,0 +1,5 @@
+bin.name = "unison-case"
+args = ["--ga-twice", "a", "b", "-batch", "-ui", "text", "-dumbtty"]
+status.code = 0
+fs.sandbox = true
+fs.base = "sync-twice-noop.in"

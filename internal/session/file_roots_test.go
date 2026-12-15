@@ -30,7 +30,7 @@ func TestRegularFileRootsSynchronizeAndTrackDeletion(t *testing.T) {
 	if readFile(t, b) != "initial" {
 		t.Fatal("initial contents lost")
 	}
-	if code, out := runSync(t, a, b, st, nil); code != 0 || !strings.Contains(out, "0 items will be synced") {
+	if code, out := runSync(t, a, b, st, nil); code != 0 || !strings.Contains(out, "Nothing to do") {
 		t.Fatalf("repeat %d: %s", code, out)
 	}
 	writeFile(t, b, "reverse edit")

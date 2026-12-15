@@ -1,0 +1,5 @@
+bin.name = "unison-case"
+args = ["a", "b", "-batch", "-ui", "text", "-dumbtty", "-perms", "0"]
+status.code = 0
+fs.sandbox = true
+fs.base = "sync-perms-zero.in"

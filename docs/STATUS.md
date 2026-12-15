@@ -1,6 +1,6 @@
 # Status
 
-## Current state — 2026-11-22
+## Current state — 2026-12-14
 
 The qualification record dated 2026-10-27 covers the declared corpus and
 bounded model only; it is not a production or real-machine qualification.
@@ -35,9 +35,15 @@ in a disposable Linux VM (8 vCPU, 16 GB, kernel 6.8, Docker 29.7.0).
 | `run-f1kl3h9u` | `1a87162` (local merge of `4cc9f10` and the #36 branch) | 1,692 passed, 0 failed, 0 skipped |
 | `run-zm9nh_8y` | `362e681` (main after #36) | 1,692 passed, 0 failed, 0 skipped |
 | `run-u62ji3oh` | `3d5b26b` (local merge of `362e681` and the #39 branch; its tree is identical to main `14557fc`) | 1,704 passed, 0 failed, 0 skipped |
+| `branch-corpus-20261214T222321Z` | `efc53b3` (upstream text-UI output) | 1,740 passed, 0 failed, 0 skipped, 0 incomplete |
+| `random-local-200x20-20261214T230447Z` | `623d035` | `TestRandomHistories`, seeds 1–200 at 20 rounds: 200 passed |
+| `random-ssh-200x20-20261214T225136Z` | `623d035` | `TestRandomHistoriesSSH`, seeds 1–200 at 20 rounds: 200 passed |
 
-The default random histories (seeds 1–3, 12 rounds) are part of the last four
-runs. The release-only crash probe is not part of any default run.
+The default random histories (seeds 1–3, 12 rounds) are part of the full runs
+from `run-_ozm5mjq` on. The release-only crash probe is not part of any default
+run. The last three rows ran on a 7-CPU Linux workstation with Docker 29.7.2,
+not the disposable VM; the two 200-seed runs ran only the named test, in four
+50-seed shards of the parity image.
 
 On `14557fc` the host checks pass: `go vet ./...`,
 `go vet -tags qualification ./test/parity`,
@@ -68,10 +74,9 @@ On `14557fc` the host checks pass: `go vet ./...`,
    the five later full runs or in 300 local repetitions of that test. The local
    copy path runs `rsync` without a timeout (`CopyFile` in
    `internal/prop/prop.go`).
-3. **Random histories.** On `14557fc`, seeds 1 to 200 at 20 rounds pass with
-   the local runner. Seed 61 had exposed the C-REC-20 difference fixed in #39.
-   Higher seeds have not been run. Random histories use the local runner only;
-   there is no SSH variant.
+3. **Random histories.** On `623d035`, seeds 1 to 200 at 20 rounds pass in
+   both the local and the SSH lane. Seed 61 had exposed the C-REC-20 difference
+   fixed in #39. Higher seeds have not been run.
 
 ### Not established by any evidence
 
@@ -86,16 +91,11 @@ On `14557fc` the host checks pass: `go vet ./...`,
 - A macOS build: `internal/state/lock.go` uses `unix.O_PATH`, which does not
   compile there.
 
-### Pending decision
-
-The design for crash leftovers (item 1) is not chosen. It must cover directory
-staging leftovers, the lock scope and the move-aside window in
-`CommitReplacement`. It is not the next task.
-
 ### Next task
 
-Add an SSH variant of the random histories, then run both variants to a clean
-200 seeds at 20 rounds.
+Choose the design for crash leftovers (item 1). It must cover directory
+staging leftovers, the lock scope and the move-aside window in
+`CommitReplacement`.
 
 ## Historical record: corpus qualification — 2026-10-27
 

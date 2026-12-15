@@ -4,79 +4,85 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/aaronflorey/unison-rs/internal/core"
 	"github.com/aaronflorey/unison-rs/internal/pred"
 	"github.com/aaronflorey/unison-rs/internal/recon"
+	"github.com/aaronflorey/unison-rs/internal/replica"
 	"github.com/aaronflorey/unison-rs/internal/terminal"
 )
 
-func report(w io.Writer, items []core.ReconItem, silent, color bool) {
-	synced := 0
-	skipped := 0
+// report prints the batch listing of reconciled items (uitext.ml). Problems
+// and conflicts show even when silent; details accompany rows unless terse.
+func (r *syncRun) report(items []core.ReconItem) {
 	for _, it := range items {
+		conflict := it.Direction == core.Conflict
+		if r.Silent && it.Problem == "" && !conflict {
+			continue
+		}
+		if r.Silent && conflict {
+			fmt.Fprintln(r.out)
+		}
+		fmt.Fprintln(r.out, r.decisionLine(it))
 		if it.Problem != "" {
-			fmt.Fprintln(w, decisionLine(color, it))
-			skipped++
-			continue
+			fmt.Fprintln(r.out, it.Problem)
+		} else if !r.Terse {
+			r.displayDetails(it)
 		}
-		if silent && it.Direction != core.Conflict {
-			continue
-		}
-		fmt.Fprintln(w, decisionLine(color, it))
-		if it.Direction == core.Conflict {
-			skipped++
-		} else {
-			synced++
-		}
-	}
-	if !silent {
-		fmt.Fprintf(w, "\n%d items will be synced, %d skipped\n", synced, skipped)
 	}
 }
 
-func statusWord(rc core.ReplicaContent) string {
-	if rc.Status == core.Unchanged {
+// shortStatus is one replica's eight-column status (Uicommon.replicaContent2shortString).
+// Without an archive, creations are plain "file", "link" or "dir".
+func shortStatus(rc core.ReplicaContent, foundArchive bool) string {
+	switch {
+	case rc.Status == core.Unchanged:
 		return ""
-	}
-	if rc.Status == core.MovedIn || rc.Status == core.MovedOut {
+	case rc.Status == core.MovedIn || rc.Status == core.MovedOut:
 		if rc.Typ == core.Dir {
 			return "rnmd dir"
 		}
 		return "renamed"
-	}
-	t := "file"
-	switch rc.Typ {
-	case core.Dir:
-		t = "dir"
-	case core.Symlink:
-		t = "link"
-	case core.Absent:
-		t = "deleted"
-	}
-	switch rc.Status {
-	case core.Created:
-		return "new " + t
-	case core.Deleted:
+	case rc.Status == core.Deleted && rc.Typ == core.Absent:
 		return "deleted"
-	case core.PropsChanged:
-		return "props"
-	case core.Modified:
-		switch rc.Typ {
-		case core.Dir:
-			return "chgd dir"
-		case core.Symlink:
-			return "chgd lnk"
-		default:
+	}
+	creation := func(plain string) string {
+		if foundArchive {
+			return "new " + plain
+		}
+		return plain
+	}
+	switch rc.Typ {
+	case core.File:
+		switch rc.Status {
+		case core.Created:
+			return creation("file")
+		case core.Modified:
 			return "changed"
+		case core.PropsChanged:
+			return "props"
+		}
+	case core.Symlink:
+		switch rc.Status {
+		case core.Created:
+			return creation("link")
+		case core.Modified:
+			return "chgd lnk"
+		}
+	case core.Dir:
+		switch rc.Status {
+		case core.Created:
+			return creation("dir")
+		case core.Modified:
+			return "chgd dir"
+		case core.PropsChanged:
+			return "props"
 		}
 	}
-	return t
+	return ""
 }
 
 func displayPath(it core.ReconItem) string {
@@ -111,9 +117,10 @@ func liveContent(it core.ReconItem, side int) core.ReplicaContent {
 	return it.Content(side)
 }
 
-func decisionLine(color bool, it core.ReconItem) string {
+// decisionLine is one row of the listing, with upstream's trailing spaces.
+func (r *syncRun) decisionLine(it core.ReconItem) string {
 	if it.Problem != "" {
-		return fmt.Sprintf("  %s: %s: %s", terminal.Style(color, "31", "error"), it.Path, it.Problem)
+		return fmt.Sprintf("%-8s %s %-8s   %s  ", "", terminal.Style(r.color, "31", "error"), "", displayPath(it))
 	}
 	arrow, code := it.Direction.Arrow(), "1;35"
 	switch it.Direction {
@@ -127,42 +134,198 @@ func decisionLine(color bool, it core.ReconItem) string {
 	if it.Direction != it.DefaultDirection {
 		arrow = strings.ReplaceAll(arrow, "-", "=")
 	}
-	return fmt.Sprintf("%-8s %s %-8s   %s", statusWord(it.Rc1), terminal.Style(color, code, arrow), statusWord(it.Rc2), displayPath(it))
+	return fmt.Sprintf("%-8s %s %-8s   %s  ", shortStatus(it.Rc1, r.foundArchive), terminal.Style(r.color, code, arrow),
+		shortStatus(it.Rc2, r.foundArchive), displayPath(it))
 }
 
-func displayDetails(out io.Writer, it core.ReconItem) {
-	fmt.Fprintf(out, "  %s\n", displayPath(it))
+// rootsHeader names the replica columns of the interactive listing.
+func (r *syncRun) rootsHeader() string {
+	labels := r.rootLabels()
+	return fmt.Sprintf("\n%-12.12s   %-12.12s       \n", labels[0], labels[1])
+}
+
+func permString(perm, mask uint32) string {
+	if mask == 0 {
+		return "unknown permissions"
+	}
+	bit := func(bit uint32, unknown, off, on string) string {
+		if bit&mask == 0 {
+			return unknown
+		}
+		if perm&bit != 0 {
+			return on
+		}
+		return off
+	}
+	return bit(0o4000, "", "-", "S") + bit(0o2000, "", "-", "s") + bit(0o1000, "?", "", "t") +
+		bit(0o400, "?", "-", "r") + bit(0o200, "?", "-", "w") + bit(0o100, "?", "-", "x") +
+		bit(0o040, "?", "-", "r") + bit(0o020, "?", "-", "w") + bit(0o010, "?", "-", "x") +
+		bit(0o004, "?", "-", "r") + bit(0o002, "?", "-", "w") + bit(0o001, "?", "-", "x")
+}
+
+func (r *syncRun) propsString(rc core.ReplicaContent) string {
+	t := time.Unix(0, rc.Desc.Mtime).Local()
+	return fmt.Sprintf("modified on %04d-%02d-%02d at %2d:%02d:%02d  size %-9d %s", t.Year(), int(t.Month()), t.Day(),
+		t.Hour(), t.Minute(), t.Second(), rc.Size, permString(rc.Desc.Perm, r.PS.PermMask))
+}
+
+// longStatus is Uicommon.replicaContent2string for the details view.
+func (r *syncRun) longStatus(rc core.ReplicaContent) string {
+	switch {
+	case rc.Status == core.Unchanged && rc.Typ == core.Absent:
+		return "absent"
+	case rc.Status == core.Unchanged:
+		return fmt.Sprintf("unchanged %-7.7s  %s", rc.Typ, r.propsString(rc))
+	case rc.Status == core.Deleted && rc.Typ == core.Absent:
+		return "deleted"
+	case rc.Status == core.MovedOut || rc.Status == core.MovedIn:
+		if rc.Typ == core.Dir {
+			return "moved/renamed dir  " + r.propsString(rc)
+		}
+		return "moved/renamed fil  " + r.propsString(rc)
+	}
+	creation := func(plain string) string {
+		if r.foundArchive {
+			return "new " + plain
+		}
+		return plain
+	}
+	label := ""
+	switch rc.Typ {
+	case core.File:
+		switch rc.Status {
+		case core.Created:
+			label = creation("file")
+		case core.Modified:
+			label = "changed file"
+		case core.PropsChanged:
+			label = "changed props"
+		}
+	case core.Symlink:
+		switch rc.Status {
+		case core.Created:
+			label = creation("symlink")
+		case core.Modified:
+			label = "changed symlink"
+		}
+	case core.Dir:
+		switch rc.Status {
+		case core.Created:
+			label = creation("dir")
+		case core.Modified:
+			label = "changed dir"
+		case core.PropsChanged:
+			label = "dir props changed"
+		}
+	}
+	if label == "" {
+		return "absent"
+	}
+	return fmt.Sprintf("%-17s  %s", label, r.propsString(rc))
+}
+
+// displayDetails prints the per-replica state of an item (uitext.ml
+// displayDetails).
+func (r *syncRun) displayDetails(it core.ReconItem) {
 	if it.Problem != "" {
-		fmt.Fprintln(out, "  "+it.Problem)
+		fmt.Fprintf(r.out, "Error: %s\n\n", it.Problem)
 		return
 	}
-	for i, rc := range []core.ReplicaContent{liveContent(it, 1), liveContent(it, 2)} {
-		fmt.Fprintf(out, "  root %d: %s", i+1, rc.Typ)
-		if rc.Typ != core.Absent {
-			fmt.Fprintf(out, ", permissions %04o, %d bytes, modified %s", rc.Desc.Perm, rc.Desc.Size, time.Unix(0, rc.Desc.Mtime).Format(time.RFC3339Nano))
-			if rc.Desc.Uid >= 0 {
-				owner := strconv.Itoa(rc.Desc.Uid)
-				if rc.Desc.UidName != "" {
-					owner = rc.Desc.UidName
-				}
-				fmt.Fprintf(out, ", owner %s", owner)
-			}
-			if rc.Desc.Gid >= 0 {
-				group := strconv.Itoa(rc.Desc.Gid)
-				if rc.Desc.GidName != "" {
-					group = rc.Desc.GidName
-				}
-				fmt.Fprintf(out, ", group %s", group)
-			}
-		}
-		fmt.Fprintln(out)
+	labels := r.rootLabels()
+	for side := 1; side <= 2; side++ {
+		fmt.Fprintf(r.out, "%-12.12s : %s\n", labels[side-1], r.longStatus(liveContent(it, side)))
 	}
 }
+
+func (r *syncRun) reconciliationHelp(conflict bool) []terminal.HelpRow {
+	toRight, toLeft := "left to right", "right to left"
+	if labels := r.rootLabels(); !replica.IsLocal(r.targets[0]) || !replica.IsLocal(r.targets[1]) {
+		toRight, toLeft = "from "+labels[0]+" to "+labels[1], "from "+labels[1]+" to "+labels[0]
+	}
+	follow := "f"
+	if !conflict {
+		follow = "<ret> or f or <spc>"
+	}
+	return []terminal.HelpRow{
+		{Keys: follow, Doc: "follow unison's recommendation (if any)"},
+		{Keys: "n or j or <down> or <tab>", Doc: "go to the next item"},
+		{Keys: "p or b or k or <up> or <shift+tab>", Doc: "go back to previous item"},
+		{Keys: "<del> or <bsp> or <del>", Doc: "revert then go back to previous item"},
+		{Keys: "0 or <home>", Doc: "go to the start of the list"},
+		{Keys: "9 or <end>", Doc: "go to the end of the list"},
+		{Keys: "5 or <pg down>", Doc: "go forward to the middle of the following items"},
+		{Keys: "6 or <pg up>", Doc: "go backward to the middle of the preceding items"},
+		{Keys: "R", Doc: "reverse the list of paths"},
+		{Keys: "d", Doc: "show differences (curr or match)"},
+		{Keys: "x", Doc: "show details (curr or match)"},
+		{Keys: "L", Doc: "list all (or matching) following changes tersely"},
+		{Keys: "l", Doc: "list all (or matching) following changes with details"},
+		{Keys: "A or *", Doc: "match all the following"},
+		{Keys: "1", Doc: "match all the following that propagate " + toRight},
+		{Keys: "2", Doc: "match all the following that propagate " + toLeft},
+		{Keys: "C", Doc: "match all the following conflicts"},
+		{Keys: "P or =", Doc: "match all the following with only props changes"},
+		{Keys: "M", Doc: "match all the following merges"},
+		{Keys: "X or !", Doc: "invert the matching condition"},
+		{Keys: "&", Doc: "and the last two matching conditions"},
+		{Keys: "|", Doc: "or the last two matching conditions"},
+		{Keys: "D or _", Doc: "delete/pop the active matching condition"},
+		{Keys: "U or $", Doc: "unmatch (select current)"},
+		{Keys: "r or u", Doc: "revert to unison's default recommendation (curr or match)"},
+		{Keys: "m", Doc: "merge the versions (curr or match)"},
+		{Keys: "> or . or <right>", Doc: "propagate from " + toRight + " (curr or match)"},
+		{Keys: "< or , or <left>", Doc: "propagate from " + toLeft + " (curr or match)"},
+		{Keys: "] or \"", Doc: "resolve conflicts in favor of the newer (curr or match)"},
+		{Keys: "[ or '", Doc: "resolve conflicts in favor of the older (curr or match)"},
+		{Keys: "c", Doc: "resolve conflicts in favor of changed (curr or match)"},
+		{Keys: "i", Doc: "invert direction of propagation (curr or match)"},
+		{Keys: "/ or :", Doc: "skip (curr or match)"},
+		{Keys: "%", Doc: "skip all the following"},
+		{Keys: "-", Doc: "skip and discard for this session (curr or match)"},
+		{Keys: "+", Doc: "skip and discard all the following"},
+		{Keys: "I", Doc: "ignore this path permanently"},
+		{Keys: "E", Doc: "permanently ignore files with this extension"},
+		{Keys: "N", Doc: "permanently ignore paths ending with this name"},
+		{Keys: "s", Doc: "stop reconciling and go to the proceed menu"},
+		{Keys: "g", Doc: "proceed immediately to propagating changes"},
+		{Keys: "q or <esc>", Doc: "exit unison without propagating any changes"},
+	}
+}
+
+var proceedHelp = []terminal.HelpRow{
+	{Keys: "y or g", Doc: "Yes: proceed with updates as selected above"},
+	{Keys: "n", Doc: "No: go through reconciliation process again"},
+	{Keys: "p or b", Doc: "go back to the last item of the reconciliation"},
+	{Keys: "N", Doc: "sort by Name"},
+	{Keys: "S", Doc: "sort by Size"},
+	{Keys: "W", Doc: "sort neW first (toggle)"},
+	{Keys: "D", Doc: "Default ordering"},
+	{Keys: "R", Doc: "Reverse the sort order"},
+	{Keys: "q or <esc>", Doc: "exit unison without propagating any changes"},
+}
+
+var (
+	archiveWarningHelp = []terminal.HelpRow{
+		{Keys: "<ret> or <ret> or <spc> or y", Doc: "Continue"},
+		{Keys: "n or q or x", Doc: "Exit"},
+	}
+	dangerousPathHelp = []terminal.HelpRow{
+		{Keys: "y", Doc: "Continue"},
+		{Keys: "n or q or x or <ret>", Doc: "Exit"},
+	}
+	mergeConfirmHelp = []terminal.HelpRow{
+		{Keys: "y or g", Doc: "Yes: commit"},
+		{Keys: "n", Doc: "No: leave this file unchanged"},
+	}
+)
 
 // reconcile lets the user review and override the planned items.
 func (r *syncRun) reconcile(ctx context.Context, items []core.ReconItem, ordering *sortOrder) ([]core.ReconItem, error) {
 	in, out := r.ui, r.out
 	auto := r.Auto
+	if len(items) != 0 && !r.Silent {
+		fmt.Fprint(out, r.rootsHeader())
+	}
 	var matching selectionStack
 	shared := map[string]bool{}
 	shareChoice := func(item core.ReconItem) {
@@ -180,6 +343,7 @@ func (r *syncRun) reconcile(ctx context.Context, items []core.ReconItem, orderin
 		defaultReasons[it.Path] = it.Reason
 	}
 	i := 0
+	proceedRetry := false
 	for {
 		if i >= len(items) {
 			updates := false
@@ -189,19 +353,29 @@ func (r *syncRun) reconcile(ctx context.Context, items []core.ReconItem, orderin
 			if !updates {
 				return items, nil
 			}
-			fmt.Fprint(out, "Proceed with propagating updates? [yn] ")
-			key, err := in.Key()
+			if err := r.logPlan(ctx, items); err != nil {
+				return nil, err
+			}
+			prefix := "\n"
+			if proceedRetry {
+				prefix = ""
+			}
+			proceedRetry = false
+			fmt.Fprint(out, prefix+"Proceed with propagating updates? [] ")
+			key, err := in.EchoedKey()
 			if err != nil {
 				return nil, err
 			}
-			fmt.Fprintln(out, key)
 			switch key {
 			case "y", "g":
+				in.EndLine()
 				return items, nil
 			case "n":
+				in.EndLine()
 				i, auto = 0, false
 				matching = nil
 			case "p", "b":
+				in.EndLine()
 				i, auto = len(items)-1, false
 				matching = nil
 			case "N", "S":
@@ -216,19 +390,26 @@ func (r *syncRun) reconcile(ctx context.Context, items []core.ReconItem, orderin
 			case "R":
 				slices.Reverse(items)
 			case "q", "\x1b":
+				in.EndLine()
 				return nil, errors.New("Synchronization aborted")
+			case "?", "\x1bOP":
+				in.EndLine()
+				terminal.WriteHelp(out, proceedHelp)
+				proceedRetry = true
 			default:
-				fmt.Fprintln(out, "y: proceed; n: review; N/S: sort name/size; W: toggle new first; D: default sort; R: reverse; q: quit")
+				in.Unrecognized(key)
+				proceedRetry = true
 			}
 			continue
 		}
+		proceedRetry = false
 		it := &items[i]
 		if it.Problem != "" {
-			fmt.Fprintln(out, decisionLine(r.color, *it))
+			fmt.Fprintln(out, r.decisionLine(*it))
 			i++
 			continue
 		}
-		fmt.Fprint(out, decisionLine(r.color, *it), "  ")
+		fmt.Fprint(out, r.decisionLine(*it))
 		if auto && it.Direction != core.Conflict {
 			fmt.Fprintln(out)
 			i++
@@ -239,11 +420,10 @@ func (r *syncRun) reconcile(ctx context.Context, items []core.ReconItem, orderin
 			prompt = "[] "
 		}
 		fmt.Fprint(out, prompt)
-		key, err := in.Key()
+		key, err := in.EchoedKey()
 		if err != nil {
 			return nil, err
 		}
-		fmt.Fprintln(out, key)
 		if key == "I" || key == "E" || key == "N" {
 			if err := r.ignore(ctx, key, it.PathFor(1)); err != nil {
 				return nil, err
@@ -297,14 +477,21 @@ func (r *syncRun) reconcile(ctx context.Context, items []core.ReconItem, orderin
 			changed := false
 			switch key {
 			case "", " ", "f":
-				if it.Direction == core.Conflict {
-					fmt.Fprintln(out, "No default action [type '?' for help]")
-				} else {
+				switch {
+				case it.Direction != core.Conflict:
+					in.EndLine()
 					i++
+				case key == "f":
+					in.EndLine()
+					fmt.Fprintln(out, "No default action [type '?' for help]")
+				default:
+					in.Unrecognized(key)
 				}
 			case "n", "j", "\t", "\x1b[B":
+				in.EndLine()
 				i++
 			case "p", "b", "k", "\x1b[A", "\x1b[Z":
+				in.EndLine()
 				if i > 0 {
 					i--
 				}
@@ -315,8 +502,10 @@ func (r *syncRun) reconcile(ctx context.Context, items []core.ReconItem, orderin
 					i--
 				}
 			case "0", "\x1b[H", "\x1b[1~":
+				in.EndLine()
 				i = 0
 			case "9", "\x1b[F", "\x1b[4~":
+				in.EndLine()
 				i = len(items) - 1
 			case "5", "\x1b[6~":
 				i += (len(items) - i) / 2
@@ -375,35 +564,43 @@ func (r *syncRun) reconcile(ctx context.Context, items []core.ReconItem, orderin
 			case "+":
 				items = items[:i+1]
 			case "s":
+				in.EndLine()
 				i = len(items)
 			case "g":
+				in.EndLine()
 				return items, nil
 			case "q", "\x1b":
+				in.EndLine()
 				return nil, errors.New("Synchronization aborted")
 			case "d":
 				if err := r.showDiff(ctx, *it); err != nil {
 					fmt.Fprintln(out, err)
 				}
 			case "x":
-				displayDetails(out, *it)
+				r.displayDetails(*it)
 			case "l", "L":
 				for _, item := range items[i:] {
 					if !matching.matches(item) {
 						continue
 					}
-					fmt.Fprintln(out, decisionLine(r.color, item))
+					fmt.Fprintln(out, r.decisionLine(item))
 					if key == "l" {
-						displayDetails(out, item)
+						r.displayDetails(item)
 					}
 				}
 			default:
-				fmt.Fprintln(out, "f: follow recommendation; n/p: next/previous; >/<: choose direction; /: skip; r: revert; m: merge; d: diff; x: details; I/E/N: permanently ignore path/extension/name; A/1/2/C/P/M: match following items; X: invert match; &/|: combine; D: pop; U: clear; -: discard; s: proceed menu; g: propagate; q: quit")
+				if terminal.IsHelp(key) {
+					in.EndLine()
+					terminal.WriteHelp(out, r.reconciliationHelp(it.Direction == core.Conflict))
+				} else {
+					in.Unrecognized(key)
+				}
 			}
 			if changed || key == "\x7f" || key == "\b" || key == "\x1b[3~" {
 				shareChoice(*it)
 			}
 			if changed && !bulk {
-				fmt.Fprintln(out, decisionLine(r.color, *it))
+				fmt.Fprintln(out, r.decisionLine(*it))
 				i++
 			}
 		}

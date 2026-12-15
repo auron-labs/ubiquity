@@ -21,16 +21,16 @@ func TestDecisionLineReplicaColumns(t *testing.T) {
 		direction     core.Direction
 		problem, want string
 	}{
-		{"new-right", absent, created, core.Replica2ToReplica1, "", "         <---- new file   example.txt"},
-		{"new-left", created, absent, core.Replica1ToReplica2, "", "new file ---->            example.txt"},
-		{"deleted-left", deleted, unchanged, core.Replica1ToReplica2, "", "deleted  ---->            example.txt"},
-		{"deleted-right", unchanged, deleted, core.Replica2ToReplica1, "", "         <---- deleted    example.txt"},
-		{"empty-columns", absent, absent, core.Conflict, "", "         <-?->            example.txt"},
-		{"error", absent, created, core.Conflict, "scan failed", "  error: example.txt: scan failed"},
+		{"new-right", absent, created, core.Replica2ToReplica1, "", "         <---- new file   example.txt  "},
+		{"new-left", created, absent, core.Replica1ToReplica2, "", "new file ---->            example.txt  "},
+		{"deleted-left", deleted, unchanged, core.Replica1ToReplica2, "", "deleted  ---->            example.txt  "},
+		{"deleted-right", unchanged, deleted, core.Replica2ToReplica1, "", "         <---- deleted    example.txt  "},
+		{"empty-columns", absent, absent, core.Conflict, "", "         <-?->            example.txt  "},
+		{"error", absent, created, core.Conflict, "scan failed", "         error            example.txt  "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			it := core.ReconItem{Path: "example.txt", Rc1: tc.left, Rc2: tc.right, Direction: tc.direction, DefaultDirection: tc.direction, Problem: tc.problem}
-			if got := decisionLine(false, it); got != tc.want {
+			if got := (&syncRun{foundArchive: true}).decisionLine(it); got != tc.want {
 				t.Fatalf("decisionLine = %q, want %q", got, tc.want)
 			}
 		})
@@ -57,7 +57,9 @@ func TestNewerOlderKeysFollowReconSetDirection(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.item.Direction, tc.item.DefaultDirection = core.Conflict, core.Conflict
-			r := &syncRun{Settings: &Settings{}, ui: terminal.NewInput(strings.NewReader(tc.key + "\ny\n")), out: io.Discard}
+			ui := terminal.NewInput(strings.NewReader(tc.key + "\ny\n"))
+			ui.Open(context.Background(), io.Discard, false)
+			r := &syncRun{Settings: &Settings{Silent: true, Terse: true}, ui: ui, out: io.Discard}
 			items, err := r.reconcile(context.Background(), []core.ReconItem{tc.item}, &sortOrder{})
 			if err != nil {
 				t.Fatal(err)

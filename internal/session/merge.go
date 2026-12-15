@@ -221,7 +221,7 @@ func (r *syncRun) mergeItem(ctx context.Context, it core.ReconItem) error {
 		return err
 	}
 	if !r.Batch && r.Prof.Confirmmerge {
-		accepted := r.ui.Ask("Commit results of merge? [y/n] ", "yg", "n", "")
+		accepted := r.ui.AskWithHelp("Commit results of merge? [] ", "yg", "n", "", mergeConfirmHelp)
 		if err := r.ui.Err(); err != nil {
 			cleanup = false
 			return err

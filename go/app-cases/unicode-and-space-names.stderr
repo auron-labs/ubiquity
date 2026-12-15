@@ -1,0 +1,20 @@
+Unison 2.53.8 (ocaml 4.13.1): Contacting server...
+Looking for changes
+Reconciling changes
+
+4 items will be synced, 0 skipped
+14 B to be synced from a to b
+0 B to be synced from b to a
+Propagating updates
+Unison 2.53.8 (ocaml 4.13.1) started propagating changes at [..] [..]
+[BGN] Copying .keep from [CWD]/b to [CWD]/a
+[END] Copying .keep
+[BGN] Copying café from [CWD]/a to [CWD]/b
+[END] Copying café
+[BGN] Copying café from [CWD]/a to [CWD]/b
+[END] Copying café
+[BGN] Copying space name from [CWD]/a to [CWD]/b
+[END] Copying space name
+Unison 2.53.8 (ocaml 4.13.1) finished propagating changes at [..] [..], [..]
+Saving synchronizer state
+Synchronization complete at [..]  (4 items transferred, 0 skipped, 0 failed)
