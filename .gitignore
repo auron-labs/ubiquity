@@ -10,8 +10,13 @@
 # Scratch / test artifacts
 /tmp-scratch/
 *.out
+!/go/app-cases/**/*.out/
+!/go/app-cases/**/*.out/**
 coverage.*
 /parity-results/
+/.ga-state/
+/.ga-home/
+/.ga-bin/
 __pycache__/
 
 # Editor

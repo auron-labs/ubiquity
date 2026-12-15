@@ -25,7 +25,7 @@ func prepareRun(t *testing.T, a, b, st string, extra map[string]string) (*syncRu
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, planned, err := startRun(ctx, s, t1, t2, terminal.NewInput(strings.NewReader("")), io.Discard, false)
+	r, planned, err := startRun(ctx, s, t1, t2, terminal.NewInput(strings.NewReader("")), io.Discard, io.Discard, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -153,7 +153,7 @@ func TestNativeMovePreservesIdentityAndHistory(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(b, absent)); !os.IsNotExist(err) {
 				t.Fatalf("old move path remains: %v", err)
 			}
-			if code, out := runSync(t, left, right, state, flags); code != 0 || !strings.Contains(out, "0 items will be synced") {
+			if code, out := runSync(t, left, right, state, flags); code != 0 || !strings.Contains(out, "Nothing to do") {
 				t.Fatal(code, out)
 			}
 		})

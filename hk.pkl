@@ -2,27 +2,40 @@ amends "package://github.com/jdx/hk/releases/download/v2.0.1/hk@2.0.1#/Config.pk
 
 import "package://github.com/jdx/hk/releases/download/v2.0.1/hk@2.0.1#/Builtins.pkl"
 
+// Recorded upstream output is compared byte for byte.
+local byteExactOracle = List("go/app-cases/**", "test/go-anything/upstream-help.txt")
+
 local linters = new Mapping<String, Step> {
   ["betterleaks"] = Builtins.betterleaks
-  ["byte_order_marker"] = Builtins.byte_order_marker
+  ["byte_order_marker"] = (Builtins.byte_order_marker) {
+    exclude = byteExactOracle
+  }
   ["check_added_large_files"] = Builtins.check_added_large_files
   ["check_case_conflict"] = Builtins.check_case_conflict
   ["check_executables_have_shebangs"] = Builtins.check_executables_have_shebangs
   ["check_merge_conflict"] = Builtins.check_merge_conflict
   ["check_symlinks"] = Builtins.check_symlinks
   ["detect_private_key"] = Builtins.detect_private_key
-  ["fix_smart_quotes"] = Builtins.fix_smart_quotes
+  ["fix_smart_quotes"] = (Builtins.fix_smart_quotes) {
+    exclude = byteExactOracle
+  }
   ["go_fmt"] = Builtins.go_fmt
   ["golangci_lint"] = Builtins.golangci_lint
   ["golangci_lint_fmt"] = Builtins.golangci_lint_fmt
   ["gomod_tidy"] = Builtins.gomod_tidy
   ["ls_lint"] = Builtins.ls_lint
-  ["mixed_line_ending"] = Builtins.mixed_line_ending
-  ["newlines"] = Builtins.newlines
+  ["mixed_line_ending"] = (Builtins.mixed_line_ending) {
+    exclude = byteExactOracle
+  }
+  ["newlines"] = (Builtins.newlines) {
+    exclude = byteExactOracle
+  }
   ["pinact_update"] = Builtins.pinact_update
   ["pkl_format"] = Builtins.pkl_format
   ["tombi_format"] = Builtins.tombi_format
-  ["trailing_whitespace"] = Builtins.trailing_whitespace
+  ["trailing_whitespace"] = (Builtins.trailing_whitespace) {
+    exclude = byteExactOracle
+  }
   ["zizmor"] = Builtins.zizmor
 }
 

@@ -1,0 +1,4 @@
+bin.name = "unison-case"
+args = ["-version", "-retry", "1"]
+status.code = 0
+fs.sandbox = true

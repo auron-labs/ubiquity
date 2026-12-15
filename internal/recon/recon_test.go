@@ -32,7 +32,7 @@ func TestReconcileRootPreferences(t *testing.T) {
 
 	deleted := map[string]*core.UpdateItem{"g": {Kind: core.Updated, Prev: core.PrevFile, New: core.Content{Typ: core.Absent}}}
 	out := Reconcile(deleted, nil, &Options{NoDeletion: []string{"/data/right"}, Root: roots, MaxSizeThreshold: -1})
-	if len(out.Items) != 1 || out.Items[0].Direction != core.Conflict || out.Items[0].Reason != "deletion of g not allowed" {
+	if len(out.Items) != 1 || out.Items[0].Direction != core.Conflict || out.Items[0].Reason != "would delete a file with nodeletion or nodeletionpartial set" {
 		t.Errorf("nodeletion did not cancel: %+v", out.Items)
 	}
 
