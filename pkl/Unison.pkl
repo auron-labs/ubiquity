@@ -184,8 +184,9 @@ xattrignorenot: Listing<PathSpec> = new Listing {}
 
 // ---- Transfers --------------------------------------------------------------
 
-/// Use the rsync transfer mode for file data.
-rsync: Boolean = true
+/// Copy file data between local roots with the installed rsync executable,
+/// one process per file.
+rsync: Boolean = false
 
 /// Command used for full-file copy fallback (Unison default
 /// "rsync --partial --inplace --compress").

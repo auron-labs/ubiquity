@@ -210,7 +210,7 @@ func DefaultProfile() Profile {
 		Confirmbigdel: true, Perms: 0o1777,
 		Xattrignore:      []string{"Regex !(security|trusted)[.].*", "Path !system.posix_acl_*"},
 		Maxsizethreshold: -1, Copythreshold: -1, Copymax: 1,
-		Xferbycopying: true, Rsync: true, Stream: true,
+		Xferbycopying: true, Stream: true,
 		Copyprog:     "rsync --partial --inplace --compress",
 		Copyprogrest: "rsync --partial --append-verify --compress",
 		Maxthreads:   0, Maxerrors: 1, Maxbackups: 2,
