@@ -113,6 +113,12 @@ func dsn(path, query string) string {
 	return (&url.URL{Scheme: "file", Path: path, RawQuery: query}).String()
 }
 
+// durability applies to every pooled connection, which an Exec would not. In
+// WAL mode NORMAL flushes at checkpoints, including the one in Close, instead
+// of at every commit: a killed process loses nothing, and power loss can drop
+// the newest commits but not corrupt the archive (C-PROP-4).
+const durability = "_pragma=synchronous(NORMAL)"
+
 // Open opens or creates the archive at path and migrates its schema while
 // holding the archive lock, unless ignoreLocks.
 func Open(path string, ignoreLocks bool) (*Archive, error) {
@@ -125,7 +131,7 @@ func Open(path string, ignoreLocks bool) (*Archive, error) {
 		return nil, err
 	}
 	defer unlock()
-	db, err := sql.Open("sqlite", dsn(path, ""))
+	db, err := sql.Open("sqlite", dsn(path, durability))
 	if err != nil {
 		return nil, err
 	}
@@ -316,13 +322,19 @@ func deleteUnder(tx *sql.Tx, replica int, dir string) error {
 	return err
 }
 
-func (a *Archive) LogOp(ts int64, action, path, dir string, bytes int64, status string) error {
-	return a.Tx(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(
-			`INSERT INTO ops(ts,action,path,direction,bytes,status) VALUES(?,?,?,?,?,?)`,
-			ts, action, path, dir, bytes, status)
-		return err
-	})
+// Op is one ops row.
+type Op struct {
+	Time                    int64
+	Action, Path, Direction string
+	Bytes                   int64
+	Status                  string
+}
+
+func (a *Archive) LogOp(tx *sql.Tx, op Op) error {
+	_, err := tx.Exec(
+		`INSERT INTO ops(ts,action,path,direction,bytes,status) VALUES(?,?,?,?,?,?)`,
+		op.Time, op.Action, op.Path, op.Direction, op.Bytes, op.Status)
+	return err
 }
 
 func (a *Archive) LogRun(ts, durationMs, files, bytes, conflicts, errs, exitCode int64) error {
