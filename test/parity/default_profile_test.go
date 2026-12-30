@@ -18,7 +18,7 @@ func TestDefaultProfilePersistence(t *testing.T) {
 					must(t, os.MkdirAll(dir, 0o700))
 				}
 				applyOp(t, a, FileOp{Op: "write", Path: "first", Data: "initial"})
-				root := l.root(engine, b)
+				root := l.root(b)
 				output, code := l.runOne(t, engine, a, b, state, []string{"-label", "temporary"})
 				if code != 0 {
 					t.Fatalf("initial sync exit %d\n%s", code, output)

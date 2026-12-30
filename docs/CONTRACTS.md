@@ -1008,12 +1008,23 @@ This does not establish every transport failure or cross-version staging format.
 `-server` over OpenSSH pipes (system `sshcmd`, `sshargs`, `servercmd`,
 `addversionno`). Socket mode out of scope. IMPLEMENTED with a new
 wire protocol (an encoding/gob stream; see internal/replica/wire.go —
-no legacy marshalling compatibility, per plan scope). Differences from
-upstream: (a) `ssh://host/path` addresses the ABSOLUTE remote path —
-upstream treats it as home-relative and wants `ssh://host//path` for
-absolute; this port accepts and normalizes the `//` form too;
-(b) omitted `servercmd` selects `os.Executable()` as a quoted executable
-path, rather than upstream's application name.
+no legacy marshalling compatibility, per plan scope).
+
+Root paths follow `clroot.ml` `parseUri`: `ssh://host/path` is relative to
+the home directory on the host, `ssh://host//path` is absolute, and
+`ssh://host` (or `ssh://host/`) is the home directory. The server changes to
+`$HOME` when it starts, as `remote.ml` `beAServer` does, so the relative
+forms do not depend on where the remote shell starts it; with `HOME` unset
+it reports that and serves from its current directory.
+`TestSSHRootPaths` compares the four forms with upstream v2.53.8.
+
+An omitted `servercmd` sends the program's own bare command name (the base
+name it was run as), which the login shell on the host resolves on its
+`PATH`. Upstream sends its compiled-in name `unison`; the two agree when the
+port is installed as `unison` (`TestSSHDefaultServerCommand`). A host that
+answers with the OCaml server, with other output, or with nothing fails the
+connection with exit 3 and a message that names the remote command and what
+it sent (`TestSSHReferenceServerIsRejected`).
 
 `sshargs` uses the pinned source's `Util.splitIntoWords` rules: only ASCII
 spaces separate arguments, backslash consumes the next byte literally, a
@@ -1143,7 +1154,6 @@ claim every external program, metadata combination or filesystem fault is tested
 | D-3 | MD5 content fingerprint | SHA-256 |
 | D-4 | in-process rsync algorithm | installed `rsync` executable |
 | D-5 | socket server + unison protocol | SSH `-server` + new gob wire protocol (`internal/replica`) |
-| D-9 | `ssh://host/path` = home-relative, `//path` = absolute | `ssh://host/path` = absolute (`//` accepted) |
 | D-11 | remote copy via rsync algorithm over marshalled protocol | chunked binary file transfer (256KiB frames); `rsync` pref applies only local↔local |
 | D-6 | `-repeat` loops in-process | foreground daemon loop (plan §6): immediate sync, then serialized runs triggered by watcher notifications (debounced), `repeat` poll, `watchScanInterval` rescan; events schedule scans only |
 | D-7 | — | new prefs: `daemon`, `watchBackend` ("fsnotify"\|"watchman"\|"none"), `watchScanInterval` (camelCase signals "new"; CLI also accepts lowercase spellings) |
@@ -1151,6 +1161,11 @@ claim every external program, metadata combination or filesystem fault is tested
 
 D-8 known limitation: transfer temps and staging directories left by a killed
 run are not removed by start-up cleanup; see C-PROP-6.
+
+D-9 is retired: `ssh://host/path` is relative to the remote home directory
+and `ssh://host//path` is absolute, as in the reference (C-XFER-2). A
+profile written for the earlier absolute single-slash reading needs the
+second slash.
 
 D-10 is resolved: `addversionno` now selects an application-version-suffixed
 remote executable, independently of wire compatibility (C-XFER-2).
@@ -1182,9 +1197,9 @@ independent native history and reconcile actual replicas; copying OCaml
 archives into the state directory cannot import history. Native schema
 upgrades and validated path-alias relocation are separate from OCaml reuse.
 
-For D-4/5/9/11, install local rsync and matching Go SSH peers, translate
-home-relative SSH roots to absolute paths, and expect full-frame remote
-transfers. Remote Source deltas and `xferbycopying` content-reuse hints are
+For D-4/5/11, install local rsync and matching Go SSH peers, reachable on
+the host's `PATH` under the client's command name or named by `servercmd`,
+and expect full-frame remote transfers. Remote Source deltas and `xferbycopying` content-reuse hints are
 not implemented. Native propagation and copy programs are serialized, so
 positive `maxthreads`/`copymax` bounds are respected without Source's
 parallel throughput; nonpositive `copymax` scheduling is unqualified.

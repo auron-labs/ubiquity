@@ -36,7 +36,7 @@ func dialServer(t *testing.T) *measuredRemote {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := replica.ParseRoot("ssh://fixture" + t.TempDir())
+	root, err := replica.ParseRoot("ssh://fixture/" + t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -56,15 +56,9 @@ func engines(t *testing.T) []engine {
 	return []engine{{"reference", refBin(t), "prf"}, {"port", goBin(t), "pkl"}}
 }
 
-// sshURI addresses the absolute path p on host. Upstream reads ssh://host/path
-// as relative to the remote home and needs ssh://host//path; the port reads
-// ssh://host/path as absolute.
-func (e engine) sshURI(host, p string) string {
-	if e.name == "reference" {
-		return "ssh://" + host + "/" + p
-	}
-	return "ssh://" + host + p
-}
+// sshURI addresses the absolute path p on host; a single slash after the
+// host would make it relative to the remote home directory.
+func sshURI(host, p string) string { return "ssh://" + host + "/" + p }
 
 // lane says where replica b lives: a local directory, or the same directory
 // reached through each engine's own server over loopback SSH.
@@ -79,9 +73,9 @@ var (
 	lanes     = []lane{localLane, sshLane}
 )
 
-func (l lane) root(e engine, b string) string {
+func (l lane) root(b string) string {
 	if l.remote {
-		return e.sshURI("localhost", b)
+		return sshURI("localhost", b)
 	}
 	return b
 }
@@ -90,7 +84,7 @@ func (l lane) root(e engine, b string) string {
 func (l lane) runOne(t *testing.T, e engine, a, b, st string, flags []string, input ...string) (string, int) {
 	t.Helper()
 	if l.remote {
-		return runOneSSH(t, e.bin, a, l.root(e, b), st, e.bin, flags, input...)
+		return runOneSSH(t, e.bin, a, l.root(b), st, e.bin, flags, input...)
 	}
 	return runOne(t, e.bin, a, b, st, flags, input...)
 }
@@ -538,8 +532,8 @@ func (l lane) run(t *testing.T, s Scenario) {
 	}
 	applyOps(ra1, rb1, s.Init)
 	applyOps(ra2, rb2, s.Init)
-	prepareProfiles(t, s.Profiles, ra1, l.root(ref, rb1), st1)
-	prepareProfiles(t, s.Profiles, ra2, l.root(port, rb2), st2)
+	prepareProfiles(t, s.Profiles, ra1, l.root(rb1), st1)
+	prepareProfiles(t, s.Profiles, ra2, l.root(rb2), st2)
 
 	for i, step := range s.Steps {
 		runRef := func() (string, int) { return l.runOne(t, ref, ra1, rb1, st1, step.Flags, step.Input) }

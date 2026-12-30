@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -57,7 +58,13 @@ func sameRoots(a, b, x, y string) bool { return a == x && b == y || a == y && b 
 // its path with an explicitly aliased archive path. Legacy databases used
 // canonical local paths / SSH URIs, before host-qualified archive identities.
 func legacyRootCandidates(root replica.Root, name string) []string {
-	roots := []string{root.Canon}
+	var roots []string
+	// A home-relative SSH root has no legacy name of its own: its spelling
+	// used to mean an absolute path, so matching it would bind the history
+	// of another directory.
+	if filepath.IsAbs(root.Path) {
+		roots = []string{root.LegacyArchiveRoot(root.Path)}
+	}
 	if !strings.HasPrefix(name, "//") {
 		return roots
 	}
@@ -65,14 +72,10 @@ func legacyRootCandidates(root replica.Root, name string) []string {
 	if !ok || !filepath.IsAbs(oldPath) {
 		return roots
 	}
-	oldRoot := oldPath
-	if root.Kind == replica.SSHKind {
-		oldRoot = strings.TrimSuffix(root.Canon, root.Path) + oldPath
-	}
-	if oldRoot != root.Canon {
+	if oldRoot := root.LegacyArchiveRoot(oldPath); !slices.Contains(roots, oldRoot) {
 		// Explicit identities determine replica orientation when old and
 		// current path pairs overlap (for example, crossed root aliases).
-		roots = []string{oldRoot, root.Canon}
+		roots = append([]string{oldRoot}, roots...)
 	}
 	return roots
 }

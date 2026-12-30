@@ -370,7 +370,7 @@ later interprets the resulting text. Tests cover arguments, quotes, whitespace,
 conditions, consumed/doubled backslashes, trailing escapes and version suffixes,
 including failure without replica changes. A real SSH wrapper captures and
 checks Source argument ordering and literal quote-token boundaries. The
-omitted-command default still quotes the port's own executable path.
+omitted-command default sends the port's own bare command name, quoted.
 
 The original runner handle/process and temporary log disappeared; its retained
 `run-1acom60t` events end without completion. That attempt is explicitly
@@ -1387,11 +1387,9 @@ behaviour, not wire bytes. Skips (not fails) if
 | C-XFER-2 | ssh-pull-update (edit on remote side, pull b→a) | PASS |
 | C-XFER-2 | ssh-subdir-and-delete (deep create + delete over ssh) | PASS |
 
-Root syntax: upstream `ssh://host/path` is home-relative and
-`ssh://host//path` is absolute; the port treats `ssh://host/path` as
-absolute directly (and accepts `//`). The harness maps each binary's
-URI form to the same absolute rb (ref `ssh://localhost//<abs rb1>`,
-go `ssh://localhost<abs rb2>`). Loopback
+Root syntax: `ssh://host/path` is home-relative and `ssh://host//path` is
+absolute in both engines. The harness gives each binary the absolute form
+(`ssh://localhost//<abs rb>`). Loopback
 setup used here: ed25519 key in `~/.ssh/authorized_keys`,
 `ssh-keyscan localhost` → `known_hosts`.
 
@@ -1453,8 +1451,8 @@ removed prefs handled in `internal/cli/flagdefs.go`).
 - Remote wire protocol is an encoding/gob stream (`internal/replica/wire.go`)
   with chunked binary file transfer (256 KiB frames); not the reference's
   marshalled protocol. Behaviour over SSH is parity-tested, bytes are not.
-- `ssh://host/path` addresses the absolute remote path (upstream:
-  home-relative; `//path` = absolute — also accepted here).
+- `ssh://host/path` is relative to the remote home directory and
+  `ssh://host//path` is absolute, as upstream.
 - `rsync` fast path applies only when both roots are local; remote
   transfers stream through the protocol.
 

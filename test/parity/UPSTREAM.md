@@ -126,6 +126,11 @@ tests check that the version-suffixed executable was actually selected.
 shell conditions, whitespace and backslash processing, including failed setup
 without replica changes. `TestSSHServerCommandArguments` captures the actual
 SSH argv to verify host/option ordering and literal quote-token boundaries.
+`TestSSHRootPaths` compares home-relative, absolute and bare-host root paths
+through a stand-in for ssh that gives the server a fixture home directory, so
+it needs no SSH service. `TestSSHDefaultServerCommand` and
+`TestSSHReferenceServerIsRejected` are port-only: the command sent without
+`servercmd`, and the refusal of a host that answers with the reference server.
 An explicit backup directory differs from the environment's default location.
 The harness unsets `UNISONBACKUPDIR` for that test because upstream gives the
 environment priority over the `backupdir` preference.

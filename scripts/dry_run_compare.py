@@ -137,6 +137,8 @@ def main():
     parser.add_argument("profile", type=Path, help="path to a .prf profile")
     parser.add_argument("--ref-bin", default=shutil.which("unison"), help="upstream unison (default: unison on PATH)")
     parser.add_argument("--port-bin", default=ROOT / "bin" / "unison-go", help="ubiquity binary (default: bin/unison-go)")
+    parser.add_argument("--port-servercmd", help="command that starts Ubiquity on a remote root's host; the profile's "
+                        "servercmd names upstream there (default: the port binary's name on that host's PATH)")
     parser.add_argument("--diff-tool", default="diff -u", help="diff command; receives the reference and port plan files")
     parser.add_argument("--output", type=Path, help="new directory for state and plans (default: temporary directory)")
     parser.add_argument("--sort", action="store_true", help="sort plan lines before diffing")
@@ -168,7 +170,12 @@ def main():
             print(f"{label}: removed from profile copy: {'; '.join(removed)}")
         version = subprocess.run([str(binary), "-version"], capture_output=True, text=True, timeout=10).stdout.strip()
         # Upstream compares archives on both hosts; a remote still holds the archive from your real syncs.
-        engine_args = extra + ["-ignorearchives"] if label == "ref" else extra
+        if label == "ref":
+            engine_args = extra + ["-ignorearchives"]
+        elif args.port_servercmd:
+            engine_args = extra + ["-servercmd", args.port_servercmd]
+        else:
+            engine_args = extra
         raw, plan, code = preview(binary, profile.stem, state, engine_args, args.timeout)
         lines = plan_lines(plan, args.sort)
         (output / f"{label}.raw.txt").write_text(raw)
