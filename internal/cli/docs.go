@@ -96,9 +96,10 @@ Positional, profile and repeated -root values must identify exactly two roots.
 Boolean flags accept -name or -name=true/false. Tri-state flags consume one
 value like other flags: -name value or -name=value. Repeat
 list flags to append values; scalar command-line values override the profile.
-Local paths are canonicalized. For SSH, use ssh://user@host//absolute/path;
-this explicit absolute form works in both engines. Here, a single slash also
-means absolute; upstream's single-slash home-relative shorthand is different.
+Local paths are canonicalized. For SSH, ssh://user@host/path is relative to
+the home directory on the host and ssh://user@host//path is absolute. The
+host must have this program installed: by default it is started under the
+name this program was run as, found on the remote PATH.
 -servercmd supplies remote-shell command text; quote executable paths with
 spaces for the remote shell. -sshargs uses space/backslash splitting, not
 shell quote grouping. Remote copies use verified frames, not rsync deltas.

@@ -74,6 +74,14 @@ func run() int {
 		return core.ExitFatal
 	}
 	if _, ok := early["server"]; ok {
+		// remote.ml beAServer: the server works from the home directory,
+		// which is what makes a relative ssh:// root home-relative.
+		if home, ok := os.LookupEnv("HOME"); !ok {
+			fmt.Fprintln(os.Stderr, "Environment variable HOME unbound: executing server in current directory")
+		} else if err := os.Chdir(home); err != nil {
+			fmt.Fprintf(os.Stderr, "Unison server failed: Error in changing working directory:\n%s: %v\n", home, errors.Unwrap(err))
+			return core.ExitSkippy
+		}
 		return server.Run(os.Stdin, os.Stdout, os.Stderr)
 	}
 	if _, ok := early["socket"]; ok {

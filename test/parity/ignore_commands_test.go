@@ -147,7 +147,7 @@ func TestPermanentIgnoreCommands(t *testing.T) {
 						applyOp(t, b, FileOp{Op: "write", Path: name, Data: "right"})
 					}
 					run := func(selected string, extra []string, input ...string) (string, int) {
-						args := []string{selected, a, l.root(engine, b), "-batch", "-ui", "text", "-dumbtty", "-color=false"}
+						args := []string{selected, a, l.root(b), "-batch", "-ui", "text", "-dumbtty", "-color=false"}
 						if l.remote {
 							args = append(args, "-servercmd", filepath.Join(state, "remote-server"), "-sshargs", "-o BatchMode=yes -o ConnectTimeout=5")
 						}

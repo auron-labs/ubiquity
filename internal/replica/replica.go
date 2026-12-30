@@ -29,7 +29,7 @@ type RootKind int
 
 const (
 	LocalKind RootKind = iota // plain path or file:// URI
-	SSHKind                   // ssh://[user@]host[:port]/path
+	SSHKind                   // ssh://[user@]host[:port][/path]
 )
 
 // Root is a parsed replica root (clroot.ml analogue).
@@ -41,14 +41,44 @@ type Root struct {
 	Host string
 	User string
 	Port string
-	// Path is the absolute path: local path for LocalKind, remote
-	// absolute path for SSHKind.
+	// Path is the absolute local path for LocalKind. For SSHKind it is the
+	// path as written: absolute, or relative to the home directory on the
+	// host ("" is the home directory itself). A connected SSH target
+	// reports the server's canonical absolute path instead.
 	Path string
+}
+
+// authority is the ssh://[user@]host[:port] part of an SSH root.
+func (r Root) authority() string {
+	var b strings.Builder
+	b.WriteString("ssh://")
+	if r.User != "" {
+		b.WriteString(r.User + "@")
+	}
+	if strings.Contains(r.Host, ":") {
+		b.WriteString("[" + r.Host + "]")
+	} else {
+		b.WriteString(r.Host)
+	}
+	if r.Port != "" {
+		b.WriteString(":" + r.Port)
+	}
+	return b.String()
+}
+
+// LegacyArchiveRoot names the absolute path on r's host the way archives did
+// before host-qualified names: the path itself, or an SSH authority followed
+// by it.
+func (r Root) LegacyArchiveRoot(path string) string {
+	if r.Kind == SSHKind {
+		return r.authority() + path
+	}
+	return path
 }
 
 // ParseRoot parses a root spec into a structured Root. Local paths are
 // canonicalized to absolute symlink-resolved form; ssh:// URIs keep
-// their canonical URI form (ssh://[user@]host[:port]/abs/path).
+// their canonical URI form (ssh://[user@]host[:port][/path]).
 // socket:// is rejected (out of scope, C-CLI-7).
 func ParseRoot(s string) (Root, error) {
 	if strings.HasPrefix(s, "socket://") {
@@ -86,40 +116,19 @@ func parseSSHRoot(s string) (Root, error) {
 	if u.Hostname() == "" {
 		return Root{}, fmt.Errorf("bad ssh root %q: missing host", s)
 	}
-	user := u.User.Username()
-	host := u.Hostname()
-	port := u.Port()
 	path := u.EscapedPath()
 	if p, err := url.PathUnescape(path); err == nil {
 		path = p
 	}
-	// ssh://host/path denotes the ABSOLUTE remote path /path (this port
-	// does not implement upstream's home-relative shorthand; the
-	// upstream absolute form ssh://host//path is also accepted and
-	// normalized — see docs/CONTRACTS.md C-XFER-2).
-	if strings.HasPrefix(path, "//") {
-		path = path[1:]
+	// clroot.ml parseUri: the slash after the host only separates it from
+	// the path, so ssh://host/dir is relative to the home directory on the
+	// host, ssh://host//dir is absolute and ssh://host is the home directory.
+	root := Root{Kind: SSHKind, Raw: s, Host: u.Hostname(), User: u.User.Username(), Port: u.Port(), Path: strings.TrimPrefix(path, "/")}
+	root.Canon = root.authority()
+	if root.Path != "" {
+		root.Canon += "/" + root.Path
 	}
-	if path == "" {
-		path = "/"
-	}
-	// Canonical display: ssh://[user@]host[:port]/path
-	var b strings.Builder
-	b.WriteString("ssh://")
-	if user != "" {
-		b.WriteString(user)
-		b.WriteString("@")
-	}
-	if strings.Contains(host, ":") {
-		b.WriteString("[" + host + "]")
-	} else {
-		b.WriteString(host)
-	}
-	if port != "" {
-		b.WriteString(":" + port)
-	}
-	b.WriteString(path)
-	return Root{Kind: SSHKind, Raw: s, Canon: b.String(), Host: host, User: user, Port: port, Path: path}, nil
+	return root, nil
 }
 
 // PropOpts are the metadata-propagation settings used by SetProps
@@ -203,7 +212,7 @@ type SSHOptions struct {
 	SSHCmd    string // `sshcmd` (default "ssh")
 	SSHArgs   string // `sshargs` — space-separated, with backslash escapes
 	ServerCmd string // `servercmd` — remote executable name/path;
-	// the client appends " -server". Default: this executable.
+	// the client appends " -server". Default: this program's own bare name.
 	AddVersionNo bool // append the client application's X.Y version to the executable
 }
 

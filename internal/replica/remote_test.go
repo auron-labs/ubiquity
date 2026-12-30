@@ -34,7 +34,7 @@ func dialServer(t *testing.T, root string) replica.Target {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := replica.ParseRoot("ssh://fixture" + root)
+	r, err := replica.ParseRoot("ssh://fixture/" + root)
 	if err != nil {
 		t.Fatal(err)
 	}

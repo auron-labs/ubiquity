@@ -58,7 +58,7 @@ func TestArchiveIdentityPreferences(t *testing.T) {
 					}
 					applyOp(t, a, FileOp{Op: "write", Path: "f", Data: "base"})
 					applyOp(t, a, FileOp{Op: "write", Path: "keep", Data: "keep"})
-					uri := l.root(engine, b)
+					uri := l.root(b)
 					run := func(first, second string, flags []string) string {
 						t.Helper()
 						var out string
@@ -86,7 +86,13 @@ func TestArchiveIdentityPreferences(t *testing.T) {
 					var upgradedPath string
 					var legacyInfo os.FileInfo
 					if engine.name == "port" && strings.HasPrefix(mode, "legacy-") {
-						upgradedPath, legacyInfo = legacyArchiveFixture(t, state, a, uri)
+						legacyRoot := b
+						if l.remote {
+							// Archives of that era named an SSH root by its
+							// authority followed by the absolute path.
+							legacyRoot = "ssh://localhost" + b
+						}
+						upgradedPath, legacyInfo = legacyArchiveFixture(t, state, a, legacyRoot)
 					}
 					flags := []string{"-clientHostName", "new-host", "-showarchive"}
 					fresh := mode == "new-host" || strings.Contains(mode, "empty-host") || mode == "profile-default-host"
