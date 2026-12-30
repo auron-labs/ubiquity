@@ -170,7 +170,8 @@ type Profile struct {
 	// Re-include attribute names excluded by xattrignore.
 	Xattrignorenot []string `pkl:"xattrignorenot"`
 
-	// Use the rsync transfer mode for file data.
+	// Copy file data between local roots with the installed rsync executable,
+	// one process per file.
 	Rsync bool `pkl:"rsync"`
 
 	// Command used for full-file copy fallback (Unison default

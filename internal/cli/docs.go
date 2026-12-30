@@ -27,8 +27,8 @@ repository's LICENSE, LICENSE.upstream and source notices for attribution.`},
   go build ./cmd/unison
 Install Pkl 0.33.1 and its pkl.golang schema package for profile evaluation.
 The Pkl package must be cached when operating without network access.
-Local rsync transfers require an installed rsync executable; -rsync=false
-selects built-in copying. SSH roots require an SSH client and a matching Go
+Copying is built in; -rsync=true copies local files with an installed rsync
+executable instead. SSH roots require an SSH client and a matching Go
 server. The standalone executable includes this manual and the profile schema.`},
 	{"development", "Community, Maintenance, and Development", `The repository's docs/CONTRACTS.md records behavior and intentional differences.
 Run Go tests with go test -race ./internal/... ./cmd/..., and run go vet ./....

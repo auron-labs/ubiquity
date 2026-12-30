@@ -192,6 +192,19 @@ func VerifyXattrs(target replica.Target, abs string, want *scan.Info) error {
 	return nil
 }
 
+// contextReader ends a copy at the next read once ctx is cancelled.
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c contextReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
+}
+
 // CopyFile copies src->dst atomically: data goes to a temp file in the
 // destination directory (rsync when both sides are local, streamed
 // otherwise), synced props are applied to the temp file, the
@@ -238,7 +251,11 @@ func CopyFile(src, dst replica.Target, srcAbs, dstAbs string, srcInfo *scan.Info
 		if err != nil {
 			return nil, err
 		}
-		tmp, err = dst.WriteTemp(dstAbs, rc)
+		var data io.Reader = rc
+		if o.Context != nil {
+			data = contextReader{o.Context, rc}
+		}
+		tmp, err = dst.WriteTemp(dstAbs, data)
 		rc.Close()
 		if err != nil {
 			return nil, err

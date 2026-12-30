@@ -969,7 +969,14 @@ client/server versions before synchronization.
 
 ## 7. Transfers / remote (later slices)
 
-**C-XFER-1** (P1) `rsync` pref: file data via installed `rsync`.
+**C-XFER-1** (P1) Local file data is copied in process. `rsync=true` (default
+`false`) runs the installed `rsync` once per file instead.
+
+**C-XFER-5** (P1) SIGINT or SIGTERM abandons the current local or SSH copy and
+starts no further items. Completed items stay in the archive, the summary counts
+the items not started and ends with `Terminated!`, and the exit status is 3.
+During update detection the run ends without propagating. A second signal kills
+the process. Evidence: `TestInterruptParity`, `TestCancelStopsPropagation`.
 
 Interrupted-transfer subcontracts (v2.53.8 `src/copy.ml:144–204,
 973–1019,1044–1078,1121–1158,1275–1320`):
@@ -1152,7 +1159,7 @@ claim every external program, metadata combination or filesystem fault is tested
 | D-1 | `~/.unison/*.prf` | Reads PRF and native Pkl. Default creation and same-name suffix precedence favor Pkl. |
 | D-2 | `~/.unison/ar<md5>` marshalled OCaml | `<stateDir>/db/ar<sha256-8>.db` SQLite WAL, per-replica rows |
 | D-3 | MD5 content fingerprint | SHA-256 |
-| D-4 | in-process rsync algorithm | installed `rsync` executable |
+| D-4 | in-process rsync algorithm (`rsync` pref, default true) | no delta transfer; `rsync` pref (default false) selects the installed executable for local copies |
 | D-5 | socket server + unison protocol | SSH `-server` + new gob wire protocol (`internal/replica`) |
 | D-11 | remote copy via rsync algorithm over marshalled protocol | chunked binary file transfer (256KiB frames); `rsync` pref applies only local↔local |
 | D-6 | `-repeat` loops in-process | foreground daemon loop (plan §6): immediate sync, then serialized runs triggered by watcher notifications (debounced), `repeat` poll, `watchScanInterval` rescan; events schedule scans only |

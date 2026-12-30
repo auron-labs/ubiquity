@@ -433,7 +433,13 @@ func (r *syncRun) scan(ctx context.Context, p *plan) error {
 	// server-side).
 	for i, t := range r.targets {
 		o := *opt
-		o.Fingerprint, o.Lstat = t.Fingerprint, t.Lstat
+		o.Lstat = t.Lstat
+		o.Fingerprint = func(abs string) (core.Fingerprint, error) {
+			if err := ctx.Err(); err != nil {
+				return core.ZeroFp, err
+			}
+			return t.Fingerprint(abs)
+		}
 		p.dets[i] = scan.Detect(t.Abs(""), r.snaps[i], p.errs[i], p.archives[i], &o)
 	}
 	for i, t := range r.targets {
@@ -555,15 +561,23 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		}
 	}
 
+	const terminated = "Terminated!"
 	r, scanned, err := startRun(ctx, s, t1, t2, ui, out, status, color)
 	if errors.Is(err, errDeclined) {
 		return core.ExitFatal
 	}
 	if err != nil {
+		if ctx.Err() != nil {
+			return fatal(terminated)
+		}
 		return fatal(err)
 	}
 	s, arch := r.Settings, r.arch
 	defer arch.Close()
+	// A scan cut short is not evidence about either replica.
+	if ctx.Err() != nil {
+		return fatal(terminated)
+	}
 	archives, foundArchives := scanned.archives, scanned.found
 	reconciled := scanned.recon
 	items := reconciled.Items
@@ -756,7 +770,7 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	} else if !s.Terse {
 		fmt.Fprintln(status, "Propagating updates")
 	}
-	var skipped, failed, transferred int
+	var skipped, failed, transferred, notStarted int
 	var failedPaths []string
 	var totalBytes int64
 	transportStart := time.Now()
@@ -771,6 +785,10 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 		transportActive = true
 	}
 	for _, it := range items {
+		if ctx.Err() != nil && !it.Skipped() {
+			notStarted++
+			continue
+		}
 		begin, end := actionMessages(it, t1, t2)
 		if updates > 0 && begin != "" {
 			if err := meter.around(func() error { return logger.Log(begin) }); err != nil {
@@ -832,20 +850,25 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	if updates > 0 && !s.Terse {
 		fmt.Fprintln(status, "Saving synchronizer state")
 	}
-	if err := arch.Tx(ctx, arch.MarkInitialized); err != nil {
+	interrupted := ctx.Err() != nil
+	if err := arch.Tx(context.WithoutCancel(ctx), arch.MarkInitialized); err != nil {
 		return saveFailed(err)
 	}
 
 	outcome := "complete"
-	if failed > 0 {
+	if failed > 0 || interrupted {
 		outcome = "incomplete"
 	}
 	plural := "s"
 	if transferred == 1 {
 		plural = ""
 	}
-	if err := logger.Log(fmt.Sprintf("Synchronization %s at %s  (%d item%s transferred, %d skipped, %d failed)\n", outcome,
-		time.Now().Format("15:04:05"), transferred, plural, skipped, failed)); err != nil {
+	remaining := ""
+	if notStarted > 0 {
+		remaining = fmt.Sprintf(", %d not started", notStarted)
+	}
+	if err := logger.Log(fmt.Sprintf("Synchronization %s at %s  (%d item%s transferred, %d skipped, %d failed%s)\n", outcome,
+		time.Now().Format("15:04:05"), transferred, plural, skipped, failed, remaining)); err != nil {
 		return fatal(err)
 	}
 	for _, it := range items {
@@ -866,6 +889,9 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	}
 	code := core.ExitPerfect
 	switch {
+	case interrupted:
+		code = core.ExitFatal
+		fmt.Fprintln(errw, "\n"+terminated)
 	case failed > 0:
 		code = core.ExitFailed
 	case skipped > 0:

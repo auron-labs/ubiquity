@@ -100,10 +100,12 @@ func run() int {
 		}
 	}
 
-	// SIGINT/SIGTERM cancel the (daemon or single-shot) context —
-	// daemon mode shuts down cleanly after the in-flight run.
+	// SIGINT/SIGTERM cancel the context, which stops the run without starting
+	// further transfers. Default handling then returns, so a second signal
+	// kills a process that is still blocked.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	context.AfterFunc(ctx, stop)
 	logger := trace.New(stateDir, os.Stderr)
 	defer logger.Close()
 	ctx = trace.WithLogger(ctx, logger)
