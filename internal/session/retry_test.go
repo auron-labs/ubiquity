@@ -27,7 +27,7 @@ func TestRetryBoundAndCancellation(t *testing.T) {
 			logger := trace.New(dir, output)
 			defer logger.Close()
 			ctx = trace.WithLogger(ctx, logger)
-			s, err := Load(ctx, dir, []string{a, b}, prefs.CliOverrides{"batch": {"true"}, "log": {"false"}, "retry": {strconv.Itoa(count)}}, prefs.LoadOptions{IgnoreProfile: true})
+			s, err := Load(ctx, dir, []string{a, b}, prefs.CliOverrides{"batch": {"true"}, "log": {"false"}, "rsync": {"true"}, "retry": {strconv.Itoa(count)}}, prefs.LoadOptions{IgnoreProfile: true})
 			if err != nil {
 				t.Fatal(err)
 			}
