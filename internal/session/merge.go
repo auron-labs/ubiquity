@@ -301,7 +301,7 @@ func (r *syncRun) mergeItem(ctx context.Context, it core.ReconItem) error {
 			if err := r.stashCurrent(targets[i], abs[i], paths[i]); err != nil {
 				return err
 			}
-			if err := r.arch.Tx(ctx, func(tx *sql.Tx) error {
+			if err := r.arch.Tx(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
 				return r.arch.PutEntry(tx, r.entryFor(sides[i], paths[i], post, result.Fp))
 			}); err != nil {
 				return err

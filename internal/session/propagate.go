@@ -157,7 +157,7 @@ func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem) (re
 		if err := r.stashCurrent(srcT, srcAbs, srcPath); err != nil {
 			return err
 		}
-		return r.arch.Tx(ctx, func(tx *sql.Tx) error {
+		return r.arch.Tx(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
 			if srcInfo != nil {
 				entry := r.entryFor(srcSide, srcPath, srcInfo, fp)
 				if timeSynced != nil {
@@ -196,7 +196,7 @@ func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem) (re
 			res.Err = err
 			return res
 		}
-		res.Err = r.arch.Tx(ctx, func(tx *sql.Tx) error {
+		res.Err = r.arch.Tx(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
 			if err := r.arch.DeleteUnder(tx, dstSide, dstPath); err != nil {
 				return err
 			}
@@ -377,7 +377,7 @@ func (r *syncRun) copySubtree(ctx context.Context, srcSide int, dir, dstDir, dst
 	}
 	// The complete directory is now installed. Replace stale descendant
 	// history and save actual post-rename metadata in one transaction.
-	return r.arch.Tx(ctx, func(tx *sql.Tx) error {
+	return r.arch.Tx(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
 		if err := r.arch.DeleteUnder(tx, srcSide, dir); err != nil {
 			return err
 		}
