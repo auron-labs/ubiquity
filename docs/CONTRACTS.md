@@ -295,8 +295,8 @@ Go migration, not OCaml archive interchange.
 Reject distinct matching histories and dangling/corrupt selected archives
 before propagation. Targets: `session/archive_identity.go`, `state/archive.go`,
 replica/server handshake. Protocol 0.4.0 introduced canonical server identity;
-current protocol 0.14.0 also requires matching Source pattern semantics, structured
-cross-device rename errors and per-directory entry flags.
+current protocol 0.15.0 also requires matching Source pattern semantics, structured
+cross-device rename errors, per-directory entry flags, boot IDs and flushes.
 Older peers fail negotiation; peers before 0.14.0 speak JSON and fail on the first frame, with the remote diagnostics in the error.
 
 **C-CLI-19** (P1) Text-UI `I`, `N`, `E` add literal path, basename and
@@ -796,11 +796,23 @@ In the last column the stale row makes that side look unchanged. Upstream does t
 same after any crash, because it saves its archives only at the end of a run.
 Evidence: `TestLostCommits`, `TestEveryPooledConnectionIsSynchronousNormal`.
 
-*Known defect (power loss after copying new files).* Local copies are not flushed,
-so an archive row can reach the disk before the contents of the file it describes.
-On ext4 a power cut up to about 30 seconds after a new file was copied can leave
-that copy empty with its row intact, and the next run propagates the empty file
-over the original. `synchronous=FULL` has the same defect.
+Rows can also reach the disk before the files they describe, because local copies
+are not flushed one by one. Trusting such a row after a restart would propagate the
+empty, missing or old file over the original. Each item's transaction therefore
+lists its paths in the `unflushed` table. When a run ends, for any reason short of
+being killed, it flushes each filesystem holding a listed path once on each replica
+(`syncfs`; `sync` on macOS, which may return early) and clears the list. The archive
+records the boot IDs of both replicas' hosts. When either has changed, or a flush
+failed, the next run first deletes the listed rows on both sides, so those files
+compare as if never synchronized: equal files get their rows back, a missing copy is
+made again, and differing files conflict. An edit made after the restart but before
+that run therefore conflicts too. After SIGKILL alone the boot IDs match and history
+is kept. A failed flush is reported and exits with at least 2; a lost SSH connection
+leaves the list for the next run. A disk removed after a killed run, without a
+restart, is not detected. This intentionally differs from upstream, which has no
+such protection. Evidence:
+`TestRestartBeforeFlushKeepsOriginals`, `TestHistorySurvivesWithoutLostData`,
+`TestFailedFlush`, `TestFlush`.
 
 **C-PROP-5** (P1) Delete: checkNoUpdates → remove recursively;
 unwritable entries get chmod'd first (os.ml:162-192). Archive rows for

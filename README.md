@@ -192,7 +192,7 @@ program installed: both ends speak its own protocol, not upstream's. Without
 containing spaces inside that text, such as
 `-servercmd "'/opt/My Unison/unison-go'"`. The remote shell interprets those
 quotes after Unison's space/backslash argument splitting. Both Go SSH peers
-must use protocol 0.14.0.
+must use protocol 0.15.0.
 
 The text UI shows each replica's change on its side of the direction arrow.
 For example, `<---- new file` means the file was created on replica 2 and is

@@ -302,7 +302,10 @@ func (r *syncRun) mergeItem(ctx context.Context, it core.ReconItem) error {
 				return err
 			}
 			if err := r.arch.Tx(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
-				return r.arch.PutEntry(tx, r.entryFor(sides[i], paths[i], post, result.Fp))
+				if err := r.arch.PutEntry(tx, r.entryFor(sides[i], paths[i], post, result.Fp)); err != nil {
+					return err
+				}
+				return r.arch.MarkUnflushed(tx, it.PathFor(1), it.PathFor(2))
 			}); err != nil {
 				return err
 			}

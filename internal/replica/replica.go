@@ -194,6 +194,11 @@ type Target interface {
 	// TempCleanup removes stale .unison.*.unison.tmp files under the
 	// root (os.ml:125-155).
 	TempCleanup()
+	// Flush writes everything changed at the root-relative paths to disk.
+	Flush(paths []string) error
+	// BootID changes when the replica's host restarts, which loses changes
+	// that were not flushed; "" if unknown.
+	BootID() string
 	// Close releases resources (kills the SSH subprocess).
 	Close() error
 }

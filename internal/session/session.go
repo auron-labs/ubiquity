@@ -384,6 +384,13 @@ func startRun(ctx context.Context, s *Settings, t1, t2 replica.Target, ui *termi
 	r = &syncRun{Settings: s, targets: [2]replica.Target{t1, t2}, arch: arch, ui: ui, out: out, status: status, color: color}
 
 	p = &plan{}
+	dropped, err := arch.DropUnflushed(ctx, bootIDs(r.targets))
+	if err != nil {
+		return nil, nil, err
+	}
+	if dropped > 0 && !s.Terse {
+		fmt.Fprintf(status, "The last run's changes to %d paths may not have reached the disk; comparing them again\n", dropped)
+	}
 	entries, initialized, err := arch.Snapshot(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -574,6 +581,12 @@ func runOnce(ctx context.Context, s *Settings, out, errw io.Writer, retryable *b
 	}
 	s, arch := r.Settings, r.arch
 	defer arch.Close()
+	defer func() {
+		if err := r.flush(); err != nil {
+			fmt.Fprintln(errw, "Changes may not have reached the disk:", err)
+			exitCode = max(exitCode, core.ExitFailed)
+		}
+	}()
 	// A scan cut short is not evidence about either replica.
 	if ctx.Err() != nil {
 		return fatal(terminated)

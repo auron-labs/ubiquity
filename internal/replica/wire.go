@@ -46,11 +46,12 @@ const (
 	OpBackup            = "backup"
 	OpBackupDirectory   = "backupDirectory"
 	OpTempCleanup       = "tempCleanup"
+	OpFlush             = "flush"
 )
 
 const WireChunk = 256 * 1024
 
-const ProtocolVersion = "unison-rs/0.14.0"
+const ProtocolVersion = "unison-rs/0.15.0"
 
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated. Decode each frame into a fresh value: gob leaves
@@ -90,6 +91,7 @@ type WireResult struct {
 	Version     string
 	ArchiveRoot string
 	RootPath    string
+	BootID      string
 	Directory   string
 	Xattrs      string
 	Infos       map[string]*scan.Info
