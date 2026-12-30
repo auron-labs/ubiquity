@@ -165,16 +165,18 @@ func Reconcile(updates1, updates2 map[string]*core.UpdateItem, opt *Options) *Ou
 	sorted := slices.Collect(maps.Keys(all))
 	core.SortPaths(sorted, opt.Case)
 
-	var covered []string // ancestor prefixes emitting covering items
+	covered := map[string]bool{} // folded paths whose items cover everything below
 	isCovered := func(p string) bool {
-		for _, c := range covered {
-			if c == "" || p != c && core.UnderFold(p, c, opt.Case) {
+		for dir := opt.Case.Fold(p); ; dir = core.Parent(dir) {
+			if covered[dir] {
 				return true
 			}
+			if dir == "" {
+				return false
+			}
 		}
-		return false
 	}
-	cover := func(p string) { covered = append(covered, p) }
+	cover := func(p string) { covered[opt.Case.Fold(p)] = true }
 
 	for _, p := range sorted {
 		if isCovered(p) {

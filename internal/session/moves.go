@@ -268,7 +268,7 @@ func (r *syncRun) propagateMoveFallback(ctx context.Context, it core.ReconItem) 
 				return result
 			}
 		}
-		res := r.propagatePlainItem(ctx, row)
+		res := r.propagatePlainItem(ctx, row, r.plainTx(ctx))
 		if !res.OK {
 			result.Err, result.Skipped = res.Err, res.Skipped
 			return result
