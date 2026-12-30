@@ -66,7 +66,7 @@ func TestRemoteSync(t *testing.T) {
 				t.Helper()
 				ov := prefs.CliOverrides{"batch": {"true"}, "follow": {"Name link"}, "ignore": {"Path target"}}
 				maps.Copy(ov, transport.prefs)
-				s, err := session.Load(context.Background(), st, []string{a, "ssh://" + transport.host + b}, ov)
+				s, err := session.Load(context.Background(), st, []string{a, "ssh://" + transport.host + "/" + b}, ov)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -125,25 +125,24 @@ func TestRemoteSync(t *testing.T) {
 }
 
 func TestParseRoot(t *testing.T) {
-	r, err := replica.ParseRoot("ssh://user@host.example:2222/some/dir")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.Kind != replica.SSHKind || r.Host != "host.example" || r.User != "user" ||
-		r.Port != "2222" || r.Path != "/some/dir" {
-		t.Fatalf("parsed: %+v", r)
-	}
-	if r.Canon != "ssh://user@host.example:2222/some/dir" {
-		t.Fatalf("canon %q", r.Canon)
-	}
-	r, err = replica.ParseRoot("ssh://localhost/tmp/x")
-	if err != nil || r.Kind != replica.SSHKind || r.Host != "localhost" || r.Path != "/tmp/x" {
-		t.Fatalf("parsed: %+v %v", r, err)
+	for _, tc := range []struct{ spec, user, host, port, path, canon string }{
+		{"ssh://user@host.example:2222/some/dir", "user", "host.example", "2222", "some/dir", "ssh://user@host.example:2222/some/dir"},
+		{"ssh://localhost//tmp/x", "", "localhost", "", "/tmp/x", "ssh://localhost//tmp/x"},
+		{"ssh://localhost", "", "localhost", "", "", "ssh://localhost"},
+		{"ssh://localhost/", "", "localhost", "", "", "ssh://localhost"},
+	} {
+		r, err := replica.ParseRoot(tc.spec)
+		if err != nil {
+			t.Fatalf("ParseRoot(%q): %v", tc.spec, err)
+		}
+		if r.Kind != replica.SSHKind || r.User != tc.user || r.Host != tc.host || r.Port != tc.port || r.Path != tc.path || r.Canon != tc.canon {
+			t.Errorf("ParseRoot(%q) = %+v, want path %q canon %q", tc.spec, r, tc.path, tc.canon)
+		}
 	}
 	if _, err := replica.ParseRoot("socket://localhost/tmp/x"); err == nil {
 		t.Fatal("socket:// should be rejected")
 	}
-	r, err = replica.ParseRoot(filepath.Join(t.TempDir(), "path"))
+	r, err := replica.ParseRoot(filepath.Join(t.TempDir(), "path"))
 	if err != nil || r.Kind != replica.LocalKind {
 		t.Fatalf("local: %+v %v", r, err)
 	}

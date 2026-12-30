@@ -181,6 +181,12 @@ schema. It requires a new output filename. Keep the generated schema beside
 the Pkl profile if you move it. See the [profile mapping](docs/CONTRACTS.md#9-prf--pkl-mapping)
 for details.
 
+`ssh://host/path` is relative to the home directory on the host and
+`ssh://host//path` is absolute, as in upstream Unison. The host must have this
+program installed: both ends speak its own protocol, not upstream's. Without
+`-servercmd` the host is asked for the command name this program was run as
+(for example `unison-go`), which must be on the `PATH` of its login shell.
+
 `-servercmd` accepts remote command text, for example
 `-servercmd "env MY_VAR=value /usr/local/bin/unison-go"`. Quote a remote path
 containing spaces inside that text, such as

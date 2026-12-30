@@ -75,7 +75,7 @@ func TestIdentityNamespacesSSH(t *testing.T) {
 						want = 2
 					}
 					for round := range 2 {
-						out, code := runOneSSH(t, engine.bin, a, engine.sshURI("replica@localhost", b), state, server, flags)
+						out, code := runOneSSH(t, engine.bin, a, sshURI("replica@localhost", b), state, server, flags)
 						if code != want {
 							t.Fatalf("round %d exit %d want %d: %s", round, code, want, out)
 						}

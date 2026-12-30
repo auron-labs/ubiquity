@@ -169,3 +169,44 @@ func TestRelocatedLegacyDuplicatesFailBeforeChangingHistory(t *testing.T) {
 		t.Fatalf("canonical archive created before ambiguity was resolved: %v", err)
 	}
 }
+
+// Archives from before host-qualified names recorded an SSH root as its
+// authority followed by the absolute path. ssh://host/dir was that spelling
+// for /dir and is now the home-relative directory dir, so only the absolute
+// root may pick such an archive up.
+func TestLegacySSHArchiveBelongsToTheAbsoluteRoot(t *testing.T) {
+	for _, tc := range []struct {
+		name, root, serverPath string
+		linked                 bool
+	}{
+		{"absolute root", "ssh://fixture//srv/data", "/srv/data", true},
+		{"home-relative root of the same spelling", "ssh://fixture/srv/data", "/home/user/srv/data", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, st := t.TempDir(), t.TempDir()
+			legacy := orderedArchivePath(st, a, "ssh://fixture/srv/data")
+			if err := os.MkdirAll(filepath.Dir(legacy), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			archive, err := state.Open(legacy, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := archive.BindRoots(a, "ssh://fixture/srv/data"); err != nil {
+				t.Fatal(err)
+			}
+			if err := archive.Close(); err != nil {
+				t.Fatal(err)
+			}
+			_, s := loadBatch(t, &bytes.Buffer{}, a, tc.root, st, nil)
+			path, _, err := LocateArchive(s, [2]string{"//client/" + a, "//fixture/" + tc.serverPath})
+			if err != nil {
+				t.Fatal(err)
+			}
+			target, err := os.Readlink(path)
+			if linked := err == nil && target == filepath.Base(legacy); linked != tc.linked {
+				t.Fatalf("legacy archive linked = %v (%q, %v), want %v", linked, target, err, tc.linked)
+			}
+		})
+	}
+}
