@@ -23,10 +23,16 @@ func interruptRun(t *testing.T, bin string, sig os.Signal) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, a, b, "-batch", "-dumbtty", "-ui", "text")
-	cmd.Dir, cmd.Env = st, runEnvironment(st, nil)
-	var output repeatOutput
-	cmd.Stdout, cmd.Stderr = &output, &output
+	// The rerun copies the rest, so it is bounded by the test's deadline
+	// rather than runOne's shorter one.
+	command := func(output *repeatOutput) *exec.Cmd {
+		cmd := exec.CommandContext(ctx, bin, a, b, "-batch", "-dumbtty", "-ui", "text")
+		cmd.Dir, cmd.Env = st, runEnvironment(st, nil)
+		cmd.Stdout, cmd.Stderr = output, output
+		return cmd
+	}
+	var output, rerun repeatOutput
+	cmd := command(&output)
 	must(t, cmd.Start())
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -50,8 +56,8 @@ func interruptRun(t *testing.T, bin string, sig os.Signal) {
 			t.Fatalf("output after %v lacks %q\n%s", sig, want, output.String())
 		}
 	}
-	if out, code := runOne(t, bin, a, b, st, nil); code != 0 {
-		t.Fatalf("rerun exit %d\n%s", code, out)
+	if err := command(&rerun).Run(); err != nil {
+		t.Fatalf("rerun: %v\n%s", err, rerun.String())
 	}
 	if !maps.Equal(snapshot(t, a, nil), snapshot(t, b, nil)) {
 		t.Fatal("replicas differ after the rerun")
