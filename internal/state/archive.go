@@ -10,6 +10,8 @@
 //	         mtimes when times=false)
 //	ops      one row per propagated, skipped or failed item
 //	runs     one row per completed run
+//	unflushed
+//	         propagated paths whose files may not be on disk yet
 //
 // Archives created by earlier versions may also contain an unused stats table.
 package state
@@ -101,6 +103,11 @@ CREATE TABLE IF NOT EXISTS runs(
   exit_code INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ops_ts ON ops(ts);
+CREATE TABLE IF NOT EXISTS unflushed(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  path1 TEXT NOT NULL,
+  path2 TEXT NOT NULL
+);
 `
 
 const (

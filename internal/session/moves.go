@@ -164,6 +164,10 @@ func (r *syncRun) propagateMove(ctx context.Context, it core.ReconItem) prop.Res
 				if err := r.arch.PutEntry(tx, &cp); err != nil {
 					return err
 				}
+				below := strings.TrimPrefix(p, oldPath)
+				if err := r.arch.MarkUnflushed(tx, plan.new[0]+below, plan.new[1]+below); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
@@ -199,7 +203,12 @@ func (r *syncRun) propagateMove(ctx context.Context, it core.ReconItem) prop.Res
 		if err := r.arch.PutEntry(tx, r.entryFor(src+1, live, sourceInfo, sourceInfo.Fp)); err != nil {
 			return err
 		}
-		return r.arch.PutEntry(tx, r.entryFor(dst+1, to, post, sourceInfo.Fp))
+		if err := r.arch.PutEntry(tx, r.entryFor(dst+1, to, post, sourceInfo.Fp)); err != nil {
+			return err
+		}
+		var pair [2]string
+		pair[src], pair[dst] = live, to
+		return r.arch.MarkUnflushed(tx, pair[0], pair[1])
 	}); err != nil {
 		result.Err = err
 		return result
