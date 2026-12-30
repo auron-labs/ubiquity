@@ -65,7 +65,7 @@ func TestReferenceSSHSelftest(t *testing.T) {
 	state := filepath.Join(base, "test-state")
 	must(t, os.MkdirAll(state, 0o700))
 	ref := engine{name: "reference", bin: refBin(t)}
-	out, code := runOneSSH(t, ref.bin, filepath.Join(base, "test-a"), ref.sshURI("localhost", filepath.Join(base, "test-b")), state, ref.bin, []string{"-selftest", "-killserver"})
+	out, code := runOneSSH(t, ref.bin, filepath.Join(base, "test-a"), sshURI("localhost", filepath.Join(base, "test-b")), state, ref.bin, []string{"-selftest", "-killserver"})
 	if code != 0 || !strings.Contains(out, "Success :-)") {
 		t.Fatalf("upstream remote selftest exit=%d\n%s", code, out)
 	}

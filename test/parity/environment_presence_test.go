@@ -43,7 +43,7 @@ func TestEmptyUnisonEnvironment(t *testing.T) {
 				args := []string{a, b, "-batch", "-log=false"}
 				want := 3
 				if mode == "ssh" {
-					args[1] = engine.sshURI("localhost", b)
+					args[1] = sshURI("localhost", b)
 				}
 				if mode == "server" {
 					args = []string{"-server"}

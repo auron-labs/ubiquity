@@ -32,7 +32,7 @@ func TestNativeSelftest(t *testing.T) {
 					}
 					args = append(args, "-servercmd", filepath.Join(state, "remote-server"), "-sshargs", "-o BatchMode=yes -o ConnectTimeout=5")
 				}
-				args = append(args, a, l.root(port, b))
+				args = append(args, a, l.root(b))
 			}
 			cmd := exec.Command(port.bin, args...)
 			cmd.Dir = state

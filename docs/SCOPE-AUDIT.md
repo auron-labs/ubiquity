@@ -42,7 +42,7 @@ Pkl executable/cache settings belong to the native profile implementation.
 | Finding | Result and evidence |
 | --- | --- |
 | Ordinary default-profile creation | Creates the Pkl fallback before root validation, preserving existing files and excluding CLI values. Explicit missing profiles refuse. Ten local/SSH startup checks; full run `run-7wfl1m_a`. |
-| Raw server command and SSH argument boundaries | Source command text, suffixing and splitting are implemented, with a quoted native executable default. Twelve real SSH launch checks and subsequent full runs. |
+| Raw server command and SSH argument boundaries | Source command text, suffixing and splitting are implemented. An omitted command sends the program's own bare name. Twelve real SSH launch checks and subsequent full runs. |
 | Help/manual and parsing | Source early help and refusal semantics, native eleven-topic manual and annotated Pkl schema. All 56 help/topic comparisons; full run `run-1rw2rpn_`. |
 | Auxiliary commands | Connection-only diagnostics, native preference docs/dumps, ordered source/include fragments and native selftest are implemented. File actions: `run-1dbw477s`; shared selftest corpus: `run-b9vi8ma8` (1,596 checks). |
 | Legacy history relocated before canonical upgrade | Explicit aliases derive old path candidates; metadata validates identity/orientation and ambiguity refuses. Eight unit cases and 56 identity CLI checks; full run `run-81216ois`. Changed pre-upgrade SSH addresses and opaque aliases not encoding old paths remain unqualified. |
@@ -99,8 +99,7 @@ choices for review; this audit does not record approval on the user's behalf.
 | D-1: profiles | Use existing `.prf` profiles directly or migrate with `prf-to-pkl`. Native profiles need Pkl and their sibling schema. |
 | D-2/3: history | Start independent SQLite/SHA-256 history; OCaml archives cannot initialize it. First reconcile the actual replicas. Do not share history between engines. Native history relocation uses validated aliases, with the limits above. |
 | D-4: local transfer | Install `rsync` for local `rsync=true`, or select the built-in copy with `rsync=false`. A missing/failing executable fails the transfer. |
-| D-5/10: remote executable | Install matching Go peers (currently protocol 0.14.0, archive schema 5). Source servers and socket transport cannot substitute. Version-suffixed executable lookup and protocol compatibility are independent checks. |
-| D-9: SSH roots | Translate home-relative `ssh://host/dir` to a full absolute path. Native single slash means absolute; explicit `//` absolute roots work with both engines. |
+| D-5/10: remote executable | Install matching Go peers (currently protocol 0.14.0, archive schema 5) on the host's `PATH` under the client's command name, or name them with `servercmd`. Source servers and socket transport cannot substitute; a host that answers with one is reported at connection. Version-suffixed executable lookup and protocol compatibility are independent checks. |
 | D-11: transfer and scheduling | Remote data uses verified full frames and tested prefix recovery, without Source deltas/content-reuse hints. Native serialized propagation can use more bandwidth and lower throughput. Source streaming/concurrency preferences do not reproduce Source's transport internals. |
 | D-6/7: repeat | Keep the native scheduler in the foreground. Watcher backend/rescan controls are extensions with port-specific evidence. |
 | D-8: temporary files | Retain the ignored Unison naming convention with random exclusive suffixes. External tools must not depend on Source's private counter values. |

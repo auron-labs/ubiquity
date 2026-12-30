@@ -44,7 +44,7 @@ func TestOwnershipSSH(t *testing.T) {
 					// runOneSSH rewrites this wrapper while preserving its executable mode.
 					must(t, os.WriteFile(filepath.Join(state, "remote-server"), nil, 0o755))
 					applyOp(t, a, FileOp{Op: "write", Path: "f", Data: "ownership fixture"})
-					out, code := runOneSSH(t, engine.bin, a, engine.sshURI("replica@localhost", b), state, engine.bin, []string{"-owner=" + owner, "-numericids=" + numeric})
+					out, code := runOneSSH(t, engine.bin, a, sshURI("replica@localhost", b), state, engine.bin, []string{"-owner=" + owner, "-numericids=" + numeric})
 					want := 0
 					if owner == "true" {
 						want = 2

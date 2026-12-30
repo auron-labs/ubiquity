@@ -72,6 +72,19 @@ class PlanTest(unittest.TestCase):
             for label in ("ref", "port"):
                 self.assertEqual(Path("out", label + ".plan.txt").read_text(), "file ----> f1\n")
 
+    def test_port_server_command_reaches_only_the_port(self):
+        with tempfile.TemporaryDirectory() as base, contextlib.chdir(base):
+            engine = Path(base) / "engine"
+            engine.write_text(FAKE_ENGINE.replace("printf 'file", "echo \"args: $*\"\nprintf 'file", 1))
+            engine.chmod(0o700)
+            Path("test.prf").write_text("root = /a\n")
+            argv = ["dry_run_compare.py", "test.prf", "--ref-bin", str(engine), "--port-bin", str(engine),
+                    "--port-servercmd", "/opt/ubiquity/unison-go", "--output", "out", "--timeout", "10"]
+            with patch("sys.argv", argv), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(), 0)
+            self.assertIn("-servercmd /opt/ubiquity/unison-go", Path("out", "port.raw.txt").read_text())
+            self.assertNotIn("-servercmd", Path("out", "ref.raw.txt").read_text())
+
     def test_engine_arguments_after_double_dash_cannot_make_the_run_unattended(self):
         with tempfile.TemporaryDirectory() as base:
             profile = Path(base) / "test.prf"

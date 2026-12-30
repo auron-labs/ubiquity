@@ -1,6 +1,8 @@
 package replica
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/gob"
 	"errors"
@@ -8,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -70,21 +73,20 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 	}
 	exe := o.ServerCmd
 	if exe == "" {
-		var err error
-		exe, err = os.Executable()
-		if err != nil {
-			return nil, fmt.Errorf("servercmd: cannot resolve own executable: %w", err)
-		}
+		// remote.ml buildShellConnection: the program's own bare name, which
+		// the login shell on the host finds on its PATH.
+		exe = filepath.Base(os.Args[0])
 	}
 	if o.AddVersionNo {
 		exe += "-" + version.Major
 	}
 	// The executable suffix identifies the application release; ping still
 	// validates the independently versioned wire protocol.
+	command := exe + " -server"
 	remoteArgs := []string{shell.Quote(exe) + " -server"}
 	if o.ServerCmd != "" {
 		// Source splits configured command text before handing it to SSH.
-		remoteArgs = shell.SplitWords(exe + " -server")
+		remoteArgs = shell.SplitWords(command)
 	}
 
 	var argv []string
@@ -113,12 +115,13 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("ssh %s: %w", r.Canon, err)
 	}
+	out := bufio.NewReader(stdout)
 	s := &SSH{
 		root: r, cmd: cmd,
-		enc: gob.NewEncoder(stdin), dec: gob.NewDecoder(stdout),
+		enc: gob.NewEncoder(stdin), dec: gob.NewDecoder(out),
 		stdin: stdin, stderr: stderr,
 	}
-	res, err := s.rpc(&WireRequest{Op: OpPing, Version: ProtocolVersion, Root: r.Path, Scope: r.Canon})
+	res, err := s.handshake(out, command)
 	if err != nil {
 		s.Close()
 		return nil, fmt.Errorf("connecting to %s: %w", r.Canon, err)
@@ -138,6 +141,39 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 	}
 	s.root.Path = res.RootPath
 	return s, nil
+}
+
+// ocamlGreeting starts the line the OCaml server writes before it reads
+// anything ("Unison RPC" or, without __new-rpc-mode, "Unison 2.51 ...").
+const ocamlGreeting = "Unison "
+
+// handshake pings the server command started over ssh and reports why
+// nothing usable answered.
+func (s *SSH) handshake(out *bufio.Reader, command string) (*WireResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ping := &WireRequest{Op: OpPing, Version: ProtocolVersion, Root: s.root.Path, Scope: s.root.Canon}
+	if err := s.start(ping); err != nil {
+		return nil, err
+	}
+	// Wait for the first bytes, then keep whatever arrived with them: gob
+	// consumes the stream, so a failed decode could not show it.
+	_, _ = out.Peek(len(ocamlGreeting))
+	sent, _ := out.Peek(min(out.Buffered(), 80))
+	if bytes.HasPrefix(sent, []byte(ocamlGreeting)) {
+		return nil, fmt.Errorf("the remote command %q is the OCaml Unison, which cannot talk to %s; install %s on the remote host or name it with the servercmd preference", command, trace.Version, trace.Version)
+	}
+	sent = bytes.Clone(sent)
+	res, err := s.recv(ping.ID)
+	switch {
+	case err != nil && len(sent) == 0:
+		return nil, fmt.Errorf("no reply from the remote command %q: %w", command, err)
+	case err != nil:
+		return nil, fmt.Errorf("the remote command %q did not answer as a %s server (it sent %q); check the servercmd preference and that the remote shell prints nothing when it starts: %w", command, trace.Version, sent, err)
+	case !res.OK:
+		return nil, wireError(res)
+	}
+	return &res.Result, nil
 }
 
 func (s *SSH) Root() Root { return s.root }
