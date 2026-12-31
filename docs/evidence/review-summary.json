@@ -17,19 +17,19 @@
     "packages_without_tests": 6,
     "skipped_tests": [
       {
-        "package": "github.com/aaronflorey/unison-rs/internal/replica",
+        "package": "github.com/auron-labs/ubiquity/internal/replica",
         "test": "TestSSHSync"
       },
       {
-        "package": "github.com/aaronflorey/unison-rs/test/parity",
+        "package": "github.com/auron-labs/ubiquity/test/parity",
         "test": "TestSSHCorpus/ssh-create-one-file"
       },
       {
-        "package": "github.com/aaronflorey/unison-rs/test/parity",
+        "package": "github.com/auron-labs/ubiquity/test/parity",
         "test": "TestSSHCorpus/ssh-pull-update"
       },
       {
-        "package": "github.com/aaronflorey/unison-rs/test/parity",
+        "package": "github.com/auron-labs/ubiquity/test/parity",
         "test": "TestSSHCorpus/ssh-subdir-and-delete"
       }
     ],
@@ -57,157 +57,157 @@
   "fixes": [
     {
       "id": "R01",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/1",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/1",
       "commit": "cbbdf3925875dd43e2941233d609a749cedb88be"
     },
     {
       "id": "R02",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/2",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/2",
       "commit": "90b57bc35007e9cb92c949b4030a35cffa821846"
     },
     {
       "id": "R03",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/3",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/3",
       "commit": "101cb8be598f01ccbeda0a9dc88d87db09739f7b"
     },
     {
       "id": "R04",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/4",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/4",
       "commit": "73746aa690bbd600c8982cadf1eb34b1b12f18df"
     },
     {
       "id": "R05",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/5",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/5",
       "commit": "0304964a5346fbe24444378fab9fa2e403ec96fe"
     },
     {
       "id": "R06",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/6",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/6",
       "commit": "795bfac00b367ab473922105fcb15d3ecb3a5dd7"
     },
     {
       "id": "R07",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/7",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/7",
       "commit": "4cd2c894a71df6d2b3e158443d2b772fe5e724d2"
     },
     {
       "id": "R08",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/8",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/8",
       "commit": "9f892f1d5829177af070665db1879790aa350f5b"
     },
     {
       "id": "R09",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/9",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/9",
       "commit": "4a4d9fd420e86157d69a49009d69fd6aa6931fa9"
     },
     {
       "id": "R10",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/10",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/10",
       "commit": "f5392b732372e0d070cb60b9d0d636aa9a3bb658"
     },
     {
       "id": "R11",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/11",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/11",
       "commit": "40fb247b9e7c30d157037b0ab3db4deaaf44e51c"
     },
     {
       "id": "R12",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/12",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/12",
       "commit": "4e9d2fb2be8042fee8cf89c828dd757327cebfbc"
     },
     {
       "id": "R13",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/13",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/13",
       "commit": "3fdb845debf0cd640e8a6388cb9f961a852f68fc"
     },
     {
       "id": "R14",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/14",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/14",
       "commit": "71e64ffdc2016596e2488398a4870d1be4c676c9"
     },
     {
       "id": "R15",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/15",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/15",
       "commit": "7a716b27d4aca88568bb3028196bcbec33424d27"
     },
     {
       "id": "R16",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/16",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/16",
       "commit": "ec3d3e86b344570e6c192f488beed19015622954"
     },
     {
       "id": "R17",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/17",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/17",
       "commit": "dcce3cb0d1e301a1b4499e40d2d2705d9de46d3c"
     },
     {
       "id": "R18",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/18",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/18",
       "commit": "213e6897cb38401293d4f730f65f2dc578048cd5"
     },
     {
       "id": "R19",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/19",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/19",
       "commit": "8039ad4798e4a1fcca64f261872d9358a0fcbe7a"
     },
     {
       "id": "R20",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/20",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/20",
       "commit": "d02f86718cac56553c94d76fd3450bc6405db932"
     },
     {
       "id": "R21",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/21",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/21",
       "commit": "7c28b4ba1e2e0abf5787f8be6b5f7b4bd8b6e2a3"
     },
     {
       "id": "R22",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/22",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/22",
       "commit": "3d7b86986a723b738f0f8ca53e52a2b641baee8b"
     },
     {
       "id": "R23",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/23",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/23",
       "commit": "9ece48b285896a6e97e8dfd267341b76440517df"
     },
     {
       "id": "R24",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/24",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/24",
       "commit": "f1f269527ed3c8b6f045e7fcbe8d8eb164fe4f1b"
     },
     {
       "id": "R25",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/25",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/25",
       "commit": "6381094a9bbc632bd5ccfe883430fd17c030a09b"
     },
     {
       "id": "R26",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/26",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/26",
       "commit": "7575de0b377e1f383691f7e1a4b082f3909aace4"
     },
     {
       "id": "R27",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/27",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/27",
       "commit": "85ff5419c58c2c5c8a25ac286244f84db052404a"
     },
     {
       "id": "R28",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/28",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/28",
       "commit": "e88dded0dd4a4dc175f5068567250b7e7e01ed52"
     },
     {
       "id": "R29",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/29",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/29",
       "commit": "36acfed7e16453c08c891e5b72b826e6e4130257"
     },
     {
       "id": "R30",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/30",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/30",
       "commit": "e09931f875d41b265ca5caa63b4ffdec9e63ac83"
     },
     {
       "id": "R31",
-      "pull_request": "https://github.com/aaronflorey/unison-rs/pull/31",
+      "pull_request": "https://github.com/auron-labs/ubiquity/pull/31",
       "commit": "5f82220be4b8dbf83cfb7bb805b5539e09ae3dd8"
     }
   ]

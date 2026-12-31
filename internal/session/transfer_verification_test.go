@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/terminal"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/terminal"
 )
 
 // prepareRun plans a batch run of a and b as Run does, leaving its items

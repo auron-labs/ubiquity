@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/pred"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/pred"
 	pkgxattr "github.com/pkg/xattr"
 	"golang.org/x/sys/unix"
 )

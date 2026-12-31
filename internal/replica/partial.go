@@ -6,8 +6,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/scan"
 	"golang.org/x/sys/unix"
 )
 

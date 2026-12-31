@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/scan"
 )
 
 // Time.diff (props.ml:526): a synchronized time within the one-second

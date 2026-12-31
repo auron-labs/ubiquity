@@ -12,6 +12,7 @@ RUN git clone --depth 1 --branch v2.53.8 https://github.com/bcpierce00/unison.gi
     && cp /opt/unison-src/src/unison /usr/local/bin/unison-ref \
     && /usr/local/bin/unison-ref -version
 
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN case "$(dpkg --print-architecture)" in \
       amd64) asset=amd64; checksum=3180b62da95c0cad1d904e9bb6c5f4a8f9032413c21e53194bb91ff1ee5f3211 ;; \
       arm64) asset=aarch64; checksum=a76d2dd47da435a8f911b0347373f47c7e59ea54fb75ff846d20b8df10dba058 ;; \

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/terminal"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/terminal"
 )
 
 func TestDecisionLineReplicaColumns(t *testing.T) {

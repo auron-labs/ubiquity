@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/replica"
 )
 
 // killedRun propagates a's changes to b and stops before the run's flush, as
@@ -189,7 +189,7 @@ func TestFailedFlush(t *testing.T) {
 				t.Fatalf("%+v", res)
 			}
 			run.targets[1] = &failingFlushTarget{run.targets[1], tc.err}
-			if err := run.flush(); errors.Is(err, failure) != (tc.err == failure) {
+			if err := run.flush(); errors.Is(err, failure) != errors.Is(tc.err, failure) {
 				t.Fatalf("flush error %v", err)
 			}
 			run.arch.Close()

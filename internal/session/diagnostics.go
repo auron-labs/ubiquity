@@ -4,10 +4,10 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/trace"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/trace"
 )
 
 // Report actual scan/detection results, including absent archived paths. Keep

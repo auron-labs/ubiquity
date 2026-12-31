@@ -17,7 +17,7 @@ func TestWatchmanSubscriptionIncludesDirectoriesAndLinks(t *testing.T) {
 	fakeWatchman(t, `if [ "$1" = watch-project ]; then printf '%s\n' '{"watch":"/watch-root","relative_path":"subtree"}'; exit; fi
 IFS= read -r request
 printf '%s\n' "$request" > "$UNISON_REVIEW_WM_SUBSCRIPTION"
-printf '%s\n' '{"subscribe":"unison-rs"}'
+printf '%s\n' '{"subscribe":"ubiquity"}'
 exec cat`)
 	b, err := New("watchman", t.TempDir())
 	if err != nil {

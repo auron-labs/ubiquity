@@ -1,4 +1,4 @@
-module github.com/aaronflorey/unison-rs
+module github.com/auron-labs/ubiquity
 
 go 1.26.0
 

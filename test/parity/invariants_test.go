@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/selftest"
+	"github.com/auron-labs/ubiquity/internal/selftest"
 )
 
 func ignoredInvariantPath(path string, ignored []string) bool {

@@ -54,11 +54,11 @@ func TestWatchmanSocketReconnectsAndCloses(t *testing.T) {
 				done <- fmt.Errorf("unexpected subscription: %s", request)
 				return
 			}
-			payload := "{\"subscribe\":\"unison-rs\"}\n"
+			payload := "{\"subscribe\":\"ubiquity\"}\n"
 			if attempt == 0 {
 				payload += "{\"error\":\"subscription lost\"}\n"
 			} else {
-				payload += "{\"subscription\":\"unison-rs\",\"files\":[\"after-reconnect\"]}\n"
+				payload += "{\"subscription\":\"ubiquity\",\"files\":[\"after-reconnect\"]}\n"
 			}
 			if _, err := io.WriteString(conn, payload); err != nil {
 				conn.Close()

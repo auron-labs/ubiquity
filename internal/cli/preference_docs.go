@@ -6,7 +6,7 @@ import (
 	"io"
 	"strings"
 
-	profileschema "github.com/aaronflorey/unison-rs/pkl"
+	profileschema "github.com/auron-labs/ubiquity/pkl"
 )
 
 // preferenceDocumentation emits native documentation fragments (tex, short

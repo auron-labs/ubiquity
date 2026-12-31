@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/aaronflorey/unison-rs/internal/prefs"
+	"github.com/auron-labs/ubiquity/internal/prefs"
 )
 
 type option struct {

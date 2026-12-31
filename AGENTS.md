@@ -49,7 +49,8 @@ Use these instead of writing another copy:
 The module declares Go 1.26.0 in `go.mod`; local development with mise uses
 Go 1.27.4 and Pkl 0.33.1 as pinned in `mise.toml`.
 
-- `mise run build` builds `bin/unison-go` with the mise toolchain.
+- `mise run build` builds `bin/unison-go` and `bin/prf-to-pkl` with the mise toolchain.
+- `mise run check` runs every lint and format check; `mise run fix` applies fixes.
 - `go build ./cmd/unison` builds `./unison`.
 - `go run ./cmd/unison -help` displays local CLI usage.
 - `go test ./internal/... ./cmd/...` runs unit and session tests.
@@ -60,7 +61,8 @@ Go 1.27.4 and Pkl 0.33.1 as pinned in `mise.toml`.
 - `uv run python -m unittest discover -s scripts -p 'test_*.py'` tests the scripts;
   `pyproject.toml`/`uv.lock` hold their Python dependencies.
 
-See `README.md` for local parity prerequisites and reference-binary setup.
+See `docs/DEVELOPMENT.md` for local parity prerequisites and reference-binary setup.
+`README.md` is for users of the program.
 
 ## Coding Style & Naming Conventions
 
