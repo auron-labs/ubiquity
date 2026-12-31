@@ -20,7 +20,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/auron-labs/ubiquity/internal/core"
 )
 
 // Pattern is one compiled PATHSPEC.

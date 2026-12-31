@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/aaronflorey/unison-rs/internal/prefs/tristate"
+	"github.com/auron-labs/ubiquity/internal/prefs/tristate"
 )
 
 // Kind is how a preference value is written on the command line and in .prf files.

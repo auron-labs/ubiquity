@@ -10,12 +10,12 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/prop"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/shell"
-	"github.com/aaronflorey/unison-rs/internal/terminal"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/prop"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/shell"
+	"github.com/auron-labs/ubiquity/internal/terminal"
 )
 
 func (r *syncRun) showDiff(ctx context.Context, it core.ReconItem) error {

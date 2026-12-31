@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/aaronflorey/unison-rs/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/replica"
 )
 
 // bootIDs identifies the running systems of both replicas' hosts, in either

@@ -11,13 +11,13 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/pred"
-	"github.com/aaronflorey/unison-rs/internal/prop"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/state"
-	"github.com/aaronflorey/unison-rs/internal/trace"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/pred"
+	"github.com/auron-labs/ubiquity/internal/prop"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/state"
+	"github.com/auron-labs/ubiquity/internal/trace"
 )
 
 type nativeMove struct {

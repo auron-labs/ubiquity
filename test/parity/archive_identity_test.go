@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/state"
+	"github.com/auron-labs/ubiquity/internal/state"
 )
 
 func legacyArchiveFixture(t *testing.T, dir, first, second string) (string, os.FileInfo) {

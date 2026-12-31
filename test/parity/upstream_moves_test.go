@@ -6,7 +6,7 @@ package parity
 import (
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/selftest"
+	"github.com/auron-labs/ubiquity/internal/selftest"
 )
 
 func TestUpstreamMoves(t *testing.T) {

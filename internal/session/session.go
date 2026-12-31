@@ -16,17 +16,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/pred"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
-	"github.com/aaronflorey/unison-rs/internal/prop"
-	"github.com/aaronflorey/unison-rs/internal/recon"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/state"
-	"github.com/aaronflorey/unison-rs/internal/terminal"
-	"github.com/aaronflorey/unison-rs/internal/trace"
-	"github.com/aaronflorey/unison-rs/internal/xattr"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/pred"
+	"github.com/auron-labs/ubiquity/internal/prefs"
+	"github.com/auron-labs/ubiquity/internal/prop"
+	"github.com/auron-labs/ubiquity/internal/recon"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/state"
+	"github.com/auron-labs/ubiquity/internal/terminal"
+	"github.com/auron-labs/ubiquity/internal/trace"
+	"github.com/auron-labs/ubiquity/internal/xattr"
 )
 
 // Settings are fully-resolved preferences for one run.

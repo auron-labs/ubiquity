@@ -15,12 +15,12 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/aaronflorey/unison-rs/internal/pred"
+	"github.com/auron-labs/ubiquity/internal/pred"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/trace"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/trace"
 )
 
 // Options are the resolved preferences propagation depends on.

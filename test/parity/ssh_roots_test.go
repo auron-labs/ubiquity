@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/shell"
+	"github.com/auron-labs/ubiquity/internal/shell"
 )
 
 // standInSSH writes an ssh replacement that records its arguments, drops

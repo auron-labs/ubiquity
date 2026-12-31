@@ -44,7 +44,7 @@ printf '%s\n' '{"error":"bad subscription"}'`)
 func TestWatchmanStartupPreservesBufferedEvents(t *testing.T) {
 	fakeWatchman(t, `if [ "$1" = watch-project ]; then printf '%s\n' '{"watch":"/fake"}'; exit; fi
 read request
-printf '%s\n' '{"subscribe":"unison-rs"}' '{"subscription":"unison-rs","files":["after-ack.txt"]}'
+printf '%s\n' '{"subscribe":"ubiquity"}' '{"subscription":"ubiquity","files":["after-ack.txt"]}'
 exec cat`)
 	b, err := New("watchman", t.TempDir())
 	if err != nil {

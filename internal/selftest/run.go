@@ -13,14 +13,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/aaronflorey/unison-rs/internal/cli"
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/session"
-	"github.com/aaronflorey/unison-rs/internal/state"
-	"github.com/aaronflorey/unison-rs/internal/trace"
+	"github.com/auron-labs/ubiquity/internal/cli"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/prefs"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/session"
+	"github.com/auron-labs/ubiquity/internal/state"
+	"github.com/auron-labs/ubiquity/internal/trace"
 )
 
 // Fixtures are the temporary roots and backup directory created when the

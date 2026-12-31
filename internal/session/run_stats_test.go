@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/auron-labs/ubiquity/internal/core"
 )
 
 // A completed run records its statistics and each operation in the archive.
