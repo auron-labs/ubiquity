@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/auron-labs/ubiquity/internal/core"
 )
 
 // copyonconflict keeps the destination whenever the chosen direction is not

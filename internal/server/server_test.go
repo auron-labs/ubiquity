@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/replica"
 )
 
 func serve(t *testing.T, reqs ...replica.WireRequest) []replica.WireResponse {
@@ -55,7 +55,7 @@ func stream(header replica.WireRequest, chunks ...string) []replica.WireRequest 
 }
 
 func TestServerProtocolVersion(t *testing.T) {
-	for _, version := range []string{"unison-rs/0.13.0", replica.ProtocolVersion} {
+	for _, version := range []string{"ubiquity/0.13.0", replica.ProtocolVersion} {
 		reply := serve(t, replica.WireRequest{ID: 1, Op: replica.OpPing, Version: version, Root: t.TempDir()})[0]
 		if reply.OK != (version == replica.ProtocolVersion) || reply.OK && reply.Result.Version != version {
 			t.Fatalf("version %q: %+v", version, reply)

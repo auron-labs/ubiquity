@@ -27,7 +27,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/auron-labs/ubiquity/internal/core"
 )
 
 // Entry is one archive row (flattened Common.archive).

@@ -4,8 +4,8 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/scan"
 )
 
 func nameIndex(updates map[string]*core.UpdateItem, snap map[string]*scan.Info, mode core.CaseMode) (map[string]string, map[string]bool) {

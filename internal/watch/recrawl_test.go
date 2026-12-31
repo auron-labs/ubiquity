@@ -13,7 +13,7 @@ import (
 func TestWatchmanFreshInstanceAndWarningsRequireRescan(t *testing.T) {
 	for _, field := range []string{`"is_fresh_instance":true`, `"warning":"Recrawled this watch"`} {
 		b := &watchmanBackend{out: make(chan Event, 5), done: make(chan struct{})}
-		b.readStream(json.NewDecoder(strings.NewReader(`{"subscription":"unison-rs","files":[],` + field + `}`)))
+		b.readStream(json.NewDecoder(strings.NewReader(`{"subscription":"ubiquity","files":[],` + field + `}`)))
 		select {
 		case event := <-b.out:
 			if !event.Stale {
@@ -34,7 +34,7 @@ func TestWatchmanProtocolErrorReconnects(t *testing.T) {
  printf '%s\n' '{"watch":"/fake"}'; exit
 fi
 read request
-printf '%s\n' '{"subscribe":"unison-rs"}' '{"error":"subscription lost"}'
+printf '%s\n' '{"subscribe":"ubiquity"}' '{"error":"subscription lost"}'
 exec cat`)
 	b, err := New("watchman", t.TempDir())
 	if err != nil {

@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/pred"
-	"github.com/aaronflorey/unison-rs/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/pred"
+	"github.com/auron-labs/ubiquity/internal/replica"
 )
 
 // files.ml stashes current versions only once their synchronization succeeds.

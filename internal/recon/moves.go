@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/trace"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/trace"
 )
 
 type moveGroup struct{ adds, deletes []int }

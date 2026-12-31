@@ -10,9 +10,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/xattr"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/xattr"
 )
 
 // Local is a Target over the local filesystem. The -server serves every

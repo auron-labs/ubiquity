@@ -47,9 +47,9 @@ func interruptRun(t *testing.T, bin string, sig os.Signal) {
 		}
 	}
 	must(t, cmd.Process.Signal(sig))
-	<-done
+	err := <-done
 	if code := cmd.ProcessState.ExitCode(); code != 3 {
-		t.Fatalf("exit %d after %v\n%s", code, sig, output.String())
+		t.Fatalf("exit %d after %v: %v\n%s", code, sig, err, output.String())
 	}
 	for _, want := range []string{"Synchronization incomplete", "not started)", "Terminated!"} {
 		if !strings.Contains(output.String(), want) {

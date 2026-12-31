@@ -24,6 +24,11 @@ indent_style = space
 indent_size = 2
 switch_case_indent = true
 
+[scripts/go-anything/{record,unison-case}]
+indent_style = space
+indent_size = 2
+switch_case_indent = true
+
 [*.md]
 indent_style = space
 indent_size = 2

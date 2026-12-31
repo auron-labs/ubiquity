@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/shell"
-	"github.com/aaronflorey/unison-rs/internal/terminal"
-	"github.com/aaronflorey/unison-rs/internal/trace"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/prefs"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/shell"
+	"github.com/auron-labs/ubiquity/internal/terminal"
+	"github.com/auron-labs/ubiquity/internal/trace"
 )
 
 func TestMergeCommands(t *testing.T) {

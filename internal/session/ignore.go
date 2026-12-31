@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/aaronflorey/unison-rs/internal/pred"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
+	"github.com/auron-labs/ubiquity/internal/pred"
+	"github.com/auron-labs/ubiquity/internal/prefs"
 )
 
 type interactiveIgnores struct {

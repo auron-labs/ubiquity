@@ -11,13 +11,13 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/pred"
-	"github.com/aaronflorey/unison-rs/internal/prop"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/shell"
-	"github.com/aaronflorey/unison-rs/internal/trace"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/pred"
+	"github.com/auron-labs/ubiquity/internal/prop"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/shell"
+	"github.com/auron-labs/ubiquity/internal/trace"
 )
 
 // files.ml formatMergeCmd replaces longer tokens before their prefixes.

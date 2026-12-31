@@ -3,7 +3,7 @@ package pred
 import (
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/auron-labs/ubiquity/internal/core"
 )
 
 func TestByteWildcardsAndCaseModes(t *testing.T) {

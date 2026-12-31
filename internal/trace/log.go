@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/version"
+	"github.com/auron-labs/ubiquity/internal/version"
 )
 
 const Version = "Unison " + version.Full + " (Go)"

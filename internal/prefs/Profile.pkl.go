@@ -1,14 +1,14 @@
-// Code generated from Pkl module `unison_rs.Profile`. DO NOT EDIT.
+// Code generated from Pkl module `ubiquity.Profile`. DO NOT EDIT.
 package prefs
 
 import (
 	"context"
 
-	"github.com/aaronflorey/unison-rs/internal/prefs/tristate"
 	"github.com/apple/pkl-go/pkl"
+	"github.com/auron-labs/ubiquity/internal/prefs/tristate"
 )
 
-// unison-rs profile configuration.
+// ubiquity profile configuration.
 //
 // This schema replaces Unison `.prf` profile files. Property names that match
 // an original Unison preference keep that preference's exact lowercase

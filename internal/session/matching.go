@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/auron-labs/ubiquity/internal/core"
 )
 
 type selectionStack []func(core.ReconItem) bool

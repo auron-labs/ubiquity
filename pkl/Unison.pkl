@@ -1,4 +1,4 @@
-/// unison-rs profile configuration.
+/// ubiquity profile configuration.
 ///
 /// This schema replaces Unison `.prf` profile files. Property names that match
 /// an original Unison preference keep that preference's exact lowercase
@@ -9,8 +9,8 @@
 ///
 /// Command-line-only options (listed by `unison -help`) and internal
 /// pseudo-preferences are not part of this schema.
-@go.Package { name = "github.com/aaronflorey/unison-rs/internal/prefs" }
-module unison_rs.Profile
+@go.Package { name = "github.com/auron-labs/ubiquity/internal/prefs" }
+module ubiquity.Profile
 
 import "package://pkg.pkl-lang.org/pkl-go/pkl.golang@0.14.0#/go.pkl"
 

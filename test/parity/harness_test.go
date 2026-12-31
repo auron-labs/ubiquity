@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/selftest"
+	"github.com/auron-labs/ubiquity/internal/selftest"
 
 	"golang.org/x/sys/unix"
 )

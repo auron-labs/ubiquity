@@ -6,10 +6,10 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/pred"
-	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/xattr"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/pred"
+	"github.com/auron-labs/ubiquity/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/xattr"
 )
 
 // Wire protocol for `unison -server` over SSH: an encoding/gob stream on
@@ -51,7 +51,7 @@ const (
 
 const WireChunk = 256 * 1024
 
-const ProtocolVersion = "unison-rs/0.15.0"
+const ProtocolVersion = "ubiquity/0.15.0"
 
 // WireRequest is the union of all op parameters; only fields relevant
 // to Op are populated. Decode each frame into a fresh value: gob leaves

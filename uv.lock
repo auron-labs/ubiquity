@@ -24,7 +24,7 @@ wheels = [
 ]
 
 [[package]]
-name = "unison-rs-scripts"
+name = "ubiquity-scripts"
 version = "0"
 source = { virtual = "." }
 dependencies = [

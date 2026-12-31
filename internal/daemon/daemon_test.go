@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
-	"github.com/aaronflorey/unison-rs/internal/session"
-	"github.com/aaronflorey/unison-rs/internal/watch"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/prefs"
+	"github.com/auron-labs/ubiquity/internal/session"
+	"github.com/auron-labs/ubiquity/internal/watch"
 )
 
 // setup creates two local roots and an isolated state dir.

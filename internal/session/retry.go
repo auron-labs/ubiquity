@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/auron-labs/ubiquity/internal/core"
 )
 
 // Run retries transport failures, rescanning the configured paths each time.

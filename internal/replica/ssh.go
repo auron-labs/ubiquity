@@ -15,12 +15,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/shell"
-	"github.com/aaronflorey/unison-rs/internal/trace"
-	"github.com/aaronflorey/unison-rs/internal/version"
-	"github.com/aaronflorey/unison-rs/internal/xattr"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/shell"
+	"github.com/auron-labs/ubiquity/internal/trace"
+	"github.com/auron-labs/ubiquity/internal/version"
+	"github.com/auron-labs/ubiquity/internal/xattr"
 )
 
 // SSH is a Target over a `unison -server` subprocess reached through

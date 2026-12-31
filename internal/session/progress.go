@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/auron-labs/ubiquity/internal/core"
 )
 
 // progressMeter is the transient status line of uitext.ml's propagation
