@@ -2,16 +2,66 @@
 betterleaks = "1.10.1"
 go = "1.27.4"
 golangci-lint = "2.15.0"
+hadolint = "2.19.0"
 hk = "2.13.0"
-"npm:@ls-lint/ls-lint" = "2.3.2"
+ls-lint = "2.3.2"
 pinact = "5.0.2"
 pkl = "0.33.1"
+ruff = "0.17.8"
+shellcheck = "0.12.0"
+shfmt = "3.15.0"
 tombi = "1.11.3"
+ty = "1.5.0"
 uv = "0.13.7"
 zizmor = "1.32.0"
 
+[tasks.setup]
+description = "Install dependencies and Git hooks"
+depends = ["deps"]
+run = "hk install --mise"
+
+[tasks.deps]
+description = "Install Go and Python dependencies"
+run = ["go mod download", "uv sync --locked"]
+
 [tasks.build]
-run = "go build -o bin/unison-go cmd/unison/main.go"
+description = "Build unison-go and prf-to-pkl into bin/"
+run = [
+  "go build -o bin/unison-go ./cmd/unison",
+  "go build -o bin/prf-to-pkl ./cmd/prf-to-pkl",
+]
+
+[tasks.run]
+description = "Run the synchronizer from source"
+run = "go run ./cmd/unison"
+
+[tasks.test]
+description = "Run the Go and script tests"
+depends = ["test:*"]
+
+[tasks."test:go"]
+description = "Run the Go unit and session tests"
+run = "go test ./internal/... ./cmd/..."
+
+[tasks."test:scripts"]
+description = "Run the tests of the parity and qualification scripts"
+run = "uv run --locked python -m unittest discover -s scripts -p 'test_*.py'"
+
+[tasks.check]
+description = "Run every lint and format check"
+run = "hk check --all"
+
+[tasks.fix]
+description = "Apply automatic lint and format fixes"
+run = "hk fix --all"
+
+[tasks.install]
+description = "Build and install unison-go and prf-to-pkl into ~/.local/bin"
+run = [
+  'mkdir -p "$HOME/.local/bin"',
+  'go build -o "$HOME/.local/bin/unison-go" ./cmd/unison',
+  'go build -o "$HOME/.local/bin/prf-to-pkl" ./cmd/prf-to-pkl',
+]
 
 [tasks.gen]
 description = "Regenerate internal/prefs Go bindings from pkl/Unison.pkl"

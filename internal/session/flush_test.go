@@ -189,7 +189,7 @@ func TestFailedFlush(t *testing.T) {
 				t.Fatalf("%+v", res)
 			}
 			run.targets[1] = &failingFlushTarget{run.targets[1], tc.err}
-			if err := run.flush(); errors.Is(err, failure) != (tc.err == failure) {
+			if err := run.flush(); errors.Is(err, failure) != errors.Is(tc.err, failure) {
 				t.Fatalf("flush error %v", err)
 			}
 			run.arch.Close()

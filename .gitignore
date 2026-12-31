@@ -1,4 +1,6 @@
 # Binaries
+/bin/
+/dist/
 /unison
 /unison-*
 *.exe

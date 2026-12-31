@@ -1,0 +1,4 @@
+ignored:
+  # Debian removes superseded package versions from its mirrors, so an exact
+  # version pin stops these test images from building after the next update.
+  - DL3008
