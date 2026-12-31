@@ -1,0 +1,22 @@
+name: release
+
+# The called workflow queues its runs in its own concurrency group; cancelling
+# one would leave a half-filled draft release.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  release:
+    uses: auron-labs/release-actions/.github/workflows/release.yml@b65d2ef9e0bb686ee3e0f6583893e4581daed85c # v1.6.0
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    with:
+      packager: goreleaser
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
