@@ -30,6 +30,7 @@ import (
 type SSH struct {
 	root        Root // as dialled; Path is the server's canonical root path
 	archiveRoot string
+	bootID      string
 	cmd         *exec.Cmd
 	enc         *gob.Encoder
 	dec         *gob.Decoder
@@ -134,7 +135,7 @@ func dialSSH(ctx context.Context, r Root, o SSHOptions) (*SSH, error) {
 		s.Close()
 		return nil, errors.New("remote server did not supply its canonical archive root")
 	}
-	s.archiveRoot = res.ArchiveRoot
+	s.archiveRoot, s.bootID = res.ArchiveRoot, res.BootID
 	if !strings.HasPrefix(res.RootPath, "/") {
 		s.Close()
 		return nil, errors.New("remote server did not supply an absolute canonical root path")
@@ -205,7 +206,7 @@ func (s *SSH) WriteTestFile(abs string, data io.Reader) error {
 // send writes one request; caller holds s.mu.
 func (s *SSH) send(req *WireRequest) error {
 	if s.closed {
-		return fmt.Errorf("ssh connection to %s is closed", s.root.Canon)
+		return &ConnectionError{message: fmt.Sprintf("ssh connection to %s is closed", s.root.Canon)}
 	}
 	if err := s.enc.Encode(req); err != nil {
 		return s.transportErr("send", err)
@@ -226,11 +227,11 @@ func (s *SSH) recv(id int) (*WireResponse, error) {
 }
 
 func (s *SSH) transportErr(what string, err error) error {
-	tail := strings.TrimSpace(s.stderr.String())
-	if tail != "" {
-		return fmt.Errorf("ssh %s: %v: %w (remote stderr: %s)", s.root.Canon, what, err, tail)
+	message := fmt.Sprintf("ssh %s: %v: %v", s.root.Canon, what, err)
+	if tail := strings.TrimSpace(s.stderr.String()); tail != "" {
+		message += " (remote stderr: " + tail + ")"
 	}
-	return fmt.Errorf("ssh %s: %v: %w", s.root.Canon, what, err)
+	return &ConnectionError{message, err}
 }
 
 // start assigns req the next ID and sends it; caller holds s.mu.
