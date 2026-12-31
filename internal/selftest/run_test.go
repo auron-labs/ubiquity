@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/prefs"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/session"
+	"github.com/auron-labs/ubiquity/internal/prefs"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/session"
 )
 
 func roots(t *testing.T) (a, b, state string) {

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/state"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/prefs"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/state"
 )
 
 func restoreLegacyArchive(t *testing.T, current, legacy, first, second string) {

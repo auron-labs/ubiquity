@@ -5,10 +5,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
-	"github.com/aaronflorey/unison-rs/internal/scan"
-	"github.com/aaronflorey/unison-rs/internal/state"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/prefs"
+	"github.com/auron-labs/ubiquity/internal/scan"
+	"github.com/auron-labs/ubiquity/internal/state"
 )
 
 func TestSortActionSizesAndPriorities(t *testing.T) {

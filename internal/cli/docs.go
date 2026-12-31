@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/aaronflorey/unison-rs/internal/prefs"
-	"github.com/aaronflorey/unison-rs/internal/version"
-	profileschema "github.com/aaronflorey/unison-rs/pkl"
+	"github.com/auron-labs/ubiquity/internal/prefs"
+	"github.com/auron-labs/ubiquity/internal/version"
+	profileschema "github.com/auron-labs/ubiquity/pkl"
 )
 
 // Documentation belongs to this native port: upstream's profile, archive and

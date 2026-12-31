@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/replica"
 )
 
 func TestFlush(t *testing.T) {

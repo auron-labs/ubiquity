@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/selftest"
+	"github.com/auron-labs/ubiquity/internal/selftest"
 )
 
 // Behavioral adaptations of bcpierce00/unison v2.53.8 src/test.ml,

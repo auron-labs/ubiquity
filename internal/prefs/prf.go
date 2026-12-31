@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/aaronflorey/unison-rs/internal/shell"
+	"github.com/auron-labs/ubiquity/internal/shell"
 )
 
 // utf8BOM is skipped at the start of profile files, as Windows tools often write it.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/prefs"
+	"github.com/auron-labs/ubiquity/internal/prefs"
 )
 
 func TestLoadRejectsPathsOutsideRoots(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/auron-labs/ubiquity/internal/core"
 )
 
 // Power loss can drop a run's newest commits while its disk changes survive

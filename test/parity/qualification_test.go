@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/selftest"
+	"github.com/auron-labs/ubiquity/internal/selftest"
 )
 
 // Release-only: the normal corpus does not pretend a crash was injected.

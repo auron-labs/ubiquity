@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/auron-labs/ubiquity/internal/core"
 )
 
 // cancelOn cancels a run once its output contains marker.

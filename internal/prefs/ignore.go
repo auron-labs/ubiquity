@@ -14,15 +14,15 @@ import (
 	"time"
 	"unicode/utf8"
 
-	profileschema "github.com/aaronflorey/unison-rs/pkl"
 	"github.com/apple/pkl-go/pkl"
+	profileschema "github.com/auron-labs/ubiquity/pkl"
 	"golang.org/x/sys/unix"
 )
 
 const (
 	ignoreBytes       = "~unison-bytes:"
-	ignoreBeginMarker = "// unison-rs interactive ignores: begin"
-	ignoreEndMarker   = "// unison-rs interactive ignores: end"
+	ignoreBeginMarker = "// ubiquity interactive ignores: begin"
+	ignoreEndMarker   = "// ubiquity interactive ignores: end"
 	ignoreBegin       = ignoreBeginMarker + "\ninteractiveIgnore {\n"
 	ignoreEnd         = "}\n" + ignoreEndMarker + "\n"
 )

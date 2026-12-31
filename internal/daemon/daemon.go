@@ -29,10 +29,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/session"
-	"github.com/aaronflorey/unison-rs/internal/watch"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/session"
+	"github.com/auron-labs/ubiquity/internal/watch"
 )
 
 // Params are the resolved daemon settings for one profile.

@@ -1,4 +1,4 @@
-// Code generated from Pkl module `unison_rs.Profile`. DO NOT EDIT.
+// Code generated from Pkl module `ubiquity.Profile`. DO NOT EDIT.
 package tristate
 
 import (

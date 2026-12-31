@@ -14,20 +14,20 @@ import (
 
 	"github.com/getsentry/sentry-go"
 
-	"github.com/aaronflorey/unison-rs/internal/cli"
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/daemon"
-	"github.com/aaronflorey/unison-rs/internal/prefs"
-	"github.com/aaronflorey/unison-rs/internal/selftest"
-	"github.com/aaronflorey/unison-rs/internal/server"
-	"github.com/aaronflorey/unison-rs/internal/session"
-	"github.com/aaronflorey/unison-rs/internal/trace"
-	"github.com/aaronflorey/unison-rs/internal/version"
+	"github.com/auron-labs/ubiquity/internal/cli"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/daemon"
+	"github.com/auron-labs/ubiquity/internal/prefs"
+	"github.com/auron-labs/ubiquity/internal/selftest"
+	"github.com/auron-labs/ubiquity/internal/server"
+	"github.com/auron-labs/ubiquity/internal/session"
+	"github.com/auron-labs/ubiquity/internal/trace"
+	"github.com/auron-labs/ubiquity/internal/version"
 )
 
 func main() {
 	// With SENTRY_DSN unset the client is disabled and nothing is sent.
-	if err := sentry.Init(sentry.ClientOptions{Release: "unison-rs@" + version.Full}); err != nil {
+	if err := sentry.Init(sentry.ClientOptions{Release: "ubiquity@" + version.Full}); err != nil {
 		fmt.Fprintln(os.Stderr, "unison: sentry:", err)
 	}
 	code := func() int {

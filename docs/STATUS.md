@@ -14,9 +14,9 @@ so far and open defects.
 | #38 | Clean-main baseline under `test/parity/baselines/2026-11-04/`; the parity suite timeout defaults to 60m and `--timeout` overrides it |
 | #34 | Independent post-sync invariants in both shared runners (`test/parity/invariants.go`, [INVARIANTS](../test/parity/INVARIANTS.md)) |
 | #37 | `scripts/shadow.py` and `scripts/qualification.py` (manifest, canary-check, soak, scale); [PRODUCTION_QUALIFICATION](PRODUCTION_QUALIFICATION.md) |
-| #35 | Seeded random differential histories (`test/parity/random_test.go`, [RANDOM](../test/parity/RANDOM.md)) and the engine fix for C-META-2 (synchronized versus unsynchronized modification times). Archive schema 5 and wire protocol `unison-rs/0.12.0` |
+| #35 | Seeded random differential histories (`test/parity/random_test.go`, [RANDOM](../test/parity/RANDOM.md)) and the engine fix for C-META-2 (synchronized versus unsynchronized modification times). Archive schema 5 and wire protocol 0.12.0 |
 | #36 | `scripts/release_matrix.py` and the release-only crash probe `TestQualificationCrashRecovery` behind build tag `qualification` ([RELEASE](../test/parity/RELEASE.md)) |
-| #39 | `confirmbigdel` follows upstream's emptied-path rule (C-REC-20): entries matching `ignore` count as present, and an archived requested path that is now absent is emptied whatever its type. The wire protocol is now `unison-rs/0.13.0` |
+| #39 | `confirmbigdel` follows upstream's emptied-path rule (C-REC-20): entries matching `ignore` count as present, and an archived requested path that is now absent is emptied whatever its type. The wire protocol is now 0.13.0 |
 | [#40](https://github.com/auron-labs/ubiquity/pull/40) | Current-state documentation and a CI update: unit race tests run on Ubuntu with Pkl 0.32.1; the Docker parity job has a 75-minute CI limit |
 | [`b9b3ba5`](https://github.com/auron-labs/ubiquity/commit/b9b3ba5dc595002d2e16a8a555c31b8466fd593e) | Local development tool pins and a mise build task, plus hk and lint configuration |
 | [`996691d`](https://github.com/auron-labs/ubiquity/commit/996691d87c469c09925ad159dfb8b6740191921e) | Direct Unison `.prf` profile loading and a `prf-to-pkl` migration command ([Configuration](../README.md#configuration)) |
@@ -180,7 +180,7 @@ counted as passing evidence.
   deps: pflag v1.0.10, pkl-go v0.14.0, modernc.org/sqlite v1.60.1,
   fsnotify v1.10.1, go-cmp v0.7.0. Required executables: `pkl`, `rsync` (3.2.7),
   `ssh` (OpenSSH 9.6), `sqlite3` (debug only), `watchman` (optional; absent).
-- Go module `github.com/aaronflorey/unison-rs` initialized; directory layout created.
+- Go module initialized (now `github.com/auron-labs/ubiquity`); directory layout created.
 
 ## Implementation history (completed)
 

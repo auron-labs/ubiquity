@@ -12,8 +12,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/aaronflorey/unison-rs/internal/replica"
-	"github.com/aaronflorey/unison-rs/internal/state"
+	"github.com/auron-labs/ubiquity/internal/replica"
+	"github.com/auron-labs/ubiquity/internal/state"
 )
 
 // ArchiveNames are the connected roots' archive identities (host-qualified

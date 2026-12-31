@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
+	"github.com/auron-labs/ubiquity/internal/core"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -319,7 +319,7 @@ func (b *watchmanBackend) subscribe() (*watchmanStream, error) {
 	if wp.RelativePath != "" {
 		sub["relative_root"] = wp.RelativePath
 	}
-	line, _ := json.Marshal([]any{"subscribe", wp.Watch, "unison-rs", sub})
+	line, _ := json.Marshal([]any{"subscribe", wp.Watch, "ubiquity", sub})
 	if _, err := stream.in.Write(append(line, '\n')); err != nil {
 		stream.close()
 		return nil, err
@@ -339,7 +339,7 @@ func (b *watchmanBackend) subscribe() (*watchmanStream, error) {
 				ack <- fmt.Errorf("subscribe: %s", reply.Error)
 				return
 			}
-			if reply.Subscribe == "unison-rs" {
+			if reply.Subscribe == "ubiquity" {
 				ack <- nil
 				return
 			}
@@ -431,7 +431,7 @@ func (b *watchmanBackend) readStream(dec *json.Decoder) (dead bool) {
 		if pdu.Error != "" {
 			return true
 		}
-		if pdu.Subscription != "unison-rs" {
+		if pdu.Subscription != "ubiquity" {
 			continue
 		}
 		if pdu.Canceled {

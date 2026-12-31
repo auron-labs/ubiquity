@@ -17,8 +17,8 @@ import (
 
 	"github.com/apple/pkl-go/pkl"
 
-	"github.com/aaronflorey/unison-rs/internal/core"
-	"github.com/aaronflorey/unison-rs/internal/prefs/tristate"
+	"github.com/auron-labs/ubiquity/internal/core"
+	"github.com/auron-labs/ubiquity/internal/prefs/tristate"
 )
 
 // CliOverrides maps canonical preference names to their values in order.

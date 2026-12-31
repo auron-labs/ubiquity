@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aaronflorey/unison-rs/internal/watch"
+	"github.com/auron-labs/ubiquity/internal/watch"
 )
 
 // Each run owns its daemon, runtime directory and configuration, never a user's service.
