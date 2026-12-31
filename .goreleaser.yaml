@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+project_name: ubiquity
+
+builds:
+  - id: unison-go
+    main: ./cmd/unison
+    binary: unison-go
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+  - id: prf-to-pkl
+    main: ./cmd/prf-to-pkl
+    binary: prf-to-pkl
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+
+archives:
+  - formats: [tar.gz]
+    files:
+      - LICENSE*
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  # release-actions creates the draft and publishes it once the uploads finish.
+  draft: true
+  use_existing_draft: true
+  mode: keep-existing
