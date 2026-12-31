@@ -33,9 +33,9 @@ func opBytes(it core.ReconItem) int64 {
 	return b
 }
 
-// logOp writes one ops row for a recon item with a Unison-style direction
-// arrow and a status of ok|skip|fail.
-func (r *syncRun) logOp(it core.ReconItem, res *prop.Result) {
+// opFor describes a recon item's ops row: a Unison-style direction arrow and
+// a status of ok|skip|fail.
+func opFor(it core.ReconItem, res prop.Result) state.Op {
 	action := "copy"
 	switch it.Direction {
 	case core.Conflict:
@@ -67,19 +67,44 @@ func (r *syncRun) logOp(it core.ReconItem, res *prop.Result) {
 	if res.Err != nil {
 		status = "fail"
 	}
-	// Statistics never fail a synchronization.
-	_ = r.arch.LogOp(time.Now().Unix(), action, it.Path, it.Direction.Arrow(), opBytes(it), status)
+	return state.Op{Time: time.Now().Unix(), Action: action, Path: it.Path, Direction: it.Direction.Arrow(), Bytes: opBytes(it), Status: status}
+}
+
+// itemTx commits one item's archive rows after its disk change.
+type itemTx func(fn func(tx *sql.Tx) error) error
+
+func (r *syncRun) plainTx(ctx context.Context) itemTx {
+	return func(fn func(tx *sql.Tx) error) error {
+		return r.arch.Tx(context.WithoutCancel(ctx), fn)
+	}
 }
 
 // propagateItem executes one recon item and updates the archive in a
 // per-action transaction, so history advances only after the operation
-// succeeds.
+// succeeds. A plain item's ops row shares that transaction; other outcomes
+// (skips, failures, moves, merges) write theirs separately.
 func (r *syncRun) propagateItem(ctx context.Context, it core.ReconItem) (res prop.Result) {
-	defer func() { r.logOp(it, &res) }()
+	commit, logged := r.plainTx(ctx), false
+	defer func() {
+		if !logged {
+			_ = commit(func(tx *sql.Tx) error { return r.arch.LogOp(tx, opFor(it, res)) })
+		}
+	}()
 	if movePropagates(it) {
 		return r.propagateMove(ctx, it)
 	}
-	return r.propagatePlainItem(ctx, it)
+	return r.propagatePlainItem(ctx, it, func(fn func(tx *sql.Tx) error) error {
+		err := commit(func(tx *sql.Tx) error {
+			if err := fn(tx); err != nil {
+				return err
+			}
+			// Statistics never fail a synchronization.
+			_ = r.arch.LogOp(tx, opFor(it, prop.Result{OK: true}))
+			return nil
+		})
+		logged = err == nil
+		return err
+	})
 }
 
 // physicalPath is where p lives on t: the target of a followed symlink.
@@ -90,7 +115,7 @@ func physicalPath(t replica.Target, p string, inf *scan.Info) string {
 	return t.Abs(p)
 }
 
-func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem) (res prop.Result) {
+func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem, commit itemTx) (res prop.Result) {
 	if it.Problem != "" {
 		res.Skipped = true
 		return res
@@ -157,7 +182,7 @@ func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem) (re
 		if err := r.stashCurrent(srcT, srcAbs, srcPath); err != nil {
 			return err
 		}
-		return r.arch.Tx(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
+		return commit(func(tx *sql.Tx) error {
 			if srcInfo != nil {
 				entry := r.entryFor(srcSide, srcPath, srcInfo, fp)
 				if timeSynced != nil {
@@ -196,7 +221,7 @@ func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem) (re
 			res.Err = err
 			return res
 		}
-		res.Err = r.arch.Tx(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
+		res.Err = commit(func(tx *sql.Tx) error {
 			if err := r.arch.DeleteUnder(tx, dstSide, dstPath); err != nil {
 				return err
 			}
@@ -222,7 +247,7 @@ func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem) (re
 		case core.File:
 			post, err = prop.CopyFile(srcT, dstT, srcAbs, installAbs, srcInfo, r.Prop, dstInfo)
 		case core.Dir:
-			res.Err = r.copySubtree(ctx, srcSide, srcPath, dstPath, installAbs)
+			res.Err = r.copySubtree(commit, srcSide, srcPath, dstPath, installAbs)
 			res.OK = res.Err == nil
 			return res
 		case core.Symlink:
@@ -305,7 +330,7 @@ func preserveConflict(t replica.Target, abs string, dstInfo *scan.Info) (string,
 // copySubtree copies a created or replaced directory with all its
 // descendants: it stages the tree next to the destination and installs it
 // with one rename (the flat equivalent of Unison's recursive copy).
-func (r *syncRun) copySubtree(ctx context.Context, srcSide int, dir, dstDir, dstRoot string) error {
+func (r *syncRun) copySubtree(commit itemTx, srcSide int, dir, dstDir, dstRoot string) error {
 	dstSide := 3 - srcSide
 	srcT, dstT := r.target(srcSide), r.target(dstSide)
 	srcSnap, dstSnap := r.snap(srcSide), r.snap(dstSide)
@@ -377,7 +402,7 @@ func (r *syncRun) copySubtree(ctx context.Context, srcSide int, dir, dstDir, dst
 	}
 	// The complete directory is now installed. Replace stale descendant
 	// history and save actual post-rename metadata in one transaction.
-	return r.arch.Tx(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
+	return commit(func(tx *sql.Tx) error {
 		if err := r.arch.DeleteUnder(tx, srcSide, dir); err != nil {
 			return err
 		}
