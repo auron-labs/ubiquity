@@ -205,7 +205,7 @@ func (r *syncRun) propagatePlainItem(ctx context.Context, it core.ReconItem, com
 					return err
 				}
 			}
-			return nil
+			return r.arch.MarkUnflushed(tx, it.PathFor(1), it.PathFor(2))
 		})
 	}
 
@@ -425,6 +425,10 @@ func (r *syncRun) copySubtree(commit itemTx, srcSide int, dir, dstDir, dstRoot s
 				return err
 			}
 			if err := r.arch.PutEntry(tx, r.entryFor(dstSide, dp, post, inf.Fp)); err != nil {
+				return err
+			}
+			pair := [2]string{p, dp}
+			if err := r.arch.MarkUnflushed(tx, pair[srcSide-1], pair[dstSide-1]); err != nil {
 				return err
 			}
 		}

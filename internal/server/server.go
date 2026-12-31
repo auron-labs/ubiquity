@@ -70,7 +70,7 @@ func (s *srv) handle(req *replica.WireRequest) {
 		var root string
 		if root, err = replica.CanonicalRootPath(req.Root); err == nil {
 			s.local = &replica.Local{RootPath: root, Canon: req.Scope}
-			res = replica.WireResult{Version: replica.ProtocolVersion, ArchiveRoot: replica.ArchiveRootName(core.CanonicalHostName(), root), RootPath: root}
+			res = replica.WireResult{Version: replica.ProtocolVersion, ArchiveRoot: replica.ArchiveRootName(core.CanonicalHostName(), root), RootPath: root, BootID: s.local.BootID()}
 		}
 	case replica.OpBackup:
 		err = s.local.Backup(req.Name, req.Path, req.Backup)
@@ -136,6 +136,8 @@ func (s *srv) handle(req *replica.WireRequest) {
 		err = s.local.RemoveAll(req.Path)
 	case replica.OpTempCleanup:
 		s.local.TempCleanup()
+	case replica.OpFlush:
+		err = s.local.Flush(req.Subpaths)
 	default:
 		err = fmt.Errorf("unknown op %q", req.Op)
 	}
