@@ -776,6 +776,32 @@ Unchanged/PropsChanged → set props only; else copy. (common.ml riAction
 and the post-state was re-stat'ed. Failed ops leave the archive row
 with RescanStamp (forces rescan) — *pending*.
 
+Each item commits its rows, and its `ops` row when it succeeds, in one
+transaction of its own. The archive uses SQLite WAL with `synchronous=NORMAL` on
+every pooled connection, so the disk is flushed at checkpoints (about every 1000
+WAL pages, and when the archive closes) rather than at every commit. Commits
+survive SIGINT, SIGTERM and SIGKILL. Power loss can drop the newest commits of a
+run that was still in progress, without corrupting the archive. The next run then
+compares both replicas with the older rows:
+
+| Lost commit | Nothing changed since | One side edited since | One side put back to its old archived state |
+| --- | --- | --- | --- |
+| copy | equal, row restored | conflict | removed copy is copied again |
+| update | equal, row restored | conflict | overwritten by the newer version |
+| delete | both absent, row dropped | conflict | restored file is deleted again |
+| properties | equal, row restored | conflict | newer properties applied again |
+| move | equal, rows restored | conflict | moved again |
+
+In the last column the stale row makes that side look unchanged. Upstream does the
+same after any crash, because it saves its archives only at the end of a run.
+Evidence: `TestLostCommits`, `TestEveryPooledConnectionIsSynchronousNormal`.
+
+*Known defect (power loss after copying new files).* Local copies are not flushed,
+so an archive row can reach the disk before the contents of the file it describes.
+On ext4 a power cut up to about 30 seconds after a new file was copied can leave
+that copy empty with its row intact, and the next run propagates the empty file
+over the original. `synchronous=FULL` has the same defect.
+
 **C-PROP-5** (P1) Delete: checkNoUpdates → remove recursively;
 unwritable entries get chmod'd first (os.ml:162-192). Archive rows for
 the subtree removed on both replicas.
