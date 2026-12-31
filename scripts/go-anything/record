@@ -4,7 +4,7 @@
 # its own implementation (docs/CONTRACTS.md C-CLI-20); all other bytes are
 # compared exactly.
 set -eu
-repo=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+repo=$(CDPATH='' cd -- "$(dirname "$0")/../.." && pwd)
 exec go-anything app record "$repo" \
   --inputs "$repo/test/go-anything/inputs.jsonl" --no-traps \
   --normalize timestamps \
